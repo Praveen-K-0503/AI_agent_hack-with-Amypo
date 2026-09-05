@@ -17,12 +17,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # Change ownership of the app directory
-RUN chown -R appuser:appgroup /app
-
-# Switch to the non-root user
-USER appuser
-
+ENV PORT=8000
 EXPOSE 8000
 
-# Start without reload in production-ready setup
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Start with dynamic cloud port assignment (e.g. Render / Railway)
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
