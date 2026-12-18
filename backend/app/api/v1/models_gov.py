@@ -91,9 +91,9 @@ def get_model_health(db: Session = Depends(get_db), current_operator: Operator =
         last_eval_str = datetime.fromtimestamp(last_eval_time).isoformat()
     else:
         # Check DB ActionLog
-        latest_log = db.query(ActionLog).order_by(ActionLog.evaluated_at.desc()).first()
-        if latest_log:
-            last_eval_str = latest_log.evaluated_at.isoformat()
+        latest_log = db.query(ActionLog).order_by(ActionLog.evaluation_timestamp.desc()).first()
+        if latest_log and latest_log.evaluation_timestamp:
+            last_eval_str = latest_log.evaluation_timestamp.isoformat()
 
     return {
         "active_model": re.model_version or "None",

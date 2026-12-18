@@ -19,6 +19,11 @@ import random
 import os
 from datetime import datetime, timezone
 import httpx
+from dotenv import load_dotenv
+
+# Load .env from backend or root
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 
 backend_url = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 evaluate_url = f"{backend_url}/api/v1/evaluate-action"
@@ -36,8 +41,8 @@ admin_token = ""
 try:
     login_url = f"{backend_url}/api/v1/operator/login"
     login_payload = {
-        "username": "admin",
-        "password": os.getenv("INITIAL_ADMIN_PASSWORD", "Preethi@2007")
+        "username": os.getenv("INITIAL_ADMIN_USERNAME", "admin"),
+        "password": os.getenv("INITIAL_ADMIN_PASSWORD", "admin")
     }
     login_response = httpx.post(login_url, data=login_payload, timeout=5.0)
     if login_response.status_code == 200:
@@ -69,6 +74,12 @@ if admin_token:
                         data = rot_response.json()
                         agent_keys[agent_id] = data["api_key"]
                         print(f"Auto-rotated {agent_id} key -> key={data['api_key']}")
+                # Ensure agent is active
+                try:
+                    status_url = f"{backend_url}/api/v1/agents/{agent_id}/status"
+                    httpx.patch(status_url, json={"is_active": True}, headers=headers, timeout=5.0)
+                except Exception:
+                    pass
             except Exception as e:
                 print(f"Failed to auto-register/rotate {agent_id}: {e}")
 

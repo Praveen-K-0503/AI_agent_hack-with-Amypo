@@ -39,11 +39,11 @@ class Operator(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     username = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
-    role = Column(String, nullable=False)  # "admin" or "reviewer"
+    role = Column(String, nullable=False)  # "admin", "reviewer", "analyst", or "viewer"
     created_at = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (
-        CheckConstraint("role IN ('admin', 'reviewer')", name="ck_operators_role"),
+        CheckConstraint("role IN ('admin', 'reviewer', 'analyst', 'viewer')", name="ck_operators_role"),
     )
 
 

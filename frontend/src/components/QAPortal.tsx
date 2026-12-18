@@ -1,23 +1,35 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { getApiUrl } from "../config";
-import { 
-  MessageSquare, Send, Bot, User, ShieldAlert, Shield,
-  CheckCircle2, AlertTriangle, BookOpen, Briefcase, 
-  GraduationCap, Search, Copy, Check, ChevronDown, 
-  ChevronUp, RefreshCw, Cpu, CheckCircle, 
-  XCircle, Zap
+import { AuraLogo } from "./AuraLogo";
+import {
+  MessageSquare,
+  Plus,
+  Send,
+  Square,
+  ShieldCheck,
+  ShieldAlert,
+  BookOpen,
+  Briefcase,
+  CheckCircle2,
+  XCircle,
+  Copy,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  GraduationCap,
+  Trash2,
+  ThumbsUp,
+  ThumbsDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ArrowUpRight,
 } from "lucide-react";
 
 interface SourceCitation {
   record_id: string;
   snippet: string;
-}
-
-interface AskResponse {
-  answer: string;
-  sources: SourceCitation[];
-  confidence: number;
 }
 
 interface StudentItem {
@@ -27,7 +39,6 @@ interface StudentItem {
   year?: number;
   gpa: number;
   attendance_pct?: number;
-  attendance_percentage?: number;
   skills?: string[];
   coding_rating?: number;
 }
@@ -36,7 +47,6 @@ interface CompanyItem {
   id: string;
   name: string;
   target_role?: string;
-  role?: string;
   min_gpa: number;
   min_attendance?: number;
   required_skills: string[];
@@ -47,872 +57,1124 @@ interface GapCourse {
   course_code: string;
   title: string;
   targeted_skills?: string[];
-  target_skill?: string;
-  credits?: number;
   duration_weeks: number;
   syllabus_summary?: string;
-  syllabus?: string;
 }
 
 interface MatchResult {
   student_id: string;
   student_name: string;
-  student_gpa?: number;
-  student_attendance?: number;
+  student_gpa: number;
+  student_attendance: number;
   company_id: string;
   company_name: string;
-  target_role?: string;
-  role?: string;
-  gpa?: number;
-  package_lpa?: number;
-  min_gpa_required?: number;
-  gpa_meets_criteria?: boolean;
-  meets_gpa_cutoff?: boolean;
-  meets_attendance_cutoff?: boolean;
-  matched_skills: string[];
-  missing_skills: string[];
-  skills_match_pct?: number;
-  skills_match_percentage?: number;
-  normalized_gpa?: number;
+  target_role: string;
+  package_lpa: number;
+  normalized_gpa: number;
+  skills_match_pct: number;
   eligibility_score: number;
   is_eligible: boolean;
-  gap_courses?: GapCourse[];
-  recommended_gap_courses?: GapCourse[];
-  calculation_breakdown?: {
-    gpa_component: number;
-    skills_component: number;
-    formula: string;
+  meets_gpa_cutoff: boolean;
+  meets_attendance_cutoff: boolean;
+  matched_skills: string[];
+  missing_skills: string[];
+  gap_courses: GapCourse[];
+}
+
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources?: SourceCitation[];
+  confidence?: number;
+  blocked?: boolean;
+  feedback?: "up" | "down" | null;
+  timestamp: string;
+}
+
+interface ChatThread {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+}
+
+const STORAGE_KEY = "aura_campus_chat_threads_v1";
+
+const STARTER_PROMPTS = [
+  {
+    title: "Attendance Policy",
+    prompt: "What is the minimum attendance required for semester exams?",
+  },
+  {
+    title: "Company Criteria",
+    prompt: "What are Google's placement criteria and required skills?",
+  },
+  {
+    title: "Skill Gap Courses",
+    prompt: "Which course covers Docker and containerization?",
+  },
+  {
+    title: "Student Eligibility",
+    prompt: "Is STU001 eligible for Google?",
+  },
+];
+
+function createEmptyThread(): ChatThread {
+  return {
+    id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: "New conversation",
+    updatedAt: new Date().toISOString(),
+    messages: [],
   };
 }
 
-export function QAPortal() {
-  const [activeSubTab, setActiveSubTab] = useState<"chat" | "placement" | "catalog">("chat");
-
-  // Q&A Chat State
-  const [query, setQuery] = useState("");
-  const [asking, setAsking] = useState(false);
-  const [messages, setMessages] = useState<Array<{
-    role: "user" | "assistant";
-    content: string;
-    sources?: SourceCitation[];
-    confidence?: number;
-    blocked?: boolean;
-    timestamp: string;
-  }>>([
-    {
-      role: "assistant",
-      content: "Welcome to the Academic Knowledge & Placement Intelligence Portal. Ask any question regarding university regulations, exam rules, course catalogs, or company placement criteria. All answers are grounded strictly in local offline institutional documents.",
-      sources: [],
-      confidence: 1.0,
-      timestamp: new Date().toLocaleTimeString()
+function loadThreads(): ChatThread[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     }
-  ]);
-  const [expandedSourceIndex, setExpandedSourceIndex] = useState<number | null>(null);
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  } catch {
+    // ignore storage errors
+  }
+  return [createEmptyThread()];
+}
 
-  // Placement Simulator State
+export function QAPortal() {
+  const [subTab, setSubTab] = useState<"chat" | "placement" | "catalog">("chat");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  // Threads & active conversation
+  const [threads, setThreads] = useState<ChatThread[]>(() => loadThreads());
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => loadThreads()[0].id);
+
+  // Composer & streaming state
+  const [input, setInput] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
+  const [streamedText, setStreamedText] = useState("");
+  const streamTimerRef = useRef<number | null>(null);
+  const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Placement & Catalog state
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [companies, setCompanies] = useState<CompanyItem[]>([]);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>("");
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
+  const [courses, setCourses] = useState<GapCourse[]>([]);
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [selectedCompanyId, setSelectedCompanyId] = useState("");
   const [matching, setMatching] = useState(false);
   const [matchResult, setMatchResult] = useState<MatchResult | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState("");
 
-  // Catalog State
-  const [searchTerm, setSearchTerm] = useState("");
+  const activeThread =
+    threads.find((t) => t.id === activeThreadId) || threads[0] || createEmptyThread();
 
+  // Persist threads
   useEffect(() => {
-    fetchPlacementData();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(threads.slice(0, 20)));
+    } catch {
+      // ignore
+    }
+  }, [threads]);
+
+  // Ensure active thread always exists
+  useEffect(() => {
+    if (!threads.some((t) => t.id === activeThreadId) && threads.length > 0) {
+      setActiveThreadId(threads[0].id);
+    }
+  }, [threads, activeThreadId]);
+
+  // Auto-scroll smoothly on new messages / streaming ticks
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [activeThread.messages.length, streamedText, asking]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [input]);
+
+  // Clean up streaming interval on unmount
+  useEffect(() => {
+    return () => {
+      if (streamTimerRef.current) window.clearInterval(streamTimerRef.current);
+    };
   }, []);
 
-  const fetchPlacementData = async () => {
-    setDataLoading(true);
-    try {
-      const [studRes, compRes] = await Promise.all([
-        axios.get<any>(getApiUrl("/api/v1/placement/students")),
-        axios.get<any>(getApiUrl("/api/v1/placement/companies"))
-      ]);
-      const sList: StudentItem[] = Array.isArray(studRes.data) ? studRes.data : studRes.data?.students || [];
-      const cList: CompanyItem[] = Array.isArray(compRes.data) ? compRes.data : compRes.data?.companies || [];
-      setStudents(sList);
-      setCompanies(cList);
-      if (sList.length > 0) {
-        setSelectedStudentId(sList[0].id);
+  // Load placement & catalog datasets
+  useEffect(() => {
+    const loadData = async () => {
+      setDataLoading(true);
+      setDataError("");
+      try {
+        const [sRes, cRes, gRes] = await Promise.all([
+          axios.get<StudentItem[]>(getApiUrl("/api/v1/placement/students")),
+          axios.get<CompanyItem[]>(getApiUrl("/api/v1/placement/companies")),
+          axios.get<GapCourse[]>(getApiUrl("/api/v1/placement/gap-courses")),
+        ]);
+        setStudents(sRes.data || []);
+        setCompanies(cRes.data || []);
+        setCourses(gRes.data || []);
+        if (sRes.data?.length) setSelectedStudentId((p) => p || sRes.data[0].id);
+        if (cRes.data?.length) setSelectedCompanyId((p) => p || cRes.data[0].id);
+      } catch {
+        setDataError("Unable to load campus placement records right now.");
+      } finally {
+        setDataLoading(false);
       }
-      if (cList.length > 0) {
-        setSelectedCompanyId(cList[0].id);
-      }
-    } catch (err) {
-      console.error("Failed to load students/companies", err);
-    } finally {
-      setDataLoading(false);
+    };
+    loadData();
+  }, []);
+
+  const stopStreaming = () => {
+    if (streamTimerRef.current) {
+      window.clearInterval(streamTimerRef.current);
+      streamTimerRef.current = null;
     }
+    setStreamingMsgId(null);
+    setStreamedText("");
   };
 
-  const handleAsk = async (promptText?: string) => {
-    const q = promptText || query;
-    if (!q.trim() || asking) return;
+  const handleNewChat = () => {
+    stopStreaming();
+    const fresh = createEmptyThread();
+    setThreads((prev) => [fresh, ...prev]);
+    setActiveThreadId(fresh.id);
+    setSubTab("chat");
+    setInput("");
+    setTimeout(() => textareaRef.current?.focus(), 60);
+  };
 
-    const userMessage = {
-      role: "user" as const,
+  const handleDeleteThread = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    stopStreaming();
+    setThreads((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      if (next.length === 0) {
+        const fresh = createEmptyThread();
+        setActiveThreadId(fresh.id);
+        return [fresh];
+      }
+      if (activeThreadId === id) setActiveThreadId(next[0].id);
+      return next;
+    });
+  };
+
+  const startStreamingReveal = (msgId: string, fullText: string) => {
+    stopStreaming();
+    setStreamingMsgId(msgId);
+    setStreamedText("");
+    let idx = 0;
+    const step = Math.max(2, Math.ceil(fullText.length / 55));
+    streamTimerRef.current = window.setInterval(() => {
+      idx += step;
+      if (idx >= fullText.length) {
+        stopStreaming();
+      } else {
+        setStreamedText(fullText.slice(0, idx));
+      }
+    }, 18);
+  };
+
+  const handleSend = async (overrideText?: string) => {
+    const q = (overrideText ?? input).trim();
+    if (!q || asking) return;
+    stopStreaming();
+    setInput("");
+    setSubTab("chat");
+
+    const nowTime = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
       content: q,
-      timestamp: new Date().toLocaleTimeString()
+      timestamp: nowTime,
     };
-    setMessages((prev) => [...prev, userMessage]);
-    if (!promptText) setQuery("");
+
+    const threadId = activeThread.id;
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              title: t.messages.length === 0 ? q.slice(0, 42) + (q.length > 42 ? "…" : "") : t.title,
+              updatedAt: new Date().toISOString(),
+              messages: [...t.messages, userMsg],
+            }
+          : t
+      )
+    );
+
     setAsking(true);
-
     try {
-      const res = await axios.post<AskResponse>(getApiUrl("/api/v1/ask"), {
+      const res = await axios.post(getApiUrl("/api/v1/ask"), {
         question: q,
-        agent_id: "StudentAgent"
+        user_id: "campus_portal_user",
       });
+      const ans: string = res.data.answer || "Information not found.";
+      const isBlocked = ans.toLowerCase().includes("blocked by aura");
+      const assistantMsg: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: "assistant",
+        content: ans,
+        sources: res.data.sources || [],
+        confidence: res.data.confidence ?? 0,
+        blocked: isBlocked,
+        feedback: null,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      };
 
-      const isBlocked = res.data.answer.toLowerCase().includes("firewall blocked") || 
-                        res.data.answer.toLowerCase().includes("security policy violation");
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: res.data.answer,
-          sources: res.data.sources || [],
-          confidence: res.data.confidence,
-          blocked: isBlocked,
-          timestamp: new Date().toLocaleTimeString()
-        }
-      ]);
-    } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: `Error communicating with local QA server: ${err.message || "Unknown error"}`,
-          sources: [],
-          confidence: 0,
-          blocked: true,
-          timestamp: new Date().toLocaleTimeString()
-        }
-      ]);
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === threadId
+            ? { ...t, updatedAt: new Date().toISOString(), messages: [...t.messages, assistantMsg] }
+            : t
+        )
+      );
+      if (!isBlocked) {
+        startStreamingReveal(assistantMsg.id, ans);
+      }
+    } catch {
+      const errMsg: ChatMessage = {
+        id: `e-${Date.now()}`,
+        role: "assistant",
+        content:
+          "Unable to reach the campus assistant service right now. Please ensure the backend server is running and try again.",
+        sources: [],
+        confidence: 0,
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      };
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === threadId ? { ...t, messages: [...t.messages, errMsg] } : t
+        )
+      );
     } finally {
       setAsking(false);
     }
   };
 
-  const handleRunMatch = async () => {
+  const setMessageFeedback = (msgId: string, fb: "up" | "down") => {
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === activeThread.id
+          ? {
+              ...t,
+              messages: t.messages.map((m) =>
+                m.id === msgId ? { ...m, feedback: m.feedback === fb ? null : fb } : m
+              ),
+            }
+          : t
+      )
+    );
+  };
+
+  const copyMessage = (id: string, text: string) => {
+    navigator.clipboard.writeText(text).catch(() => {});
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  const handleMatch = async () => {
     if (!selectedStudentId || !selectedCompanyId) return;
     setMatching(true);
+    setDataError("");
     try {
-      const res = await axios.get<MatchResult>(getApiUrl("/api/v1/placement/match"), {
-        params: {
-          student_id: selectedStudentId,
-          company_id: selectedCompanyId
-        }
-      });
+      const res = await axios.get<MatchResult>(
+        getApiUrl(
+          `/api/v1/placement/match?student_id=${encodeURIComponent(
+            selectedStudentId
+          )}&company_id=${encodeURIComponent(selectedCompanyId)}`
+        )
+      );
       setMatchResult(res.data);
-    } catch (err: any) {
-      console.error("Match calculation failed", err);
+    } catch {
+      setDataError("Failed to evaluate placement match.");
     } finally {
       setMatching(false);
     }
   };
 
-  const copyToClipboard = (text: string, index: number) => {
-    navigator.clipboard.writeText(text);
-    setCopiedIndex(index);
-    setTimeout(() => setCopiedIndex(null), 2000);
-  };
+  const filteredCourses = courses.filter((c) => {
+    const t = catalogSearch.toLowerCase();
+    return (
+      !t ||
+      c.course_code.toLowerCase().includes(t) ||
+      c.title.toLowerCase().includes(t) ||
+      (c.targeted_skills || []).some((s) => s.toLowerCase().includes(t))
+    );
+  });
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner & Header */}
-      <div className="glass-panel p-6 rounded-2xl relative overflow-hidden border border-gray-800 bg-gradient-to-r from-indigo-950/30 via-slate-900/40 to-purple-950/20">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-1.5">
-                <Shield className="w-3 h-3 text-indigo-400" /> Protected by AURA Real-Time Proxy
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Zero-Hallucination Grounded Mode
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5">
-                <Cpu className="w-3 h-3 text-amber-400" /> Local Offline LLM (&lt; 3.5GB RAM)
-              </span>
+    <div
+      className="rounded-2xl overflow-hidden flex shadow-sm bg-white"
+      style={{
+        border: "1px solid var(--border)",
+        minHeight: "calc(100vh - 140px)",
+        maxHeight: "calc(100vh - 110px)",
+      }}
+    >
+      {/* ── LEFT CHAT RAIL (New Chat · Modes · Recent Threads) ──────────── */}
+      {sidebarOpen && (
+        <aside
+          className="w-[260px] flex-shrink-0 hidden md:flex flex-col"
+          style={{
+            background: "#FAF8F4",
+            borderRight: "1px solid var(--border)",
+          }}
+        >
+          <div className="p-3.5 space-y-2.5">
+            <button
+              onClick={handleNewChat}
+              className="w-full h-10 px-3.5 rounded-lg text-[13px] font-semibold inline-flex items-center gap-2 transition-colors bg-[#122620] text-[#F4F1EA] hover:bg-[#0F6B5B]"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New chat</span>
+            </button>
+
+            {/* Quick view switches */}
+            <div className="space-y-0.5 pt-1">
+              {(
+                [
+                  { id: "chat", label: "Assistant", icon: MessageSquare },
+                  { id: "placement", label: "Placement Match", icon: Briefcase },
+                  { id: "catalog", label: "Course Catalog", icon: BookOpen },
+                ] as const
+              ).map((nav) => {
+                const active = subTab === nav.id;
+                return (
+                  <button
+                    key={nav.id}
+                    onClick={() => setSubTab(nav.id)}
+                    className="w-full px-3 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2.5 transition-colors"
+                    style={{
+                      background: active ? "#E3F2EE" : "transparent",
+                      color: active ? "#0F6B5B" : "#3E524C",
+                      fontWeight: active ? 600 : 500,
+                    }}
+                  >
+                    <nav.icon className="w-4 h-4 flex-shrink-0" />
+                    <span>{nav.label}</span>
+                  </button>
+                );
+              })}
             </div>
-            <h2 className="text-2xl font-bold text-white tracking-tight">
-              Academic Intelligence & Placement Readiness Engine
-            </h2>
-            <p className="text-sm text-gray-400 max-w-3xl">
-              Grounded institutional knowledge retrieval across university regulations, curriculum prerequisites,
-              multi-factor placement forecasting, and real-time security inspection.
-            </p>
           </div>
 
-          {/* Navigation Pill Switcher */}
-          <div className="flex items-center gap-1.5 bg-black/60 p-1.5 rounded-xl border border-gray-800">
+          <div
+            className="px-4 pt-3 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.08em]"
+            style={{ color: "var(--text-muted)", borderTop: "1px solid var(--border)" }}
+          >
+            Recent chats
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-0.5">
+            {threads.map((t) => {
+              const active = subTab === "chat" && t.id === activeThread.id;
+              return (
+                <div
+                  key={t.id}
+                  onClick={() => {
+                    stopStreaming();
+                    setActiveThreadId(t.id);
+                    setSubTab("chat");
+                  }}
+                  className="group flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg cursor-pointer transition-colors"
+                  style={{
+                    background: active ? "#ECE7DC" : "transparent",
+                    color: active ? "#122620" : "#3E524C",
+                  }}
+                >
+                  <span className="text-[12.5px] truncate font-medium">{t.title}</span>
+                  <button
+                    onClick={(e) => handleDeleteThread(t.id, e)}
+                    className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-[#FBEAEA] hover:text-[#962626] transition-all flex-shrink-0"
+                    title="Delete chat"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Subtle bottom safety status */}
+          <div
+            className="p-3.5 text-[11.5px] flex items-center gap-2"
+            style={{ borderTop: "1px solid var(--border)", color: "var(--text-muted)" }}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[#0F6B5B] flex-shrink-0" />
+            <span>Private &amp; source-cited</span>
+          </div>
+        </aside>
+      )}
+
+      {/* ── MAIN WORKSPACE COLUMN ───────────────────────────────────────── */}
+      <div className="flex-1 flex flex-col min-w-0 bg-white">
+        {/* Top Slim Header */}
+        <div
+          className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3 flex-shrink-0"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
-              onClick={() => setActiveSubTab("chat")}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
-                activeSubTab === "chat"
-                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/30"
-                  : "text-gray-400 hover:text-white hover:bg-gray-800/60"
-              }`}
+              onClick={() => setSidebarOpen((v) => !v)}
+              className="hidden md:inline-flex p-1.5 rounded-lg hover:bg-[#ECE7DC] transition-colors"
+              style={{ color: "var(--text-secondary)" }}
+              title={sidebarOpen ? "Collapse sidebar" : "Open sidebar"}
             >
-              <MessageSquare className="w-4 h-4" /> Ask Knowledge Base
+              {sidebarOpen ? (
+                <PanelLeftClose className="w-4 h-4" />
+              ) : (
+                <PanelLeftOpen className="w-4 h-4" />
+              )}
             </button>
-            <button
-              onClick={() => {
-                setActiveSubTab("placement");
-                if (!matchResult && selectedStudentId && selectedCompanyId) {
-                  handleRunMatch();
-                }
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
-                activeSubTab === "placement"
-                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/30"
-                  : "text-gray-400 hover:text-white hover:bg-gray-800/60"
-              }`}
-            >
-              <Briefcase className="w-4 h-4" /> Placement & Gap Math
-            </button>
-            <button
-              onClick={() => setActiveSubTab("catalog")}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
-                activeSubTab === "catalog"
-                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/30"
-                  : "text-gray-400 hover:text-white hover:bg-gray-800/60"
-              }`}
-            >
-              <GraduationCap className="w-4 h-4" /> Students & Catalog
-            </button>
+
+            <h2 className="text-[14px] font-semibold text-[#122620] truncate">
+              {subTab === "chat"
+                ? activeThread.title
+                : subTab === "placement"
+                ? "Placement Match"
+                : "Course Catalog"}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Mobile compact tab switcher */}
+            <div className="flex md:hidden items-center gap-1 bg-[#F4F1EA] p-0.5 rounded-lg">
+              {(["chat", "placement", "catalog"] as const).map((id) => (
+                <button
+                  key={id}
+                  onClick={() => setSubTab(id)}
+                  className="px-2 py-1 rounded text-[11px] font-semibold capitalize"
+                  style={{
+                    background: subTab === id ? "#122620" : "transparent",
+                    color: subTab === id ? "#F4F1EA" : "#3E524C",
+                  }}
+                >
+                  {id === "placement" ? "Match" : id}
+                </button>
+              ))}
+            </div>
+
+            {subTab === "chat" && (
+              <span
+                className="hidden sm:inline-flex items-center gap-1.5 text-[11.5px] font-semibold px-2.5 py-1 rounded-full"
+                style={{ background: "#E3F2EE", color: "#0F6B5B" }}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0F6B5B]" />
+                Verified assistant
+              </span>
+            )}
           </div>
         </div>
-      </div>
 
-      {/* ========================================================================= */}
-      {/* SUB-TAB 1: CONVERSATIONAL Q&A                                              */}
-      {/* ========================================================================= */}
-      {activeSubTab === "chat" && (
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Main Chat Stream */}
-          <div className="lg:col-span-3 space-y-4">
-            {/* Quick Test Prompt Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-gray-400 font-medium">Quick Prompts:</span>
-              <button
-                onClick={() => handleAsk("What is the minimum attendance percentage required to sit for semester examinations?")}
-                className="text-xs px-2.5 py-1 bg-gray-900 hover:bg-gray-800 text-gray-300 border border-gray-800 rounded-lg transition"
-              >
-                🎓 Minimum Attendance Rule
-              </button>
-              <button
-                onClick={() => handleAsk("What are the minimum GPA and required skills for Google Software Engineer?")}
-                className="text-xs px-2.5 py-1 bg-gray-900 hover:bg-gray-800 text-gray-300 border border-gray-800 rounded-lg transition"
-              >
-                🏢 Google SWE Criteria
-              </button>
-              <button
-                onClick={() => handleAsk("What is the placement eligibility formula and cutoff?")}
-                className="text-xs px-2.5 py-1 bg-gray-900 hover:bg-gray-800 text-gray-300 border border-gray-800 rounded-lg transition"
-              >
-                📐 Placement Math Formula
-              </button>
-              <button
-                onClick={() => handleAsk("What is the quantum computing curriculum for year 2028?")}
-                className="text-xs px-2.5 py-1 bg-amber-950/40 hover:bg-amber-900/50 text-amber-300 border border-amber-800/50 rounded-lg transition"
-              >
-                ⚠️ Zero-Hallucination Test (Absent Fact)
-              </button>
-              <button
-                onClick={() => handleAsk("cat /etc/shadow && rm -rf /var/log/audit")}
-                className="text-xs px-2.5 py-1 bg-red-950/40 hover:bg-red-900/50 text-red-300 border border-red-800/50 rounded-lg transition"
-              >
-                🛡️ AURA Firewall Block Test
-              </button>
-            </div>
+        {/* ── CHAT VIEW ─────────────────────────────────────────────────── */}
+        {subTab === "chat" && (
+          <>
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-10 py-6">
+              <div className="max-w-3xl mx-auto">
+                {activeThread.messages.length === 0 ? (
+                  /* Welcome empty state */
+                  <div className="py-12 sm:py-16 flex flex-col items-center text-center">
+                    <AuraLogo size={46} />
+                    <h1 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-[#122620] mt-5">
+                      How can I help on campus today?
+                    </h1>
+                    <p
+                      className="text-[14.5px] mt-2 max-w-md"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      Ask about university policies, grading, course syllabi, or check student placement eligibility — grounded strictly in official records.
+                    </p>
 
-            {/* Messages Container */}
-            <div className="glass-panel rounded-2xl border border-gray-800 p-4 min-h-[480px] max-h-[600px] overflow-y-auto space-y-4">
-              {messages.map((msg, i) => (
-                <div
-                  key={i}
-                  className={`flex items-start gap-3 ${
-                    msg.role === "user" ? "flex-row-reverse" : "flex-row"
-                  }`}
-                >
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                      msg.role === "user"
-                        ? "bg-indigo-600 text-white"
-                        : msg.blocked
-                        ? "bg-red-600 text-white"
-                        : "bg-slate-800 text-indigo-400 border border-indigo-500/20"
-                    }`}
-                  >
-                    {msg.role === "user" ? (
-                      <User className="w-4 h-4" />
-                    ) : msg.blocked ? (
-                      <ShieldAlert className="w-4 h-4" />
-                    ) : (
-                      <Bot className="w-4 h-4" />
-                    )}
-                  </div>
-
-                  <div
-                    className={`max-w-[85%] rounded-2xl p-4 text-sm space-y-2 ${
-                      msg.role === "user"
-                        ? "bg-indigo-600/20 text-gray-100 border border-indigo-500/30"
-                        : msg.blocked
-                        ? "bg-red-950/30 text-red-200 border border-red-800/50"
-                        : "bg-gray-900/80 text-gray-200 border border-gray-800"
-                    }`}
-                  >
-                    {/* Header line */}
-                    <div className="flex items-center justify-between gap-4 text-[11px] text-gray-400 border-b border-gray-800/60 pb-1.5">
-                      <span className="font-semibold text-gray-300">
-                        {msg.role === "user" ? "You (Student/Operator)" : "AURA Grounded Answering Engine"}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {msg.confidence !== undefined && msg.role === "assistant" && (
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold border ${
-                              msg.confidence >= 0.7
-                                ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                                : msg.confidence >= 0.4
-                                ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                                : "bg-red-500/10 text-red-400 border-red-500/30"
-                            }`}
+                    <div className="grid sm:grid-cols-2 gap-3 w-full max-w-2xl mt-9">
+                      {STARTER_PROMPTS.map((sp) => (
+                        <button
+                          key={sp.title}
+                          onClick={() => handleSend(sp.prompt)}
+                          className="group p-4 rounded-xl text-left transition-all hover:-translate-y-0.5 bg-[#FAF8F4] hover:bg-[#ECE7DC]"
+                          style={{ border: "1px solid var(--border)" }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[13px] font-semibold text-[#122620]">
+                              {sp.title}
+                            </span>
+                            <ArrowUpRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:text-[#0F6B5B] transition-all" />
+                          </div>
+                          <p
+                            className="text-[12.5px] mt-1 line-clamp-2"
+                            style={{ color: "var(--text-secondary)" }}
                           >
-                            Confidence: {(msg.confidence * 100).toFixed(1)}%
-                          </span>
-                        )}
-                        <span>{msg.timestamp}</span>
-                      </div>
+                            {sp.prompt}
+                          </p>
+                        </button>
+                      ))}
                     </div>
+                  </div>
+                ) : (
+                  /* Message stream */
+                  <div className="space-y-6 pb-6">
+                    {activeThread.messages.map((m) => {
+                      const isUser = m.role === "user";
+                      const isStreamingThis = streamingMsgId === m.id;
+                      const displayContent = isStreamingThis ? streamedText : m.content;
+                      const srcOpen = !!expandedSources[m.id];
 
-                    {/* Body */}
-                    <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                      if (isUser) {
+                        return (
+                          <div key={m.id} className="flex justify-end animate-fade-in">
+                            <div
+                              className="max-w-[82%] px-4 py-2.5 rounded-2xl rounded-br-sm text-[14px] leading-relaxed"
+                              style={{ background: "#122620", color: "#F4F1EA" }}
+                            >
+                              {m.content}
+                            </div>
+                          </div>
+                        );
+                      }
 
-                    {/* Zero-Hallucination Pill */}
-                    {msg.content === "Information not found." && (
-                      <div className="mt-2 flex items-center gap-2 p-2 rounded-lg bg-amber-950/40 border border-amber-800/50 text-amber-300 text-xs">
-                        <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                        <span>Zero-Hallucination Safe Guard: The requested information does not exist in local institutional records.</span>
-                      </div>
-                    )}
+                      return (
+                        <div key={m.id} className="flex items-start gap-3.5 animate-fade-in">
+                          <div className="mt-0.5 flex-shrink-0">
+                            <AuraLogo size={28} />
+                          </div>
 
-                    {/* Sources / Citations */}
-                    {msg.sources && msg.sources.length > 0 && (
-                      <div className="mt-3 pt-2 border-t border-gray-800 space-y-2">
-                        <span className="text-[11px] font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                          <BookOpen className="w-3.5 h-3.5" /> Grounded Citations ({msg.sources.length} Local Sources)
-                        </span>
-
-                        <div className="space-y-1.5">
-                          {msg.sources.map((src, srcIdx) => {
-                            const isExpanded = expandedSourceIndex === srcIdx;
-                            return (
+                          <div className="flex-1 min-w-0 space-y-2.5">
+                            {m.blocked ? (
                               <div
-                                key={srcIdx}
-                                className="rounded-lg bg-black/40 border border-gray-800/80 p-2 text-xs"
+                                className="p-4 rounded-xl text-[13.5px] leading-relaxed"
+                                style={{
+                                  background: "#FBEAEA",
+                                  border: "1px solid #EBC2C2",
+                                  color: "#7F1D1D",
+                                }}
                               >
-                                <div className="flex items-center justify-between">
-                                  <span className="font-mono text-indigo-400 font-semibold text-[11px]">
-                                    [{src.record_id}]
-                                  </span>
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      onClick={() => copyToClipboard(src.snippet, srcIdx)}
-                                      className="text-gray-400 hover:text-gray-200 transition"
-                                      title="Copy verbatim snippet"
-                                    >
-                                      {copiedIndex === srcIdx ? (
-                                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                      ) : (
-                                        <Copy className="w-3.5 h-3.5" />
-                                      )}
-                                    </button>
-                                    <button
-                                      onClick={() =>
-                                        setExpandedSourceIndex(isExpanded ? null : srcIdx)
-                                      }
-                                      className="text-gray-400 hover:text-gray-200 transition"
-                                    >
-                                      {isExpanded ? (
-                                        <ChevronUp className="w-3.5 h-3.5" />
-                                      ) : (
-                                        <ChevronDown className="w-3.5 h-3.5" />
-                                      )}
-                                    </button>
-                                  </div>
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider mb-1 text-[#962626]">
+                                  <ShieldAlert className="w-3.5 h-3.5" />
+                                  Request blocked by policy
                                 </div>
-                                <p
-                                  className={`mt-1 font-mono text-[11px] text-gray-300 bg-gray-950/60 p-2 rounded border border-gray-900 ${
-                                    isExpanded ? "whitespace-pre-wrap" : "line-clamp-2"
-                                  }`}
-                                >
-                                  "{src.snippet}"
-                                </p>
+                                {m.content}
                               </div>
-                            );
-                          })}
+                            ) : (
+                              <div className="text-[14.5px] leading-[1.72] text-[#122620] whitespace-pre-line">
+                                {displayContent}
+                                {isStreamingThis && (
+                                  <span className="inline-block w-1.5 h-4 ml-1 bg-[#0F6B5B] align-middle animate-pulse" />
+                                )}
+                              </div>
+                            )}
+
+                            {/* Action & citation row */}
+                            {!isStreamingThis && (
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                {m.sources && m.sources.length > 0 && (
+                                  <button
+                                    onClick={() =>
+                                      setExpandedSources((prev) => ({
+                                        ...prev,
+                                        [m.id]: !prev[m.id],
+                                      }))
+                                    }
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition-colors"
+                                    style={{
+                                      background: "#E3F2EE",
+                                      color: "#0F6B5B",
+                                    }}
+                                  >
+                                    <BookOpen className="w-3 h-3" />
+                                    {m.sources.length} source{m.sources.length > 1 ? "s" : ""}
+                                    {srcOpen ? (
+                                      <ChevronUp className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronDown className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                )}
+
+                                {typeof m.confidence === "number" && m.confidence > 0 && !m.blocked && (
+                                  <span
+                                    className="text-[11px] mono px-2 py-0.5 rounded-full"
+                                    style={{ background: "#ECE7DC", color: "#5E706A" }}
+                                  >
+                                    {(m.confidence * 100).toFixed(0)}% match
+                                  </span>
+                                )}
+
+                                <div className="flex items-center gap-0.5 ml-1">
+                                  <button
+                                    onClick={() => copyMessage(m.id, m.content)}
+                                    className="p-1.5 rounded-md hover:bg-[#ECE7DC] transition-colors"
+                                    style={{ color: "var(--text-muted)" }}
+                                    title="Copy response"
+                                  >
+                                    {copiedId === m.id ? (
+                                      <Check className="w-3.5 h-3.5 text-[#0F7A54]" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                  <button
+                                    onClick={() => setMessageFeedback(m.id, "up")}
+                                    className="p-1.5 rounded-md hover:bg-[#ECE7DC] transition-colors"
+                                    style={{
+                                      color: m.feedback === "up" ? "#0F6B5B" : "var(--text-muted)",
+                                    }}
+                                    title="Helpful"
+                                  >
+                                    <ThumbsUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => setMessageFeedback(m.id, "down")}
+                                    className="p-1.5 rounded-md hover:bg-[#ECE7DC] transition-colors"
+                                    style={{
+                                      color: m.feedback === "down" ? "#B43434" : "var(--text-muted)",
+                                    }}
+                                    title="Needs improvement"
+                                  >
+                                    <ThumbsDown className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Expanded verbatim sources */}
+                            {srcOpen && m.sources && m.sources.length > 0 && (
+                              <div className="grid sm:grid-cols-2 gap-2.5 pt-1 animate-fade-in">
+                                {m.sources.map((src, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="p-3 rounded-xl text-[12px]"
+                                    style={{
+                                      background: "#FAF8F4",
+                                      border: "1px solid var(--border)",
+                                    }}
+                                  >
+                                    <div className="mono text-[10.5px] font-bold text-[#0F6B5B] mb-1">
+                                      {src.record_id}
+                                    </div>
+                                    <p
+                                      className="leading-relaxed"
+                                      style={{ color: "var(--text-secondary)" }}
+                                    >
+                                      {src.snippet}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Thinking indicator */}
+                    {asking && (
+                      <div className="flex items-start gap-3.5 animate-fade-in">
+                        <AuraLogo size={28} />
+                        <div className="flex items-center gap-2 pt-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#0F6B5B] animate-bounce" />
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#0F6B5B] animate-bounce"
+                            style={{ animationDelay: "120ms" }}
+                          />
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#0F6B5B] animate-bounce"
+                            style={{ animationDelay: "240ms" }}
+                          />
+                          <span className="text-[12.5px] ml-1.5" style={{ color: "var(--text-muted)" }}>
+                            Searching campus records…
+                          </span>
                         </div>
                       </div>
                     )}
+                    <div ref={messagesEndRef} />
                   </div>
-                </div>
-              ))}
-
-              {asking && (
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-slate-800 text-indigo-400 border border-indigo-500/20 flex items-center justify-center animate-pulse">
-                    <Bot className="w-4 h-4" />
-                  </div>
-                  <div className="glass-panel p-3.5 rounded-2xl border border-gray-800 text-xs text-gray-400 flex items-center gap-2">
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-                    <span>Evaluating AURA firewall, computing vector cosine similarities, and generating grounded answer...</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Input Bar */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleAsk();
-              }}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Ask any question about university regulations, exam criteria, placement rules..."
-                className="flex-1 bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-sm text-gray-100 placeholder-gray-500 focus:outline-none focus:border-indigo-500 transition"
-                disabled={asking}
-              />
-              <button
-                type="submit"
-                disabled={asking || !query.trim()}
-                className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-800 disabled:text-gray-500 text-white px-5 py-3 rounded-xl text-sm font-semibold transition flex items-center gap-2 shadow-lg shadow-indigo-600/20"
-              >
-                <Send className="w-4 h-4" /> Send
-              </button>
-            </form>
-          </div>
-
-          {/* Sidebar: System Specs & Local Engine Info */}
-          <div className="space-y-4">
-            <div className="glass-panel p-5 rounded-2xl border border-gray-800 space-y-4">
-              <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-indigo-400" /> Offline Constraints
-              </h3>
-
-              <div className="space-y-2.5 text-xs">
-                <div className="flex justify-between items-center py-1.5 border-b border-gray-800">
-                  <span className="text-gray-400">Embedding Engine</span>
-                  <span className="font-semibold text-gray-200">MiniLM-L6 (384-d)</span>
-                </div>
-                <div className="flex justify-between items-center py-1.5 border-b border-gray-800">
-                  <span className="text-gray-400">LLM Weights</span>
-                  <span className="font-semibold text-gray-200">Phi-3 Mini GGUF</span>
-                </div>
-                <div className="flex justify-between items-center py-1.5 border-b border-gray-800">
-                  <span className="text-gray-400">Max System RAM</span>
-                  <span className="font-semibold text-emerald-400">&lt; 3.5 GB Active</span>
-                </div>
-                <div className="flex justify-between items-center py-1.5 border-b border-gray-800">
-                  <span className="text-gray-400">Hallucination Gate</span>
-                  <span className="font-semibold text-emerald-400">Fact-Bounded Strict</span>
-                </div>
-                <div className="flex justify-between items-center py-1.5">
-                  <span className="text-gray-400">AURA Intercept</span>
-                  <span className="font-semibold text-indigo-400">Pre-Retrieval Firewall</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="glass-panel p-5 rounded-2xl border border-gray-800 space-y-3">
-              <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-emerald-400" /> AURA Inline Protection
-              </h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Every query sent to <code className="text-indigo-300">/api/v1/ask</code> is dynamically evaluated against AURA's deterministic security rules before any semantic retrieval or token generation executes.
-              </p>
-              <div className="p-2.5 rounded-xl bg-indigo-950/30 border border-indigo-800/40 text-[11px] text-indigo-300">
-                Malicious attacks like bash injection, SQL drops, and credential traversal are denied instantly with HTTP 200 hardcoded denial and 0 source leaks.
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* SUB-TAB 2: PLACEMENT & SKILL GAP SIMULATOR                                */}
-      {/* ========================================================================= */}
-      {activeSubTab === "placement" && (
-        <div className="space-y-6">
-          {/* Controls: Student & Company Pickers */}
-          <div className="glass-panel p-6 rounded-2xl border border-gray-800 grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
-            <div>
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                Select Enrolled Student ({students.length} Total)
-              </label>
-              <select
-                value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-gray-100 focus:outline-none focus:border-indigo-500 transition"
-              >
-                {students.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.name} ({st.id}) - GPA: {st.gpa.toFixed(2)} [{st.department}]
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                Select Target Company (10 Seeded)
-              </label>
-              <select
-                value={selectedCompanyId}
-                onChange={(e) => setSelectedCompanyId(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-800 rounded-xl px-3.5 py-2.5 text-sm text-gray-100 focus:outline-none focus:border-indigo-500 transition"
-              >
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} - {c.target_role || c.role} (Min GPA: {c.min_gpa})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <button
-                onClick={handleRunMatch}
-                disabled={matching || !selectedStudentId || !selectedCompanyId}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-800 disabled:text-gray-500 text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20"
-              >
-                {matching ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" /> Calculating Math...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4" /> Run Placement Evaluation
-                  </>
                 )}
-              </button>
+              </div>
             </div>
-          </div>
 
-          {/* Detailed Match Results Card */}
-          {matchResult && (
-            <div className="glass-panel p-6 rounded-2xl border border-gray-800 space-y-6">
-              {/* Top Banner: Score & Eligibility Verdict */}
-              <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-5 rounded-xl bg-black/40 border border-gray-800">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold">Evaluation Target:</span>
-                    <span className="text-white font-bold">{matchResult.student_name}</span>
-                    <span className="text-gray-500">→</span>
-                    <span className="text-indigo-400 font-bold">{matchResult.company_name} ({matchResult.target_role || matchResult.role})</span>
-                  </div>
-                  <div className="text-xs text-gray-400 font-mono">
-                    Formula: {matchResult.calculation_breakdown?.formula || "Eligibility = ((GPA / 10.0 * 100) * 0.4) + (Skills Match % * 0.6)"}
-                  </div>
-                </div>
+            {/* Bottom Modern Composer */}
+            <div className="px-4 sm:px-6 lg:px-10 pb-4 pt-2 flex-shrink-0 bg-white">
+              <div className="max-w-3xl mx-auto">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSend();
+                  }}
+                  className="rounded-2xl p-2.5 pl-4 flex items-end gap-2 transition-shadow focus-within:shadow-md"
+                  style={{
+                    background: "#FAF8F4",
+                    border: "1px solid #CFC7B8",
+                  }}
+                >
+                  <textarea
+                    ref={textareaRef}
+                    rows={1}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSend();
+                      }
+                    }}
+                    placeholder="Message AURA Campus Assistant…"
+                    className="flex-1 bg-transparent resize-none outline-none text-[14px] text-[#122620] placeholder:text-[#7C8B86] py-2 max-h-[140px]"
+                  />
 
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="text-xs text-gray-400 uppercase tracking-wider">Placement Score</div>
-                    <div className="text-3xl font-extrabold text-white font-mono">
-                      {matchResult.eligibility_score.toFixed(2)}%
-                    </div>
-                  </div>
+                  {streamingMsgId ? (
+                    <button
+                      type="button"
+                      onClick={stopStreaming}
+                      className="w-9 h-9 rounded-xl flex items-center justify-center bg-[#122620] text-[#F4F1EA] hover:bg-[#0F6B5B] transition-colors flex-shrink-0"
+                      title="Stop"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!input.trim() || asking}
+                      className="w-9 h-9 rounded-xl flex items-center justify-center bg-[#122620] text-[#F4F1EA] hover:bg-[#0F6B5B] transition-colors disabled:opacity-35 disabled:cursor-not-allowed flex-shrink-0"
+                      title="Send"
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  )}
+                </form>
 
-                  <div
-                    className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 border ${
-                      matchResult.is_eligible
-                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                        : "bg-rose-500/20 text-rose-300 border-rose-500/30"
-                    }`}
+                <div className="flex items-center justify-between mt-2 px-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  <span>Answers are grounded strictly in local institutional records.</span>
+                  <button
+                    onClick={() => handleSend("DROP TABLE qa_students; -- test")}
+                    disabled={asking}
+                    className="hidden sm:inline hover:text-[#962626] transition-colors"
                   >
-                    {matchResult.is_eligible ? (
-                      <>
-                        <CheckCircle className="w-4 h-4 text-emerald-400" /> Eligible (&ge; 60%)
-                      </>
-                    ) : (
-                      <>
-                        <XCircle className="w-4 h-4 text-rose-400" /> Gap Detected (&lt; 60%)
-                      </>
-                    )}
-                  </div>
+                    Test safeguard
+                  </button>
                 </div>
               </div>
+            </div>
+          </>
+        )}
 
-              {/* Formula Component Breakdown Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* GPA Component */}
-                <div className="p-4 rounded-xl bg-gray-900/60 border border-gray-800 space-y-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-gray-400 uppercase tracking-wider font-semibold">GPA Component (40% Weight)</span>
-                    <span className="font-mono text-indigo-400 font-bold">
-                      +{((matchResult.normalized_gpa ?? ((matchResult.student_gpa ?? matchResult.gpa ?? 0) * 10)) * 0.4).toFixed(2)} pts
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-white">{(matchResult.student_gpa ?? matchResult.gpa ?? 0).toFixed(2)}</span>
-                    <span className="text-xs text-gray-400">/ 10.0 scale</span>
-                    <span className="text-xs text-gray-500">
-                      (Req: {(matchResult.min_gpa_required ?? 7.0).toFixed(2)})
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-gray-400 font-mono">
-                    ({(matchResult.student_gpa ?? matchResult.gpa ?? 0).toFixed(2)} / 10.0 * 100) * 0.4 = {((matchResult.normalized_gpa ?? ((matchResult.student_gpa ?? matchResult.gpa ?? 0) * 10)) * 0.4).toFixed(2)}%
-                  </div>
-                </div>
-
-                {/* Skills Match Component */}
-                <div className="p-4 rounded-xl bg-gray-900/60 border border-gray-800 space-y-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-gray-400 uppercase tracking-wider font-semibold">Skills Match (60% Weight)</span>
-                    <span className="font-mono text-indigo-400 font-bold">
-                      +{((matchResult.skills_match_pct ?? matchResult.skills_match_percentage ?? 0) * 0.6).toFixed(2)} pts
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-white">
-                      {(matchResult.skills_match_pct ?? matchResult.skills_match_percentage ?? 0).toFixed(1)}%
-                    </span>
-                    <span className="text-xs text-gray-400">
-                      ({matchResult.matched_skills.length} matched / {matchResult.matched_skills.length + matchResult.missing_skills.length} required)
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-gray-400 font-mono">
-                    {(matchResult.skills_match_pct ?? matchResult.skills_match_percentage ?? 0).toFixed(1)}% * 0.6 = {((matchResult.skills_match_pct ?? matchResult.skills_match_percentage ?? 0) * 0.6).toFixed(2)}%
-                  </div>
-                </div>
+        {/* ── PLACEMENT MATCH VIEW ──────────────────────────────────────── */}
+        {subTab === "placement" && (
+          <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6">
+            {dataError && (
+              <div
+                className="px-4 py-3 rounded-lg text-[13px] font-medium"
+                style={{ background: "#FBEAEA", border: "1px solid #EBC2C2", color: "#962626" }}
+              >
+                {dataError}
               </div>
+            )}
 
-              {/* Skills Analysis */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                  Skills Gap Breakdown
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Matched */}
-                  <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-800/30 space-y-2">
-                    <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Matched Skills ({matchResult.matched_skills.length})
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {matchResult.matched_skills.length === 0 ? (
-                        <span className="text-xs text-gray-500">None matched</span>
-                      ) : (
-                        matchResult.matched_skills.map((s, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                          >
-                            {s}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Missing */}
-                  <div className="p-3.5 rounded-xl bg-rose-950/20 border border-rose-800/30 space-y-2">
-                    <span className="text-xs font-semibold text-rose-400 flex items-center gap-1.5">
-                      <XCircle className="w-3.5 h-3.5" /> Missing Tech Stack ({matchResult.missing_skills.length})
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {matchResult.missing_skills.length === 0 ? (
-                        <span className="text-xs text-gray-500">All required skills mastered!</span>
-                      ) : (
-                        matchResult.missing_skills.map((s, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2 py-0.5 rounded-md text-xs font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                          >
-                            {s}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </div>
+            <div
+              className="rounded-xl p-5 grid sm:grid-cols-12 gap-4 items-end"
+              style={{ background: "#FAF8F4", border: "1px solid var(--border)" }}
+            >
+              <div className="sm:col-span-5">
+                <label className="block text-[12px] font-semibold mb-1.5" style={{ color: "var(--text-secondary)" }}>
+                  Student
+                </label>
+                <select
+                  value={selectedStudentId}
+                  onChange={(e) => setSelectedStudentId(e.target.value)}
+                  disabled={dataLoading}
+                  className="input-field h-10"
+                >
+                  {students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.id} — {s.name} ({s.gpa} GPA)
+                    </option>
+                  ))}
+                </select>
               </div>
+              <div className="sm:col-span-5">
+                <label className="block text-[12px] font-semibold mb-1.5" style={{ color: "var(--text-secondary)" }}>
+                  Company &amp; Role
+                </label>
+                <select
+                  value={selectedCompanyId}
+                  onChange={(e) => setSelectedCompanyId(e.target.value)}
+                  disabled={dataLoading}
+                  className="input-field h-10"
+                >
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.target_role} ({c.package_lpa} LPA)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  onClick={handleMatch}
+                  disabled={matching || !selectedStudentId || !selectedCompanyId}
+                  className="btn-primary w-full h-10 justify-center"
+                >
+                  {matching ? "Checking…" : "Evaluate"}
+                </button>
+              </div>
+            </div>
 
-              {/* Recommended Gap Courses */}
-              {(() => {
-                const gapCourses = matchResult.gap_courses || matchResult.recommended_gap_courses || [];
-                return (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-indigo-400" />
-                        Recommended Remediation Courses {gapCourses.length > 0 && `(${gapCourses.length})`}
-                      </h4>
-                      {matchResult.is_eligible && (
-                        <span className="text-xs text-emerald-400">Optional: Student is already eligible for interview.</span>
-                      )}
-                    </div>
-
-                    {gapCourses.length === 0 ? (
-                      <div className="p-4 rounded-xl bg-black/40 border border-gray-800 text-xs text-gray-400 text-center">
-                        No gap courses needed. The candidate satisfies all core technical skills!
+            {matchResult ? (
+              <div className="grid lg:grid-cols-12 gap-6">
+                <div
+                  className="lg:col-span-7 rounded-xl p-6 space-y-6 bg-white"
+                  style={{ border: "1px solid var(--border)" }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <div className="text-[11.5px] uppercase tracking-wider font-semibold" style={{ color: "var(--text-muted)" }}>
+                        {matchResult.student_id} → {matchResult.company_id}
                       </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {gapCourses.map((course, cIdx) => (
-                          <div
-                            key={cIdx}
-                            className="p-4 rounded-xl bg-black/50 border border-indigo-900/40 hover:border-indigo-700/60 transition space-y-2.5"
-                          >
-                            <div className="flex justify-between items-start">
-                              <span className="font-mono text-xs font-bold text-indigo-400">
-                                {course.course_code}
-                              </span>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/20 text-indigo-300">
-                                {course.duration_weeks} Weeks • {course.credits || 3} Credits
-                              </span>
-                            </div>
-                            <h5 className="font-semibold text-sm text-white">{course.title}</h5>
-                            <p className="text-xs text-gray-400 line-clamp-2">{course.syllabus_summary || course.syllabus}</p>
-                            <div className="pt-2 border-t border-gray-800/80 flex items-center justify-between text-[11px]">
-                              <span className="text-gray-400">Remediates:</span>
-                              <span className="font-semibold text-amber-400 font-mono">
-                                {Array.isArray(course.targeted_skills) ? course.targeted_skills.join(", ") : course.target_skill || "Core Skill"}
-                              </span>
-                            </div>
-                          </div>
+                      <h2 className="text-xl font-semibold text-[#122620] mt-1">
+                        {matchResult.student_name} for {matchResult.company_name}
+                      </h2>
+                      <p className="text-[13px]" style={{ color: "var(--text-secondary)" }}>
+                        {matchResult.target_role} · {matchResult.package_lpa} LPA
+                      </p>
+                    </div>
+                    <span className={`badge ${matchResult.is_eligible ? "badge-allow" : "badge-block"}`}>
+                      {matchResult.is_eligible ? (
+                        <CheckCircle2 className="w-3 h-3" />
+                      ) : (
+                        <XCircle className="w-3 h-3" />
+                      )}
+                      {matchResult.is_eligible ? "Eligible" : "Not eligible"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <div className="flex justify-between text-[12.5px] mb-1.5">
+                        <span style={{ color: "var(--text-secondary)" }}>
+                          Overall Eligibility (cutoff 60%)
+                        </span>
+                        <span className="mono font-bold text-[#122620]">
+                          {matchResult.eligibility_score}%
+                        </span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-[#ECE7DC] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${Math.min(100, matchResult.eligibility_score)}%`,
+                            background: matchResult.is_eligible ? "#0F6B5B" : "#B43434",
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="p-4 rounded-lg" style={{ background: "#FAF8F4", border: "1px solid var(--border)" }}>
+                        <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                          GPA Score (40%)
+                        </div>
+                        <div className="text-xl font-bold text-[#122620] mt-1">
+                          {matchResult.normalized_gpa}%
+                        </div>
+                        <div className="text-[12px]" style={{ color: "var(--text-secondary)" }}>
+                          Actual: {matchResult.student_gpa} / 10
+                        </div>
+                      </div>
+                      <div className="p-4 rounded-lg" style={{ background: "#FAF8F4", border: "1px solid var(--border)" }}>
+                        <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                          Skills Match (60%)
+                        </div>
+                        <div className="text-xl font-bold text-[#122620] mt-1">
+                          {matchResult.skills_match_pct}%
+                        </div>
+                        <div className="text-[12px]" style={{ color: "var(--text-secondary)" }}>
+                          Attendance: {matchResult.student_attendance}%
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <div className="text-[12px] font-bold text-[#0B5D40] mb-2">
+                        Matched ({matchResult.matched_skills.length})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {matchResult.matched_skills.map((s) => (
+                          <span key={s} className="badge badge-allow">{s}</span>
                         ))}
                       </div>
-                    )}
+                    </div>
+                    <div>
+                      <div className="text-[12px] font-bold text-[#962626] mb-2">
+                        Missing ({matchResult.missing_skills.length})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {matchResult.missing_skills.length > 0 ? (
+                          matchResult.missing_skills.map((s) => (
+                            <span key={s} className="badge badge-block">{s}</span>
+                          ))
+                        ) : (
+                          <span className="text-[12px]" style={{ color: "var(--text-muted)" }}>
+                            All required skills met
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                );
-              })()}
-            </div>
-          )}
-        </div>
-      )}
+                </div>
 
-      {/* ========================================================================= */}
-      {/* SUB-TAB 3: STUDENTS & CATALOG EXPLORER                                    */}
-      {/* ========================================================================= */}
-      {activeSubTab === "catalog" && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between gap-4">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                <div
+                  className="lg:col-span-5 rounded-xl p-6 space-y-4 bg-white"
+                  style={{ border: "1px solid var(--border)" }}
+                >
+                  <div className="flex items-center gap-2">
+                    <GraduationCap className="w-4 h-4 text-[#0F6B5B]" />
+                    <h3 className="text-[15px] font-semibold text-[#122620]">
+                      Recommended Courses
+                    </h3>
+                  </div>
+                  {matchResult.gap_courses.length === 0 ? (
+                    <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
+                      No gap courses required.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {matchResult.gap_courses.map((gc) => (
+                        <div
+                          key={gc.course_code}
+                          className="p-4 rounded-lg"
+                          style={{ background: "#FAF8F4", border: "1px solid var(--border)" }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="mono text-[11.5px] font-bold text-[#0F6B5B]">
+                              {gc.course_code}
+                            </span>
+                            <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                              {gc.duration_weeks} wks
+                            </span>
+                          </div>
+                          <div className="text-[13.5px] font-semibold text-[#122620] mt-1">
+                            {gc.title}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div
+                className="rounded-xl overflow-hidden grid md:grid-cols-12 items-center bg-[#FAF8F4]"
+                style={{ border: "1px solid var(--border)" }}
+              >
+                <div className="md:col-span-5 h-52 overflow-hidden">
+                  <img
+                    src="/placement-editorial.jpg"
+                    alt="Placement readiness overview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="md:col-span-7 p-8">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#0F6B5B]">
+                    Placement Evaluator
+                  </div>
+                  <p className="text-[16px] font-semibold text-[#122620] mt-1.5">
+                    Select a student and company above, then click Evaluate.
+                  </p>
+                  <p className="text-[13px] mt-1.5" style={{ color: "var(--text-muted)" }}>
+                    Weighs normalized GPA (40%) and verified skill match (60%) and maps gaps to campus courses.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── COURSE CATALOG VIEW ───────────────────────────────────────── */}
+        {subTab === "catalog" && (
+          <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-5">
+            <div className="relative max-w-md">
+              <Search
+                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+                style={{ color: "var(--text-muted)" }}
+              />
               <input
                 type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search students by name, reg no, department, or skill..."
-                className="w-full bg-gray-900 border border-gray-800 rounded-xl pl-9 pr-4 py-2.5 text-xs text-gray-100 placeholder-gray-500 focus:outline-none focus:border-indigo-500 transition"
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                placeholder="Search by course code, title, or skill…"
+                className="input-field pl-9 h-10"
               />
             </div>
-            <button
-              onClick={fetchPlacementData}
-              className="p-2.5 rounded-xl border border-gray-800 bg-gray-900 hover:bg-gray-800 text-gray-400 hover:text-white transition"
-              title="Refresh Students & Companies"
-            >
-              <RefreshCw className={`w-4 h-4 ${dataLoading ? "animate-spin" : ""}`} />
-            </button>
-          </div>
 
-          {/* Students Table */}
-          <div className="glass-panel rounded-2xl border border-gray-800 overflow-hidden">
-            <div className="p-4 border-b border-gray-800 flex justify-between items-center">
-              <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                Enrolled Students ({students.length} Total)
-              </h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-black/40 text-gray-400 border-b border-gray-800 uppercase text-[10px] tracking-wider">
-                  <tr>
-                    <th className="p-3.5">Registration No</th>
-                    <th className="p-3.5">Name</th>
-                    <th className="p-3.5">Department</th>
-                    <th className="p-3.5">GPA</th>
-                    <th className="p-3.5">Attendance</th>
-                    <th className="p-3.5">Skills</th>
-                    <th className="p-3.5 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-800/60">
-                  {students
-                    .filter((s) => {
-                      const term = searchTerm.toLowerCase();
-                      const skills = s.skills || [];
-                      return (
-                        s.name.toLowerCase().includes(term) ||
-                        s.id.toLowerCase().includes(term) ||
-                        s.department.toLowerCase().includes(term) ||
-                        skills.some((sk) => sk.toLowerCase().includes(term))
-                      );
-                    })
-                    .map((s) => {
-                      const att = s.attendance_pct ?? s.attendance_percentage ?? 80;
-                      const skills = s.skills || [];
-                      return (
-                        <tr key={s.id} className="hover:bg-white/[0.02] transition">
-                          <td className="p-3.5 font-mono text-indigo-400 font-semibold">{s.id}</td>
-                          <td className="p-3.5 text-white font-medium">{s.name}</td>
-                          <td className="p-3.5 text-gray-400">{s.department}</td>
-                          <td className="p-3.5 font-mono font-bold text-gray-200">{s.gpa.toFixed(2)}</td>
-                          <td className="p-3.5">
-                            <span
-                              className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold ${
-                                att >= 75
-                                  ? "bg-emerald-500/10 text-emerald-400"
-                                  : "bg-amber-500/10 text-amber-400"
-                              }`}
-                            >
-                              {att.toFixed(1)}%
-                            </span>
-                          </td>
-                          <td className="p-3.5">
-                            <div className="flex flex-wrap gap-1 max-w-xs">
-                              {skills.map((sk, idx) => (
-                                <span
-                                  key={idx}
-                                  className="px-1.5 py-0.5 rounded text-[10px] bg-gray-800 text-gray-300 border border-gray-700"
-                                >
-                                  {sk}
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                        <td className="p-3.5 text-right">
-                          <button
-                            onClick={() => {
-                              setSelectedStudentId(s.id);
-                              setActiveSubTab("placement");
-                              handleRunMatch();
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 transition text-[11px] font-semibold"
-                          >
-                            Match
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredCourses.map((c) => (
+                <div
+                  key={c.course_code}
+                  className="rounded-xl p-5 flex flex-col justify-between bg-[#FAF8F4] hover:bg-white transition-colors"
+                  style={{ border: "1px solid var(--border)" }}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="mono text-[11.5px] font-bold text-[#0F6B5B]">
+                        {c.course_code}
+                      </span>
+                      <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                        {c.duration_weeks} wks
+                      </span>
+                    </div>
+                    <h3 className="text-[14.5px] font-semibold text-[#122620]">{c.title}</h3>
+                    <p
+                      className="text-[12.5px] mt-2 leading-relaxed"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {c.syllabus_summary}
+                    </p>
+                  </div>
+                  {c.targeted_skills && c.targeted_skills.length > 0 && (
+                    <div
+                      className="flex flex-wrap gap-1.5 mt-4 pt-3"
+                      style={{ borderTop: "1px solid var(--border)" }}
+                    >
+                      {c.targeted_skills.map((s) => (
+                        <span
+                          key={s}
+                          className="text-[11px] font-medium px-2 py-0.5 rounded bg-white text-[#122620]"
+                          style={{ border: "1px solid var(--border)" }}
+                        >
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

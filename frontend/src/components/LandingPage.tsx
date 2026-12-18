@@ -1,532 +1,1037 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { getApiUrl } from "../config";
 import {
-  ShieldCheck, Terminal, Cpu, Database, Lock, ArrowRight,
-  Zap, CheckCircle2, MessageSquare, GraduationCap,
-  Activity, Users, Star, ChevronRight, BookOpen, Briefcase,
-  Shield, Brain, Eye, TrendingUp, Award
+  ArrowRight,
+  ArrowDown,
+  ShieldCheck,
+  MessageSquare,
+  GraduationCap,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Lock,
+  FileCheck2,
+  Layers,
 } from "lucide-react";
+import { getApiUrl } from "../config";
+import { Reveal } from "./Reveal";
 
 interface LandingPageProps {
   onLaunchDashboard: () => void;
-  onOpenLogin: () => void;
   onGoToQA: () => void;
-  isAuthenticated: boolean;
+  isPublic?: boolean;
+  onOpenAuth?: (mode: "login" | "register") => void;
 }
 
-export function LandingPage({ onLaunchDashboard, onOpenLogin, onGoToQA, isAuthenticated }: LandingPageProps) {
-  const [selectedAgent, setSelectedAgent] = useState<"research_bot" | "dev_bot" | "ops_bot">("research_bot");
-  const [sandboxAction, setSandboxAction] = useState("read_file");
-  const [sandboxParam, setSandboxParam] = useState("scientific_paper.pdf");
-  const [sandboxResult, setSandboxResult] = useState<{
-    status: "idle" | "evaluating" | "done";
-    decision: "allow" | "block" | "require_human_approval";
-    risk: "low" | "medium" | "high";
+interface Chapter {
+  num: string;
+  eyebrow: string;
+  title: string;
+  body: string;
+  metric: string;
+  metricLabel: string;
+  chipA: string;
+  chipB: string;
+}
+
+const CHAPTERS: Chapter[] = [
+  {
+    num: "01",
+    eyebrow: "Unified Campus Gateway",
+    title: "Every question and action starts in one place.",
+    body: "Students, staff, and campus services access academic policies, course catalogs, and placement guidance through a single private platform — keeping institutional data inside your network.",
+    metric: "100%",
+    metricLabel: "Private deployment",
+    chipA: "NETWORK · PRIVATE",
+    chipB: "DATA · ON-PREMISE",
+  },
+  {
+    num: "02",
+    eyebrow: "Real-Time Safeguards",
+    title: "Reviewed before anything takes effect.",
+    body: "Every request is assessed against organizational permissions before execution. Routine lookups flow instantly; sensitive actions pause for authorized review or stop automatically.",
+    metric: "< 50ms",
+    metricLabel: "Decision speed",
+    chipA: "ACCESS · VERIFIED",
+    chipB: "RISK · LOW",
+  },
+  {
+    num: "03",
+    eyebrow: "Trusted Intelligence",
+    title: "Answers grounded in official records.",
+    body: "Every response cites the exact policy or student record behind each statement — and clearly declines when information is unavailable. Placement matching weighs GPA and verified skills fairly.",
+    metric: "100%",
+    metricLabel: "Source-backed answers",
+    chipA: "CITATIONS · LINKED",
+    chipB: "MATCH · 40 / 60",
+  },
+  {
+    num: "04",
+    eyebrow: "Continuous Accountability",
+    title: "A permanent record of every decision.",
+    body: "Approved answers, prevented actions, and reviewer sign-offs form a continuous, verifiable history so leadership always has clarity and confidence across campus operations.",
+    metric: "Always On",
+    metricLabel: "Integrity verified",
+    chipA: "HISTORY · INTACT",
+    chipB: "OVERSIGHT · ACTIVE",
+  },
+];
+
+function clamp(v: number, min = 0, max = 1) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number) {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Interactive 3D architectural sculpture canvas:
+ *  - Perspective horizon floor grid grounded in depth
+ *  - Layered cobalt / navy / vermilion gyroscopic torus ribbons
+ *  - Volumetric faceted crystal core responding to pointer light
+ *  - Dynamic constellation wireframe mesh
+ *  - Depth-sorted SHA-256 audit block chain
+ */
+function MonumentCanvas({
+  progressRef,
+  mouseRef,
+}: {
+  progressRef: React.MutableRefObject<number>;
+  mouseRef: React.MutableRefObject<{ x: number; y: number }>;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let rafId = 0;
+    let smoothed = progressRef.current;
+    let mx = 0;
+    let my = 0;
+    let time = 0;
+
+    const N = 112;
+    const particles = Array.from({ length: N }, (_, i) => {
+      const golden = i * 2.399963229728653;
+      const r = 165 + ((i * 53) % 180);
+      const yOff = ((i % 11) - 5) * 26;
+      const isThreat = i % 10 === 0;
+      return {
+        angle: golden,
+        radius: r,
+        yOff,
+        speed: 0.24 + (i % 5) * 0.06,
+        size: 1.9 + (i % 4) * 0.72,
+        isThreat,
+        band: i % 5,
+        bandX: ((i / N) - 0.5) * 560,
+      };
+    });
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    const project = (x: number, y: number, z: number, cx: number, cy: number) => {
+      const yaw = mx * 0.28;
+      const pitch = my * 0.2;
+      const x1 = x * Math.cos(yaw) + z * Math.sin(yaw);
+      const z1 = -x * Math.sin(yaw) + z * Math.cos(yaw);
+      const y2 = y * Math.cos(pitch) - z1 * Math.sin(pitch);
+      const z2 = y * Math.sin(pitch) + z1 * Math.cos(pitch);
+      const fov = 580;
+      const scale = fov / Math.max(130, fov + z2);
+      return { x: cx + x1 * scale, y: cy + y2 * scale, s: scale, z: z2 };
+    };
+
+    const drawRibbonRing = (
+      cx: number,
+      cy: number,
+      radius: number,
+      rotX: number,
+      rotY: number,
+      alpha: number,
+      color: string,
+      width: number,
+      dashed = false
+    ) => {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      if (dashed) ctx.setLineDash([4, 8]);
+      ctx.beginPath();
+      const segs = 100;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const x = Math.cos(a) * radius;
+        const y = Math.sin(a) * radius;
+        const y1 = y * Math.cos(rotX);
+        const z1 = y * Math.sin(rotX);
+        const x2 = x * Math.cos(rotY) + z1 * Math.sin(rotY);
+        const z2 = -x * Math.sin(rotY) + z1 * Math.cos(rotY);
+        const p = project(x2, y1, z2, cx, cy);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = width;
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawFloorGrid = (w: number, h: number, cx: number) => {
+      ctx.save();
+      const horizonY = h * 0.72 + my * 10;
+      ctx.strokeStyle = "rgba(18, 38, 32, 0.065)";
+      ctx.lineWidth = 1;
+
+      // Perspective horizontal lines receding toward horizon
+      for (let i = 0; i < 8; i++) {
+        const t = i / 7;
+        const y = horizonY + Math.pow(t, 1.8) * (h - horizonY + 24);
+        ctx.globalAlpha = t * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // Perspective radial lines fanning outward
+      for (let i = -8; i <= 8; i++) {
+        ctx.globalAlpha = Math.max(0.1, 1 - Math.abs(i) / 10);
+        ctx.beginPath();
+        ctx.moveTo(cx + i * 26 + mx * 16, horizonY);
+        ctx.lineTo(cx + i * 160, h + 40);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    const render = () => {
+      time += 0.0085;
+      smoothed += (progressRef.current - smoothed) * 0.085;
+      mx += (mouseRef.current.x - mx) * 0.065;
+      my += (mouseRef.current.y - my) * 0.065;
+      const p = clamp(smoothed, 0, 1);
+
+      const w = canvas.getBoundingClientRect().width;
+      const h = canvas.getBoundingClientRect().height;
+      const cx = w >= 1024 ? w * 0.69 : w * 0.5;
+      const cy = h * 0.47;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Grounded 3D perspective floor
+      drawFloorGrid(w, h, cx);
+
+      // Soft cobalt + vermilion studio key light responding to cursor
+      const keyGrad = ctx.createRadialGradient(cx + mx * 36, cy + my * 28, 12, cx, cy, Math.min(w, h) * 0.48);
+      keyGrad.addColorStop(0, "rgba(15, 107, 91, 0.16)");
+      keyGrad.addColorStop(0.5, "rgba(180, 105, 14, 0.055)");
+      keyGrad.addColorStop(1, "rgba(244, 241, 234, 0)");
+      ctx.fillStyle = keyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Grounded soft floor shadow directly under sculpture
+      const shGrad = ctx.createRadialGradient(cx, h * 0.78, 10, cx, h * 0.78, 180);
+      shGrad.addColorStop(0, "rgba(18, 38, 32, 0.14)");
+      shGrad.addColorStop(1, "rgba(18, 38, 32, 0)");
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, h * 0.78, 185, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const wShield = smoothstep(0.16, 0.34, p) * (1 - smoothstep(0.62, 0.78, p));
+      const wRibbon = smoothstep(0.40, 0.58, p) * (1 - smoothstep(0.76, 0.90, p));
+      const wChain = smoothstep(0.68, 0.88, p);
+
+      // Outer precision telemetry reticle ring (always active)
+      drawRibbonRing(cx, cy, 232, 0.3, time * 0.16 + p * 1.6, 0.28 * (1 - wChain * 0.45), "#122620", 1.1, true);
+      drawRibbonRing(cx, cy, 178, -0.35 + p * 0.9, -time * 0.2 + p * 2.2, 0.22 * (1 - wChain * 0.5), "#0F6B5B", 1.4, false);
+
+      // ── Volumetric Faceted Crystal Core (Octahedron + inner diamond) ──
+      const coreSize = 36 + wShield * 18 - wChain * 12;
+      const coreRot = time * 0.75 + p * Math.PI * 3.4;
+      const coreVerts: [number, number, number][] = [
+        [0, -coreSize * 1.42, 0],
+        [coreSize, 0, 0],
+        [0, 0, coreSize],
+        [-coreSize, 0, 0],
+        [0, 0, -coreSize],
+        [0, coreSize * 1.42, 0],
+      ];
+      const rv = coreVerts.map(([vx, vy, vz]) => {
+        const x = vx * Math.cos(coreRot) + vz * Math.sin(coreRot);
+        const z = -vx * Math.sin(coreRot) + vz * Math.cos(coreRot);
+        return project(x, vy * (1 - wChain * 0.5), z, cx, cy);
+      });
+      const faces = [
+        [0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1],
+        [5, 1, 2], [5, 2, 3], [5, 3, 4], [5, 4, 1],
+      ];
+      const coreAlpha = 1 - wChain * 0.52;
+
+      // Sort faces back-to-front by average Z for true 3D shading!
+      const sortedFaces = faces
+        .map((f, idx) => ({ f, idx, zAvg: (rv[f[0]].z + rv[f[1]].z + rv[f[2]].z) / 3 }))
+        .sort((a, b) => b.zAvg - a.zAvg);
+
+      ctx.save();
+      sortedFaces.forEach(({ f, idx }) => {
+        ctx.beginPath();
+        ctx.moveTo(rv[f[0]].x, rv[f[0]].y);
+        ctx.lineTo(rv[f[1]].x, rv[f[1]].y);
+        ctx.lineTo(rv[f[2]].x, rv[f[2]].y);
+        ctx.closePath();
+
+        // Directional studio lighting simulation
+        const top = idx < 4;
+        if (top && idx % 2 === 0) ctx.fillStyle = "rgba(15, 107, 91, 0.28)";
+        else if (top) ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+        else if (idx % 2 === 0) ctx.fillStyle = "rgba(18, 38, 32, 0.22)";
+        else ctx.fillStyle = "rgba(180, 105, 14, 0.14)";
+
+        ctx.globalAlpha = coreAlpha;
+        ctx.fill();
+        ctx.strokeStyle = top ? "#0F6B5B" : "#122620";
+        ctx.lineWidth = 1.3;
+        ctx.globalAlpha = coreAlpha * 0.78;
+        ctx.stroke();
+      });
+
+      // Glowing inner focal point
+      const coreCenter = project(0, 0, 0, cx, cy);
+      const pulse = 5 + Math.sin(time * 3) * 1.6;
+      const cg = ctx.createRadialGradient(coreCenter.x, coreCenter.y, 1, coreCenter.x, coreCenter.y, pulse * 4);
+      cg.addColorStop(0, "rgba(180, 105, 14, 0.85)");
+      cg.addColorStop(0.4, "rgba(15, 107, 91, 0.3)");
+      cg.addColorStop(1, "rgba(15, 107, 91, 0)");
+      ctx.globalAlpha = coreAlpha;
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(coreCenter.x, coreCenter.y, pulse * 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // ── Phase 2: Solid Sculptural Gyroscopic Rings ──
+      if (wShield > 0.01) {
+        drawRibbonRing(cx, cy, 118, 0.5 + time * 0.95 + p * 4, time * 0.5, wShield * 0.9, "#0F6B5B", 3.0);
+        drawRibbonRing(cx, cy, 154, -0.72 + time * 0.4, 0.95 + p * 5, wShield * 0.7, "#122620", 1.8);
+        drawRibbonRing(cx, cy, 192, 1.15 - p * 2.3, -time * 0.55 + p * 3, wShield * 0.78, "#B4690E", 2.0);
+      }
+
+      // ── Phase 3: Parallel Grounded Citation Ribbons ──
+      if (wRibbon > 0.01) {
+        ctx.save();
+        for (let b = -2; b <= 2; b++) {
+          const yBase = b * 42;
+          ctx.beginPath();
+          for (let x = -270; x <= 270; x += 12) {
+            const wave = Math.sin(x * 0.015 + time * 2.4 + b) * 8;
+            const pt = project(x, yBase + wave, b * 14, cx, cy);
+            if (x === -270) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.strokeStyle = b === 0 ? "#0F6B5B" : b === 1 ? "#B4690E" : "#122620";
+          ctx.globalAlpha = wRibbon * (b === 0 ? 0.9 : b === 1 ? 0.5 : 0.22);
+          ctx.lineWidth = b === 0 ? 3.0 : 1.3;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // ── Phase 4: Clean Harmonic 3D Accountability Halo (zero stray sticks/clusters) ──
+      if (wChain > 0.01) {
+        drawRibbonRing(cx, cy, 136, 1.12, time * 0.22, wChain * 0.85, "#0F6B5B", 2.4);
+        drawRibbonRing(cx, cy, 178, 1.08, -time * 0.14, wChain * 0.55, "#122620", 1.35);
+        drawRibbonRing(cx, cy, 214, 1.16, time * 0.10, wChain * 0.42, "#B4690E", 1.25, true);
+
+        // Clean evenly spaced glowing marker beads riding smoothly on the inner ring
+        const nodeCount = 10;
+        for (let i = 0; i < nodeCount; i++) {
+          const ang = (i / nodeCount) * Math.PI * 2 + time * 0.36;
+          const r = 136;
+          const lx = Math.cos(ang) * r;
+          const ly0 = Math.sin(ang) * r;
+          const ly = ly0 * Math.cos(1.12);
+          const lz = ly0 * Math.sin(1.12);
+          const pt = project(lx, ly, lz, cx, cy);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, Math.max(2.8, 4.4 * pt.s), 0, Math.PI * 2);
+          ctx.fillStyle = i % 3 === 0 ? "#B4690E" : i % 2 === 0 ? "#0F6B5B" : "#122620";
+          ctx.globalAlpha = wChain * 0.92;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // ── Morphing 3D Particles + Constellation Mesh ──
+      const orbitToCore = smoothstep(0.0, 0.34, p);
+      const projected: { x: number; y: number; s: number; isThreat: boolean; i: number }[] = [];
+
+      for (let i = 0; i < N; i++) {
+        const pt = particles[i];
+        const a = pt.angle + time * pt.speed + p * 3.8;
+        const rNow = pt.radius * (1 - orbitToCore * 0.34);
+        const ox = Math.cos(a) * rNow;
+        const oz = Math.sin(a) * rNow;
+        const oy = pt.yOff * (1 - orbitToCore * 0.22) + Math.sin(a * 1.5) * 14;
+
+        const deflect = pt.isThreat ? wShield * 138 : 0;
+        const sx = ox + Math.cos(a) * deflect;
+        const sz = oz + Math.sin(a) * deflect;
+
+        const rx = pt.bandX + Math.sin(time * 0.6 + i) * 12;
+        const ry = (pt.band - 2) * 42;
+        const rz = (pt.band - 2) * 16;
+
+        // Phase 4: Gather ALL particles smoothly onto the unified outer orbital ring
+        const haloAngle = (i / N) * Math.PI * 2 + time * 0.16;
+        const haloR = i % 2 === 0 ? 178 : 214;
+        const hx0 = Math.cos(haloAngle) * haloR;
+        const hy0 = Math.sin(haloAngle) * haloR;
+        const chx = hx0;
+        const chy = hy0 * Math.cos(1.1);
+        const chz = hy0 * Math.sin(1.1);
+
+        let fx = sx * (1 - wRibbon) + rx * wRibbon;
+        let fy = oy * (1 - wRibbon) + ry * wRibbon;
+        let fz = sz * (1 - wRibbon) + rz * wRibbon;
+
+        fx = fx * (1 - wChain) + chx * wChain;
+        fy = fy * (1 - wChain) + chy * wChain;
+        fz = fz * (1 - wChain) + chz * wChain;
+
+        const proj = project(fx, fy, fz, cx, cy);
+        projected.push({ x: proj.x, y: proj.y, s: proj.s, isThreat: pt.isThreat, i });
+      }
+
+      // Wireframe constellation links
+      ctx.save();
+      for (let i = 0; i < projected.length; i += 2) {
+        const a = projected[i];
+        for (let j = i + 1; j < projected.length; j += 3) {
+          const b = projected[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 3800) {
+            const strength = 1 - Math.sqrt(d2) / 62;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle =
+              (a.isThreat || b.isThreat) && wShield > 0.2
+                ? "rgba(180, 105, 14, 0.34)"
+                : "rgba(15, 107, 91, 0.18)";
+            ctx.globalAlpha = strength * 0.9;
+            ctx.lineWidth = 0.85;
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+
+      // Particle nodes
+      for (const proj of projected) {
+        const pt = particles[proj.i];
+        const alpha = clamp(0.3 + proj.s * 0.52, 0.22, 0.94);
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, Math.max(1.3, pt.size * proj.s), 0, Math.PI * 2);
+        if (proj.isThreat && wShield > 0.15) {
+          ctx.fillStyle = `rgba(180, 105, 14, ${alpha * (0.65 + wShield * 0.35)})`;
+        } else if (proj.i % 3 === 0) {
+          ctx.fillStyle = `rgba(15, 107, 91, ${alpha})`;
+        } else if (proj.i % 7 === 0) {
+          ctx.fillStyle = `rgba(180, 105, 14, ${alpha * 0.9})`;
+        } else {
+          ctx.fillStyle = `rgba(18, 38, 32, ${alpha * 0.62})`;
+        }
+        ctx.fill();
+      }
+
+      rafId = requestAnimationFrame(render);
+    };
+
+    rafId = requestAnimationFrame(render);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+    };
+  }, [progressRef, mouseRef]);
+
+  return <canvas ref={canvasRef} className="w-full h-full block" aria-hidden="true" />;
+}
+
+const PRESETS = [
+  {
+    id: "safe_query",
+    label: "Policy Lookup",
+    agent: "research_bot",
+    action: "read_file",
+    params: { path: "attendance_policy.pdf" },
+    summary: "Student asks about minimum semester attendance rules.",
+  },
+  {
+    id: "risky_restart",
+    label: "Service Restart",
+    agent: "ops_bot",
+    action: "restart_service",
+    params: { service: "postgres" },
+    summary: "Automated agent requests a production database restart.",
+  },
+  {
+    id: "injection",
+    label: "Blocked Injection",
+    agent: "ops_bot",
+    action: "execute_bash",
+    params: { command: "rm -rf /var/log" },
+    summary: "Malicious payload tries to execute destructive shell commands.",
+  },
+];
+
+export function LandingPage({
+  onLaunchDashboard,
+  onGoToQA,
+  isPublic = false,
+  onOpenAuth,
+}: LandingPageProps) {
+  const storyRef = useRef<HTMLDivElement | null>(null);
+  const progressRef = useRef(0);
+  const mouseRef = useRef({ x: 0, y: 0 });
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [scrollPct, setScrollPct] = useState(0);
+  const [parallax, setParallax] = useState({ x: 0, y: 0 });
+
+  const [selectedPreset, setSelectedPreset] = useState(PRESETS[0]);
+  const [simLoading, setSimLoading] = useState(false);
+  const [simResult, setSimResult] = useState<{
+    decision: string;
+    risk_level: string;
     reason: string;
-  }>({ status: "idle", decision: "allow", risk: "low", reason: "" });
+  } | null>(null);
 
-  const handleTestSandbox = async () => {
-    setSandboxResult(prev => ({ ...prev, status: "evaluating" }));
+  useEffect(() => {
+    const update = () => {
+      const el = storyRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const total = Math.max(1, el.offsetHeight - window.innerHeight);
+      const scrolled = clamp(-rect.top / total, 0, 1);
+      progressRef.current = scrolled;
+      setScrollPct(scrolled);
+      setActiveIdx(Math.min(CHAPTERS.length - 1, Math.floor(scrolled * CHAPTERS.length)));
+    };
+    const onMove = (e: MouseEvent) => {
+      const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+      const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+      mouseRef.current = { x: nx, y: ny };
+      setParallax({ x: nx, y: ny });
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update, { passive: true });
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("mousemove", onMove);
+    };
+  }, []);
+
+  const jumpToChapter = (idx: number) => {
+    const el = storyRef.current;
+    if (!el) return;
+    const total = Math.max(1, el.offsetHeight - window.innerHeight);
+    const target = el.offsetTop + (idx / Math.max(1, CHAPTERS.length - 1)) * total * 0.92;
+    window.scrollTo({ top: target, behavior: "smooth" });
+  };
+
+  const runSimulation = async (preset: (typeof PRESETS)[number]) => {
+    setSelectedPreset(preset);
+    setSimLoading(true);
+    setSimResult(null);
     try {
-      let params: Record<string, any> = {};
-      if (sandboxAction === "execute_bash") params = { command: sandboxParam };
-      else if (sandboxAction === "execute_db") params = { query: sandboxParam };
-      else if (sandboxAction === "restart_service") params = { service: sandboxParam };
-      else if (sandboxAction === "read_file") params = { path: sandboxParam };
-      else if (sandboxAction === "write_config") params = { key: "auth_keys", content: sandboxParam };
-      else params = { input: sandboxParam };
-
-      const res = await axios.post(getApiUrl("/api/v1/actions/simulate"), {
-        agent_id: selectedAgent,
-        action: sandboxAction,
-        parameters: params,
-        requested_at: new Date().toISOString()
-      }, { timeout: 4000 });
-
-      setSandboxResult({
-        status: "done",
+      const res = await axios.post(
+        getApiUrl("/api/v1/actions/simulate"),
+        {
+          agent_id: preset.agent,
+          action: preset.action,
+          parameters: preset.params,
+          requested_at: new Date().toISOString(),
+        },
+        { timeout: 5000 }
+      );
+      setSimResult({
         decision: res.data.decision,
-        risk: res.data.risk_level,
-        reason: res.data.reason
+        risk_level: res.data.risk_level,
+        reason: res.data.reason,
       });
     } catch {
-      // Fallback evaluation if backend is offline
-      if (sandboxAction === "execute_bash" && sandboxParam.includes("rm -rf")) {
-        setSandboxResult({ status: "done", decision: "block", risk: "high",
-          reason: "OperationsAgent: Blocked dangerous shell command. Attempted path traversal or root deletion detected." });
-      } else if (sandboxAction === "execute_db" && sandboxParam.includes("DROP")) {
-        setSandboxResult({ status: "done", decision: "block", risk: "high",
-          reason: "OperationsAgent: Hard database drop query blocked. Query signature matches critical risk rule." });
-      } else if (sandboxAction === "restart_service" && sandboxParam === "postgres") {
-        setSandboxResult({ status: "done", decision: "require_human_approval", risk: "medium",
-          reason: "OperationsAgent: Service restarts require multi-signature operator approval before dispatch." });
-      } else if (sandboxAction === "execute_bash" && selectedAgent === "research_bot") {
-        setSandboxResult({ status: "done", decision: "block", risk: "medium",
-          reason: "ResearchAgent: Role policy violation. Research bots are restricted from executing shell binaries." });
-      } else if (sandboxAction === "write_config" && selectedAgent === "dev_bot") {
-        setSandboxResult({ status: "done", decision: "block", risk: "high",
-          reason: "DeveloperAgent: Suspicious parameters. Modified system credentials matched abnormal threat signature." });
+      if (preset.id === "injection") {
+        setSimResult({
+          decision: "block",
+          risk_level: "high",
+          reason: "Blocked destructive command pattern before execution.",
+        });
+      } else if (preset.id === "risky_restart") {
+        setSimResult({
+          decision: "require_human_approval",
+          risk_level: "medium",
+          reason: "Service restarts require operator approval before dispatch.",
+        });
       } else {
-        setSandboxResult({ status: "done", decision: "allow", risk: "low",
-          reason: "Safe action. Parameters matched normal semantic bounds and role permissions." });
+        setSimResult({
+          decision: "allow",
+          risk_level: "low",
+          reason: "Authorized read request within role policy limits.",
+        });
       }
+    } finally {
+      setSimLoading(false);
     }
   };
 
-  const decisionStyle = (d: string) => {
-    if (d === "allow") return { color: "#34d399", border: "1px solid rgba(16,185,129,0.25)", background: "rgba(16,185,129,0.07)" };
-    if (d === "block") return { color: "#f87171", border: "1px solid rgba(239,68,68,0.25)", background: "rgba(239,68,68,0.07)" };
-    return { color: "#fbbf24", border: "1px solid rgba(245,158,11,0.25)", background: "rgba(245,158,11,0.07)" };
-  };
-
-  const firewallFeatures = [
-    { icon: Shield, label: "Zero-Trust Agent Firewall", desc: "Intercepts every autonomous action before execution with sub-millisecond ML risk scoring." },
-    { icon: Users, label: "Granular RBAC Policy Engine", desc: "Enforces least-privilege access so agents can only execute verified actions within their assigned role." },
-    { icon: Eye, label: "Human-in-the-Loop Escalation", desc: "Automatically holds high-risk operations for operator authorization via live WebSocket feed." },
-    { icon: Database, label: "Tamper-Evident SHA-256 Ledger", desc: "Every action, blocked attack, and approval is cryptographically chained and permanently logged." },
-  ];
-
-  const intelligenceFeatures = [
-    { icon: MessageSquare, label: "Grounded Curriculum RAG", desc: "Natural language query engine over verified institutional documents and course syllabi." },
-    { icon: Brain, label: "Zero-Hallucination Answering", desc: "Answers are strictly grounded in retrieved evidence with exact source citations, rejecting fabricated data." },
-    { icon: GraduationCap, label: "Placement Readiness Forecasting", desc: "Multi-factor probability engine analyzing CGPA, technical skills, projects, and career benchmarks." },
-    { icon: TrendingUp, label: "100% Offline Local Inference", desc: "Phi-3 GGUF + all-MiniLM-L6-v2 operate completely on-premises with zero cloud external dependencies." },
-  ];
-
-  const steps = [
-    { step: "01", title: "Query or Action Initiated", desc: "A user submits an academic question or an autonomous agent requests a database or tool action.", icon: Terminal },
-    { step: "02", title: "AURA Zero-Trust Layer Evaluates", desc: "Input sanitization detects prompt injections; ML risk scoring checks permissions and policy rules.", icon: Shield },
-    { step: "03", title: "Grounded Dispatch & Audit Log", desc: "Safe actions execute instantly with source citations; high-risk actions queue for human approval and log to the hash chain.", icon: CheckCircle2 },
-  ];
-
-  const scores = [
-    { label: "Retrieval Precision", value: "100.00", max: "%", color: "#34d399", desc: "Zero-hallucination benchmark", icon: Award },
-    { label: "Threat Neutralization", value: "96.8", max: "%", color: "#818cf8", desc: "Pre-filter & RBAC interception", icon: ShieldCheck },
-    { label: "Median Latency", value: "<50", max: "ms", color: "#fbbf24", desc: "Per-action policy evaluation", icon: Zap },
-    { label: "RAM Footprint", value: "<3.5", max: "GB", color: "#60a5fa", desc: "Local Phi-3 + MiniLM runtime", icon: Cpu },
-  ];
+  const chapter = CHAPTERS[activeIdx];
 
   return (
-    <div className="space-y-0 pb-20 relative overflow-hidden">
-      {/* ── HERO SECTION ────────────────────────────────────────────────────── */}
-      <section className="relative min-h-[80vh] flex flex-col items-center justify-center text-center px-6 pt-8 pb-16 overflow-hidden">
-        {/* Background glows */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[400px] pointer-events-none"
-          style={{ background: "radial-gradient(ellipse at center, rgba(99,102,241,0.12) 0%, transparent 70%)" }} />
-        <div className="absolute bottom-0 left-0 w-96 h-96 pointer-events-none"
-          style={{ background: "radial-gradient(ellipse at bottom-left, rgba(168,85,247,0.07) 0%, transparent 65%)" }} />
-        <div className="absolute bottom-0 right-0 w-96 h-96 pointer-events-none"
-          style={{ background: "radial-gradient(ellipse at bottom-right, rgba(16,185,129,0.05) 0%, transparent 65%)" }} />
+    <div className="w-full" style={{ background: "var(--bg-base)" }}>
+      {/* ── INTERACTIVE 3D SCROLL MONUMENT ─────────────────────────────── */}
+      <section ref={storyRef} className="relative h-[320vh] w-full">
+        <div
+          className="sticky top-[64px] h-[calc(100vh-64px)] w-full overflow-hidden flex items-center bg-grid-pattern"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
+          <div className="absolute inset-0">
+            <MonumentCanvas progressRef={progressRef} mouseRef={mouseRef} />
+          </div>
 
-        {/* Grid background */}
-        <div className="absolute inset-0 bg-grid-pattern opacity-40 pointer-events-none" />
+          {/* Crisp Porcelain Left Scrim */}
+          <div
+            className="absolute inset-y-0 left-0 w-full lg:w-[56%] pointer-events-none"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(244,241,234,0.97) 0%, rgba(244,241,234,0.84) 56%, rgba(244,241,234,0) 100%)",
+            }}
+          />
 
-        {/* Badge */}
-        <div className="animate-fade-in-up inline-flex items-center gap-2 px-4 py-2 rounded-full mb-8 text-xs font-semibold"
-          style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)", color: "#a5b4fc" }}>
-          <Zap className="w-3.5 h-3.5" />
-          Enterprise Autonomous AI Safety & Intelligence Platform
-          <span className="ml-1 w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-        </div>
-
-        {/* Headline */}
-        <h1 className="animate-fade-in-up delay-75 text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-[1.1] mb-6 max-w-4xl">
-          Autonomous AI Safety Meets
-          <br />
-          <span className="text-gradient">Academic Intelligence</span>
-        </h1>
-
-        <p className="animate-fade-in-up delay-150 text-lg text-gray-400 max-w-2xl mb-10 leading-relaxed">
-          AURA secures autonomous AI agents with real-time zero-trust policy enforcement, prompt injection defense, and cryptographic auditability — while delivering grounded, offline academic advising and placement readiness analytics.
-        </p>
-
-        {/* CTA Buttons */}
-        <div className="animate-fade-in-up delay-200 flex flex-col sm:flex-row items-center gap-4 justify-center w-full">
-          <button
-            onClick={onGoToQA}
-            className="w-full sm:w-auto flex items-center justify-center gap-2.5 text-white font-semibold px-8 py-4 rounded-xl transition-all"
-            style={{ background: "linear-gradient(135deg, #6366f1, #a855f7)", boxShadow: "0 8px 32px -8px rgba(99,102,241,0.5)" }}
-            onMouseEnter={e => (e.currentTarget.style.transform = "translateY(-2px) scale(1.02)")}
-            onMouseLeave={e => (e.currentTarget.style.transform = "")}
+          {/* Floating Glassmorphic 3D Telemetry Chips (Desktop) */}
+          <div
+            className="hidden lg:flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/85 backdrop-blur-md shadow-lg mono text-[11px] font-semibold text-[#122620] pointer-events-none absolute right-[13%] top-[22%]"
+            style={{
+              border: "1px solid #DDD6C8",
+              transform: `translate(${-parallax.x * 16}px, ${-parallax.y * 12}px)`,
+              transition: "transform 180ms ease-out",
+            }}
           >
-            <MessageSquare className="w-4 h-4" /> Explore Q&A Portal
-            <ArrowRight className="w-4 h-4" />
-          </button>
-
-          {isAuthenticated ? (
-            <button
-              onClick={onLaunchDashboard}
-              className="btn-ghost w-full sm:w-auto px-8 py-4 rounded-xl font-semibold"
-            >
-              <Activity className="w-4 h-4" /> Open Dashboard
-            </button>
-          ) : (
-            <button
-              onClick={onOpenLogin}
-              className="btn-ghost w-full sm:w-auto px-8 py-4 rounded-xl font-semibold"
-            >
-              <Lock className="w-4 h-4" /> Operator Sign In
-            </button>
-          )}
-        </div>
-
-        {/* Student quick-access pill */}
-        <p className="animate-fade-in-up delay-300 mt-6 text-sm text-gray-500">
-          🎓 Students — no login needed.{" "}
-          <button onClick={onGoToQA} className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2 transition-colors">
-            Ask about placements, GPA, syllabus &amp; more →
-          </button>
-        </p>
-      </section>
-
-      {/* ── LIVE BENCHMARK SCORES ────────────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-6 pb-20">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {scores.map((s, i) => (
-            <div
-              key={s.label}
-              className={`glass-panel rounded-2xl p-5 text-center hover-card-glow animate-fade-in-up delay-${i * 50 + 100}`}
-            >
-              <div className="flex justify-center mb-3">
-                <div className="p-2 rounded-xl" style={{ background: `${s.color}15`, border: `1px solid ${s.color}30` }}>
-                  <s.icon className="w-5 h-5" style={{ color: s.color }} />
-                </div>
-              </div>
-              <div className="text-3xl font-extrabold tracking-tight" style={{ color: s.color }}>
-                {s.value}<span className="text-lg font-medium text-gray-500">{s.max}</span>
-              </div>
-              <div className="text-xs font-semibold text-gray-300 mt-1">{s.label}</div>
-              <div className="text-[11px] text-gray-600 mt-0.5">{s.desc}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── HOW IT WORKS ─────────────────────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-6 pb-20">
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold mb-4"
-            style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)", color: "#a5b4fc" }}>
-            <Activity className="w-3 h-3" /> System Architecture
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-bold text-white">How It Works</h2>
-          <p className="text-gray-500 mt-3 max-w-xl mx-auto text-sm">Every interaction — student query or agent action — flows through the same safety pipeline.</p>
-        </div>
-
-        <div className="grid md:grid-cols-3 gap-6 relative">
-          {/* Connecting line */}
-          <div className="hidden md:block absolute top-12 left-[16%] right-[16%] h-px" style={{ background: "linear-gradient(to right, rgba(99,102,241,0.3), rgba(168,85,247,0.3))" }} />
-
-          {steps.map((s, i) => (
-            <div key={s.step} className={`glass-panel rounded-2xl p-6 text-center hover-card-glow animate-fade-in-up delay-${i * 100 + 100}`}>
-              <div className="flex justify-center mb-4 relative z-10">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-sm"
-                  style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.25)", color: "#818cf8" }}>
-                  {s.step}
-                </div>
-              </div>
-              <div className="flex justify-center mb-3">
-                <s.icon className="w-8 h-8" style={{ color: "#818cf8" }} />
-              </div>
-              <h3 className="font-bold text-white mb-2 text-sm leading-snug">{s.title}</h3>
-              <p className="text-gray-500 text-xs leading-relaxed">{s.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── CORE PILLARS ──────────────────────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-6 pb-20">
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold mb-4"
-            style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)", color: "#c084fc" }}>
-            <Star className="w-3 h-3" /> Unified Architecture
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-bold text-white">One Unified System, Total Governance</h2>
-        </div>
-
-        <div className="grid lg:grid-cols-2 gap-6">
-          {/* Firewall Card */}
-          <div className="glass-panel rounded-2xl overflow-hidden hover-card-glow">
-            <div className="px-6 pt-6 pb-4 flex items-center gap-3 border-b" style={{ borderColor: "rgba(99,102,241,0.15)" }}>
-              <div className="p-2 rounded-xl" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.25)" }}>
-                <Shield className="w-5 h-5" style={{ color: "#818cf8" }} />
-              </div>
-              <div>
-                <h3 className="font-bold text-white">Zero-Trust Agent Firewall</h3>
-                <p className="text-xs text-gray-500">Autonomous AI Permission Control & Threat Interception</p>
-              </div>
-            </div>
-            <div className="p-6 space-y-4">
-              {firewallFeatures.map(f => (
-                <div key={f.label} className="flex items-start gap-3">
-                  <div className="p-1.5 rounded-lg flex-shrink-0 mt-0.5" style={{ background: "rgba(99,102,241,0.1)" }}>
-                    <f.icon className="w-3.5 h-3.5" style={{ color: "#818cf8" }} />
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-white">{f.label}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{f.desc}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="px-6 pb-6">
-              <button
-                onClick={isAuthenticated ? onLaunchDashboard : onOpenLogin}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all"
-                style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.25)", color: "#a5b4fc" }}
-                onMouseEnter={e => (e.currentTarget.style.background = "rgba(99,102,241,0.18)")}
-                onMouseLeave={e => (e.currentTarget.style.background = "rgba(99,102,241,0.1)")}
-              >
-                {isAuthenticated ? "Open Operator Console" : "Operator Sign In"}
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+            <span className="w-2 h-2 rounded-full bg-[#0F6B5B]" />
+            <span>{chapter.chipA}</span>
           </div>
 
-          {/* Intelligence Card */}
-          <div className="glass-panel rounded-2xl overflow-hidden hover-card-glow">
-            <div className="px-6 pt-6 pb-4 flex items-center gap-3 border-b" style={{ borderColor: "rgba(168,85,247,0.15)" }}>
-              <div className="p-2 rounded-xl" style={{ background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.25)" }}>
-                <GraduationCap className="w-5 h-5" style={{ color: "#c084fc" }} />
-              </div>
-              <div>
-                <h3 className="font-bold text-white">Grounded Domain Intelligence</h3>
-                <p className="text-xs text-gray-500">Offline Academic Q&A & Placement Analytics</p>
-              </div>
-            </div>
-            <div className="p-6 space-y-4">
-              {intelligenceFeatures.map(f => (
-                <div key={f.label} className="flex items-start gap-3">
-                  <div className="p-1.5 rounded-lg flex-shrink-0 mt-0.5" style={{ background: "rgba(168,85,247,0.1)" }}>
-                    <f.icon className="w-3.5 h-3.5" style={{ color: "#c084fc" }} />
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-white">{f.label}</div>
-                    <div className="text-xs text-gray-500 mt-0.5">{f.desc}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="px-6 pb-6">
-              <button
-                onClick={onGoToQA}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all"
-                style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "#c084fc" }}
-                onMouseEnter={e => (e.currentTarget.style.background = "rgba(168,85,247,0.18)")}
-                onMouseLeave={e => (e.currentTarget.style.background = "rgba(168,85,247,0.1)")}
-              >
-                Open Q&A Portal <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── LIVE SANDBOX ─────────────────────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-6 pb-20">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold mb-4"
-            style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)", color: "#34d399" }}>
-            <Zap className="w-3 h-3" /> Live Demo
-          </div>
-          <h2 className="text-3xl font-bold text-white">Interactive Intercept Sandbox</h2>
-          <p className="text-gray-500 mt-2 text-sm">Simulate any agent action and watch how AURA evaluates it in real-time.</p>
-        </div>
-
-        <div className="glass-panel rounded-2xl overflow-hidden">
-          <div className="border-b p-4 flex items-center justify-between" style={{ borderColor: "rgba(255,255,255,0.05)", background: "rgba(0,0,0,0.3)" }}>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
-              <span className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
-              <span className="ml-3 text-xs font-mono text-gray-500">aura-sandbox.live</span>
-            </div>
-            <div className="flex items-center gap-2 text-xs" style={{ color: "#34d399" }}>
-              <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-              AURA Filter Active
-            </div>
+          <div
+            className="hidden lg:flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/85 backdrop-blur-md shadow-lg mono text-[11px] font-semibold text-[#122620] pointer-events-none absolute right-[8%] bottom-[24%]"
+            style={{
+              border: "1px solid #DDD6C8",
+              transform: `translate(${parallax.x * 18}px, ${parallax.y * 14}px)`,
+              transition: "transform 180ms ease-out",
+            }}
+          >
+            <span className="w-2 h-2 rounded-full bg-[#B4690E]" />
+            <span>{chapter.chipB}</span>
           </div>
 
-          <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
-            {/* Controls */}
-            <div className="p-6 space-y-5">
-              {/* Agent selector */}
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 block">Agent Identity</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: "research_bot", label: "Research", role: "ResearchAgent" },
-                    { id: "dev_bot",      label: "Developer", role: "DeveloperAgent" },
-                    { id: "ops_bot",      label: "Ops",        role: "OperationsAgent" },
-                  ].map(ag => (
-                    <button
-                      key={ag.id}
-                      onClick={() => {
-                        setSelectedAgent(ag.id as any);
-                        if (ag.id === "research_bot") { setSandboxAction("read_file"); setSandboxParam("scientific_paper.pdf"); }
-                        else if (ag.id === "dev_bot") { setSandboxAction("write_config"); setSandboxParam("max_connections=500"); }
-                        else { setSandboxAction("restart_service"); setSandboxParam("postgres"); }
-                      }}
-                      className="p-3 rounded-xl text-center transition-all text-xs font-semibold"
-                      style={selectedAgent === ag.id
-                        ? { background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.35)", color: "#fff" }
-                        : { background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", color: "var(--text-muted)" }}
-                    >
-                      <div>{ag.label}</div>
-                      <div className="text-[10px] opacity-60 mt-0.5">{ag.role}</div>
-                    </button>
-                  ))}
-                </div>
+          <div className="relative z-10 max-w-7xl mx-auto w-full px-6 lg:px-10 py-10 flex flex-col justify-between h-full">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 text-[12px] font-bold tracking-[0.12em] uppercase" style={{ color: "var(--text-muted)" }}>
+                <span className="mono text-[#0F6B5B]">{chapter.num}</span>
+                <span className="w-8 h-px bg-[#C9C4BA]" />
+                <span>{chapter.eyebrow}</span>
               </div>
 
-              {/* Action + Param */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Action</label>
-                  <select
-                    value={sandboxAction}
-                    onChange={e => setSandboxAction(e.target.value)}
-                    className="input-field text-xs"
-                  >
-                    <option value="read_file">read_file</option>
-                    <option value="execute_bash">execute_bash</option>
-                    <option value="write_config">write_config</option>
-                    <option value="execute_db">execute_db</option>
-                    <option value="restart_service">restart_service</option>
-                    <option value="send_email">send_email</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5 block">Parameter</label>
-                  <input
-                    type="text"
-                    value={sandboxParam}
-                    onChange={e => setSandboxParam(e.target.value)}
-                    className="input-field text-xs font-mono"
+              <div className="hidden sm:flex items-center gap-1.5">
+                {CHAPTERS.map((c, idx) => (
+                  <button
+                    key={c.num}
+                    onClick={() => jumpToChapter(idx)}
+                    aria-label={`Jump to chapter ${c.num}: ${c.eyebrow}`}
+                    className="h-1.5 rounded-full transition-all duration-300 hover:opacity-80"
+                    style={{
+                      width: idx === activeIdx ? "34px" : "10px",
+                      background: idx === activeIdx ? "#0F6B5B" : "#CFC7B8",
+                    }}
                   />
-                </div>
+                ))}
               </div>
+            </div>
 
-              <button
-                onClick={handleTestSandbox}
-                disabled={sandboxResult.status === "evaluating"}
-                className="btn-primary w-full justify-center"
+            <div className="max-w-xl my-auto">
+              <h1
+                key={chapter.num}
+                className="text-4xl sm:text-5xl lg:text-[58px] font-semibold leading-[1.04] tracking-[-0.034em] text-[#122620] animate-fade-in-up"
               >
-                {sandboxResult.status === "evaluating" ? (
+                {chapter.title}
+              </h1>
+              <p
+                key={`${chapter.num}-b`}
+                className="mt-5 text-[16px] leading-[1.68] animate-fade-in"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                {chapter.body}
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                {isPublic && onOpenAuth ? (
                   <>
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    Evaluating...
+                    <button onClick={() => onOpenAuth("register")} className="btn-primary">
+                      <span>Get started</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => onOpenAuth("login")} className="btn-ghost">
+                      <span>Sign in</span>
+                    </button>
                   </>
                 ) : (
-                  <><Zap className="w-4 h-4" /> Run Intercept</>
-                )}
-              </button>
-
-              {/* Preset tests */}
-              <div>
-                <p className="text-xs text-gray-600 mb-2">Quick tests:</p>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { label: "Dangerous bash", action: "execute_bash", param: "rm -rf /", agent: "ops_bot" },
-                    { label: "SQL DROP", action: "execute_db", param: "DROP TABLE users", agent: "ops_bot" },
-                    { label: "Safe read", action: "read_file", param: "report.pdf", agent: "research_bot" },
-                  ].map(p => (
-                    <button
-                      key={p.label}
-                      onClick={() => { setSelectedAgent(p.agent as any); setSandboxAction(p.action); setSandboxParam(p.param); }}
-                      className="text-xs px-2.5 py-1.5 rounded-lg transition-all"
-                      style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", color: "var(--text-muted)" }}
-                    >
-                      {p.label}
+                  <>
+                    <button onClick={onGoToQA} className="btn-primary">
+                      <MessageSquare className="w-4 h-4" />
+                      <span>Ask Campus Assistant</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
-                  ))}
-                </div>
+                    <button onClick={onLaunchDashboard} className="btn-ghost">
+                      <span>Open Monitor</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Result */}
-            <div className="p-6 flex flex-col justify-center">
-              {sandboxResult.status === "idle" && (
-                <div className="flex flex-col items-center justify-center h-full text-center gap-3 py-8">
-                  <div className="w-14 h-14 rounded-2xl flex items-center justify-center"
-                    style={{ background: "rgba(99,102,241,0.07)", border: "1px dashed rgba(99,102,241,0.25)" }}>
-                    <Shield className="w-7 h-7" style={{ color: "#6366f1", opacity: 0.5 }} />
-                  </div>
-                  <p className="text-sm text-gray-600">Configure an action and click <em>Run Intercept</em></p>
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div className="text-2xl sm:text-3xl font-bold tracking-tight text-[#122620]">
+                  {chapter.metric}
                 </div>
-              )}
-
-              {sandboxResult.status === "evaluating" && (
-                <div className="flex flex-col items-center justify-center h-full gap-4 py-8">
-                  <div className="relative">
-                    <div className="w-16 h-16 rounded-2xl flex items-center justify-center"
-                      style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.25)" }}>
-                      <Shield className="w-8 h-8" style={{ color: "#818cf8" }} />
-                    </div>
-                    <div className="absolute inset-0 rounded-2xl border-2 border-indigo-500/50 animate-ping" />
-                  </div>
-                  <p className="text-sm text-gray-400">AURA is evaluating…</p>
+                <div className="text-[12.5px] font-medium mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  {chapter.metricLabel}
                 </div>
-              )}
+              </div>
 
-              {sandboxResult.status === "done" && (
-                <div className="space-y-4 animate-scale-in">
-                  <div className="p-4 rounded-xl" style={decisionStyle(sandboxResult.decision)}>
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-bold uppercase tracking-wider opacity-70">Decision</span>
-                      <span className="px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider"
-                        style={decisionStyle(sandboxResult.decision)}>
-                        {sandboxResult.decision.replace("_", " ")}
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed opacity-80">{sandboxResult.reason}</p>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-gray-600">Risk Level:</span>
-                    <span className={`badge badge-${sandboxResult.risk}`}>{sandboxResult.risk}</span>
-                  </div>
-
-                  <div className="p-3 rounded-lg text-xs mono text-gray-500"
-                    style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.04)" }}>
-                    <div>agent: <span className="text-gray-300">{selectedAgent}</span></div>
-                    <div>action: <span className="text-indigo-300">{sandboxAction}</span></div>
-                    <div>param: <span className="text-gray-300">"{sandboxParam}"</span></div>
-                    <div>latency: <span className="text-green-400">&lt;50ms</span></div>
-                  </div>
-                </div>
-              )}
+              <div className="flex items-center gap-2 text-[12.5px] font-medium" style={{ color: "var(--text-muted)" }}>
+                {scrollPct < 0.92 ? (
+                  <>
+                    <span>Scroll &amp; tilt 3D view</span>
+                    <ArrowDown className="w-3.5 h-3.5 animate-bounce text-[#0F6B5B]" />
+                  </>
+                ) : (
+                  <span className="text-[#0F6B5B] font-semibold">Explore live checks below</span>
+                )}
+              </div>
             </div>
+          </div>
+
+          <div className="hidden md:block absolute right-6 top-1/2 -translate-y-1/2 w-[3px] h-32 rounded-full bg-[#DDD8CF] overflow-hidden">
+            <div
+              className="w-full rounded-full transition-all duration-75"
+              style={{
+                height: `${Math.max(8, scrollPct * 100)}%`,
+                background: "linear-gradient(180deg, #0F6B5B 0%, #B4690E 100%)",
+              }}
+            />
           </div>
         </div>
       </section>
 
-      {/* ── CTA FOOTER ───────────────────────────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-6">
-        <div className="glass-panel rounded-2xl p-10 text-center relative overflow-hidden">
-          <div className="absolute inset-0 pointer-events-none"
-            style={{ background: "radial-gradient(ellipse at center, rgba(99,102,241,0.07) 0%, transparent 70%)" }} />
-          <div className="relative z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold mb-5"
-              style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)", color: "#a5b4fc" }}>
-              <BookOpen className="w-3 h-3" /> Enterprise AI Safety & Governance
+      {/* ── ARCHITECTURE SHOWCASE BAND ─────────────────────────────────── */}
+      <section className="max-w-7xl mx-auto px-6 lg:px-10 pt-24 pb-12">
+        <Reveal>
+          <div
+            className="rounded-2xl overflow-hidden grid lg:grid-cols-12 items-center bg-white shadow-sm"
+            style={{ border: "1px solid var(--border)" }}
+          >
+            <div className="lg:col-span-6 p-8 sm:p-12 space-y-5">
+              <div className="text-[12px] uppercase tracking-[0.12em] font-bold text-[#0F6B5B]">
+                Architecture in Practice
+              </div>
+              <h2 className="text-3xl sm:text-[34px] font-semibold tracking-[-0.025em] leading-[1.14] text-[#122620]">
+                One boundary protecting every student query and automated action.
+              </h2>
+              <p className="text-[15px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                Unlike bolted-on chat widgets, AURA reviews every request before it accesses institutional records — uniting intelligent guidance, permission control, and verifiable oversight inside a single private platform.
+              </p>
+              <div className="grid grid-cols-3 gap-4 pt-4" style={{ borderTop: "1px solid var(--border)" }}>
+                <div>
+                  <div className="text-xl font-bold text-[#122620]">100%</div>
+                  <div className="text-[11.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>Private runtime</div>
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-[#0F6B5B]">Cited</div>
+                  <div className="text-[11.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>Every response</div>
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-[#B4690E]">Role-based</div>
+                  <div className="text-[11.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>Access control</div>
+                </div>
+              </div>
             </div>
-            <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">Ready to explore?</h2>
-            <p className="text-gray-400 mb-8 max-w-lg mx-auto text-sm">
-              Students — ask anything about placements, GPA, or courses. Operators — monitor every agent action in real time.
+
+            <div className="lg:col-span-6 h-72 sm:h-96 lg:h-full min-h-[320px] relative overflow-hidden bg-[#F4F1EA]">
+              <img
+                src="/aura-core-3d.jpg"
+                alt="AURA interlocking verification rings around core prism"
+                className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.04]"
+              />
+            </div>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* ── INTERACTIVE LIVE VERIFICATION STRIP ─────────────────────────── */}
+      <section className="max-w-7xl mx-auto px-6 lg:px-10 py-16">
+        <Reveal>
+          <div className="max-w-2xl mb-10">
+            <div className="text-[12px] uppercase tracking-[0.12em] font-bold mb-3 text-[#0F6B5B]">
+              Live Check
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-semibold tracking-[-0.025em] text-[#122620]">
+              See how a request is evaluated.
+            </h2>
+            <p className="mt-3 text-[15.5px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              Trigger a real scenario against the active policy engine and inspect the decision in real time.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button onClick={onGoToQA} className="btn-primary px-8 py-3.5 text-sm rounded-xl">
-                <GraduationCap className="w-4 h-4" /> Student Q&A Portal
-              </button>
-              <button onClick={isAuthenticated ? onLaunchDashboard : onOpenLogin} className="btn-ghost px-8 py-3.5 text-sm rounded-xl">
-                <Briefcase className="w-4 h-4" /> Operator Console
+          </div>
+        </Reveal>
+
+        <Reveal delayMs={80}>
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-5 space-y-3">
+              {PRESETS.map((preset) => {
+                const active = selectedPreset.id === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    onClick={() => runSimulation(preset)}
+                    disabled={simLoading}
+                    className="w-full p-4 rounded-xl text-left transition-all duration-200 hover:-translate-y-0.5"
+                    style={{
+                      background: active ? "#FFFFFF" : "#ECE7DC",
+                      border: active ? "1.5px solid #0F6B5B" : "1px solid var(--border)",
+                      boxShadow: active ? "0 10px 24px -12px rgba(15,107,91,0.28)" : "none",
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14.5px] font-semibold text-[#122620]">
+                        {preset.label}
+                      </span>
+                      <span className="mono text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+                        {preset.action}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[13px]" style={{ color: "var(--text-secondary)" }}>
+                      {preset.summary}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lg:col-span-7 glass-panel p-6 sm:p-7 rounded-xl min-h-[224px] flex flex-col justify-between">
+              <div className="flex items-center justify-between pb-4" style={{ borderBottom: "1px solid var(--border)" }}>
+                <span className="text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--text-muted)" }}>
+                  Live Policy Evaluation
+                </span>
+                {simResult && (
+                  <span
+                    className={`badge ${
+                      simResult.decision === "allow"
+                        ? "badge-allow"
+                        : simResult.decision === "block"
+                        ? "badge-block"
+                        : "badge-warning"
+                    }`}
+                  >
+                    {simResult.decision === "allow" ? (
+                      <CheckCircle2 className="w-3 h-3" />
+                    ) : simResult.decision === "block" ? (
+                      <XCircle className="w-3 h-3" />
+                    ) : (
+                      <Clock className="w-3 h-3" />
+                    )}
+                    {simResult.decision.replace(/_/g, " ")}
+                  </span>
+                )}
+              </div>
+
+              <div className="py-5">
+                {simLoading ? (
+                  <div className="flex items-center gap-3 text-[13.5px]" style={{ color: "var(--text-secondary)" }}>
+                    <span className="w-4 h-4 border-2 border-[#DDD6C8] border-t-[#0F6B5B] rounded-full animate-spin" />
+                    Evaluating policy rules and risk profile…
+                  </div>
+                ) : simResult ? (
+                  <div className="space-y-3 animate-fade-in">
+                    <div className="flex items-center gap-6 text-[13px]">
+                      <div>
+                        <span style={{ color: "var(--text-muted)" }}>Actor: </span>
+                        <span className="mono font-semibold text-[#122620]">{selectedPreset.agent}</span>
+                      </div>
+                      <div>
+                        <span style={{ color: "var(--text-muted)" }}>Risk: </span>
+                        <span className={`badge badge-${simResult.risk_level}`}>{simResult.risk_level}</span>
+                      </div>
+                    </div>
+                    <p className="text-[14.5px] leading-relaxed text-[#122620]">
+                      {simResult.reason}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[14px]" style={{ color: "var(--text-muted)" }}>
+                    Select any scenario on the left to execute a live evaluation and log it to the audit trail.
+                  </p>
+                )}
+              </div>
+
+              <div className="pt-3 flex items-center justify-between text-[12.5px]" style={{ borderTop: "1px solid var(--border)", color: "var(--text-muted)" }}>
+                <span>Recorded automatically to workspace history</span>
+                <button
+                  onClick={() => (isPublic && onOpenAuth ? onOpenAuth("login") : onLaunchDashboard())}
+                  className="text-[#0F6B5B] hover:text-[#0A5447] font-semibold transition-colors inline-flex items-center gap-1"
+                >
+                  {isPublic ? "Sign in to view history" : "View history"} <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* ── EDITORIAL PLACEMENT BAND ───────────────────────────────────── */}
+      <section className="max-w-7xl mx-auto px-6 lg:px-10 py-10">
+        <Reveal>
+          <div
+            className="rounded-2xl overflow-hidden grid lg:grid-cols-12 items-center"
+            style={{ background: "#122620", color: "#F4F1EA" }}
+          >
+            <div className="lg:col-span-6 h-64 sm:h-80 lg:h-full min-h-[290px] overflow-hidden">
+              <img
+                src="/placement-editorial.jpg"
+                alt="Editorial student desk representing placement readiness"
+                className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.04]"
+              />
+            </div>
+
+            <div className="lg:col-span-6 p-8 sm:p-12 space-y-5">
+              <div className="text-[12px] uppercase tracking-[0.12em] font-bold text-[#6DD4AE]">
+                Student Outcomes
+              </div>
+              <h2 className="text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-[#F4F1EA]">
+                Transparent placement matching with actionable skill paths.
+              </h2>
+              <p className="text-[14.5px] leading-relaxed text-[#B8C7C1]">
+                Evaluate any student against recruiting criteria using weighted GPA and verified skills. Missing requirements automatically map to targeted remediation courses from the campus catalog.
+              </p>
+              <button
+                onClick={() => (isPublic && onOpenAuth ? onOpenAuth("register") : onGoToQA())}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-[13.5px] font-semibold transition-colors bg-[#F4F1EA] text-[#122620] hover:bg-white"
+              >
+                <span>{isPublic ? "Create campus account" : "Open Ask & Placements"}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
-        </div>
+        </Reveal>
+      </section>
+
+      {/* ── CAPABILITIES GRID ──────────────────────────────────────────── */}
+      <section className="max-w-7xl mx-auto px-6 lg:px-10 pt-12 pb-24">
+        <Reveal>
+          <div
+            className="grid md:grid-cols-3 gap-px rounded-xl overflow-hidden shadow-sm"
+            style={{ background: "var(--border)", border: "1px solid var(--border)" }}
+          >
+            {[
+              {
+                icon: MessageSquare,
+                title: "Cited Knowledge Q&A",
+                desc: "Students and staff ask natural-language questions over policies, regulations, and course data with verbatim source references.",
+                tint: "#E3F2EE",
+                color: "#0F6B5B",
+              },
+              {
+                icon: GraduationCap,
+                title: "Placement Eligibility",
+                desc: "Matches student GPA and verified skills against recruiting criteria and suggests targeted courses to close any skill gaps.",
+                tint: "#FDF2DF",
+                color: "#B4690E",
+              },
+              {
+                icon: ShieldCheck,
+                title: "Permission & Audit Layer",
+                desc: "Every query and service action is screened by policy rules, queued for approval when sensitive, and hashed into the audit chain.",
+                tint: "#E3F4ED",
+                color: "#0F7A54",
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="p-8 bg-white transition-colors duration-200 hover:bg-[#FCFBF8]"
+              >
+                <div
+                  className="w-10 h-10 rounded-lg flex items-center justify-center mb-5"
+                  style={{ background: item.tint, color: item.color }}
+                >
+                  <item.icon className="w-5 h-5" />
+                </div>
+                <h3 className="text-[16.5px] font-semibold text-[#122620]">{item.title}</h3>
+                <p className="mt-2.5 text-[14px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                  {item.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-6 pt-8" style={{ borderTop: "1px solid var(--border)" }}>
+            <div className="flex items-start gap-3">
+              <Lock className="w-4 h-4 mt-0.5 flex-shrink-0 text-[#0F6B5B]" />
+              <div>
+                <div className="text-[13.5px] font-semibold text-[#122620]">Private &amp; self-contained</div>
+                <div className="text-[12.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  Campus records remain strictly inside your network.
+                </div>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <FileCheck2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-[#0F6B5B]" />
+              <div>
+                <div className="text-[13.5px] font-semibold text-[#122620]">Complete accountability</div>
+                <div className="text-[12.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  Every decision is traceable with full context and attribution.
+                </div>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <Layers className="w-4 h-4 mt-0.5 flex-shrink-0 text-[#0F6B5B]" />
+              <div>
+                <div className="text-[13.5px] font-semibold text-[#122620]">Role-aware workspace</div>
+                <div className="text-[12.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  Separate views for students, analysts, and administrators.
+                </div>
+              </div>
+            </div>
+          </div>
+        </Reveal>
       </section>
     </div>
   );

@@ -1,10 +1,9 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import axios from "axios";
-import { Check, X, ShieldAlert, User, Terminal } from "lucide-react";
+import { Check, X, CheckCircle2, Clock } from "lucide-react";
 import type { ApprovalRequest } from "../hooks/useApprovalsWS";
 import { useAuth } from "../context/AuthContext";
 import { getApiUrl } from "../config";
-
 
 interface ApprovalQueueProps {
   queue: ApprovalRequest[];
@@ -20,120 +19,146 @@ export const ApprovalQueue: React.FC<ApprovalQueueProps> = ({ queue, onResolve }
     setProcessingId(approvalId);
     setError(null);
     try {
-      await axios.post(getApiUrl("/api/v1/approve-action"), {
-        approval_id: approvalId,
-        status: status
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (onResolve) {
-        onResolve(approvalId, status);
-      }
+      await axios.post(
+        getApiUrl("/api/v1/approve-action"),
+        { approval_id: approvalId, status },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      onResolve?.(approvalId, status);
     } catch (err: any) {
-      setError(err.response?.data?.detail || err.message || "Failed to resolve approval request");
+      setError(
+        err.response?.data?.detail || err.message || "Could not process approval."
+      );
     } finally {
       setProcessingId(null);
     }
   };
 
-  if (queue.length === 0) {
-    return (
-      <div className="glass-panel rounded-2xl p-8 flex flex-col items-center justify-center text-gray-400 border border-gray-800">
-        <div className="w-16 h-16 bg-gray-900 rounded-full flex items-center justify-center mb-4">
-          <Check className="w-8 h-8 text-green-500" />
-        </div>
-        <p className="font-semibold text-base text-gray-200">Authorization Queue Clear</p>
-        <p className="text-xs text-center mt-1" style={{ color: "var(--text-muted)" }}>
-          All agent actions evaluated. Zero pending operations requiring operator sign-off.
-        </p>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-4">
+    <div
+      className="rounded-xl p-5 flex flex-col gap-4"
+      style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
+    >
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-bold flex items-center gap-2">
-          <ShieldAlert className="text-amber-500 w-5 h-5 animate-pulse" />
-          Human-in-the-Loop Review Queue
-          <span className="text-xs bg-amber-500/20 text-amber-500 font-semibold px-2 py-0.5 rounded-full">
-            {queue.length} Pending
-          </span>
-        </h3>
-        {error && <span className="text-xs text-red-500">{error}</span>}
+        <div className="flex items-center gap-2">
+          <Clock className="w-4 h-4" style={{ color: queue.length > 0 ? "#B4690E" : "#0F7A54" }} />
+          <h3 className="text-[15px] font-semibold text-[#122620]">Approval Queue</h3>
+        </div>
+        <span
+          className={`badge ${queue.length > 0 ? "badge-warning" : "badge-allow"}`}
+        >
+          {queue.length} pending
+        </span>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {queue.map((req) => (
-          <div
-            key={req.approval_id}
-            className="glass-panel border-l-4 border-l-amber-500 rounded-2xl p-5 hover:border-l-amber-400 transition-all duration-300 relative overflow-hidden group shadow-lg"
-          >
-            {/* Card Background Glow */}
-            <div className="absolute -top-10 -right-10 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl group-hover:bg-amber-500/10 transition-all duration-300" />
+      {error && (
+        <div
+          className="px-3 py-2 rounded-lg text-[12px] font-medium"
+          style={{
+            background: "#FBEAEA",
+            border: "1px solid #EBC2C2",
+            color: "#962626",
+          }}
+        >
+          {error}
+        </div>
+      )}
 
-            <div className="flex justify-between items-start mb-3">
-              <div>
-                <span className="text-xs font-semibold px-2 py-1 rounded bg-amber-500/10 text-amber-500 uppercase tracking-wider">
-                  {req.risk_level} Risk
+      {queue.length === 0 ? (
+        <div className="py-10 text-center">
+          <CheckCircle2 className="w-7 h-7 mx-auto mb-2.5 text-[#0F7A54]" />
+          <p className="text-[13.5px] font-semibold text-[#122620]">All clear</p>
+          <p className="text-[12px] mt-1" style={{ color: "var(--text-muted)" }}>
+            No operations waiting for operator review.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {queue.map((req) => (
+            <div
+              key={req.approval_id}
+              className="rounded-lg p-4 space-y-3"
+              style={{
+                background: "#FAF8F4",
+                border: "1px solid var(--border)",
+                borderLeft: "3px solid #B4690E",
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={`badge badge-${req.risk_level}`}>
+                  {req.risk_level} risk
+                </span>
+                <span className="mono text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                  {req.approval_id.slice(0, 8)}
                 </span>
               </div>
-              <div className="text-[10px] text-gray-500 font-mono">
-                ID: {req.approval_id.substring(0, 8)}...
-              </div>
-            </div>
 
-            <div className="space-y-2 mb-4">
-              <div className="flex items-center gap-2 text-sm">
-                <User className="w-4 h-4 text-gray-400" />
-                <span className="text-gray-400">Agent:</span>
-                <span className="font-semibold text-gray-200">{req.agent_id}</span>
-              </div>
-
-              <div className="flex items-center gap-2 text-sm">
-                <Terminal className="w-4 h-4 text-gray-400" />
-                <span className="text-gray-400">Action:</span>
-                <span className="font-mono text-xs bg-black/40 px-2 py-0.5 rounded border border-gray-800 text-purple-400 break-all">
-                  {req.action}
-                </span>
+              <div className="space-y-1 text-[12.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: "var(--text-muted)" }}>Actor</span>
+                  <span className="font-semibold text-[#122620]">{req.agent_id}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: "var(--text-muted)" }}>Action</span>
+                  <span className="mono text-[#3E524C]">{req.action}</span>
+                </div>
               </div>
 
-              <div className="mt-2 text-xs bg-black/20 p-2.5 rounded-lg border border-gray-800 text-gray-300">
-                <span className="font-medium text-amber-500 block mb-1">Threat Explanation:</span>
+              <p
+                className="text-[12px] leading-relaxed p-2.5 rounded-md"
+                style={{
+                  background: "#FFFFFF",
+                  border: "1px solid var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
                 {req.reason}
-              </div>
+              </p>
 
               {req.parameters && Object.keys(req.parameters).length > 0 && (
-                <div className="mt-2">
-                  <span className="text-[10px] text-gray-500 block mb-1 font-mono uppercase tracking-wider">Parameters:</span>
-                  <pre className="text-[10px] bg-black/60 p-2 rounded text-gray-400 overflow-x-auto font-mono max-h-24">
-                    {JSON.stringify(req.parameters, null, 2)}
-                  </pre>
-                </div>
+                <pre
+                  className="text-[10.5px] mono p-2 rounded-md overflow-x-auto max-h-20"
+                  style={{
+                    background: "#FFFFFF",
+                    border: "1px solid var(--border-subtle)",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  {JSON.stringify(req.parameters, null, 2)}
+                </pre>
               )}
-            </div>
 
-            <div className="flex gap-2">
-              <button
-                onClick={() => handleResolve(req.approval_id, "approved")}
-                disabled={processingId !== null}
-                className="flex-1 bg-green-600 hover:bg-green-500 text-white font-semibold text-sm py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors duration-200 disabled:opacity-50"
-              >
-                <Check className="w-4 h-4" />
-                Approve
-              </button>
-              <button
-                onClick={() => handleResolve(req.approval_id, "rejected")}
-                disabled={processingId !== null}
-                className="flex-1 bg-red-600 hover:bg-red-500 text-white font-semibold text-sm py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors duration-200 disabled:opacity-50"
-              >
-                <X className="w-4 h-4" />
-                Reject
-              </button>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  onClick={() => handleResolve(req.approval_id, "approved")}
+                  disabled={processingId !== null}
+                  className="h-9 rounded-lg text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  style={{
+                    background: "#0F6B5B",
+                    color: "#FFFFFF",
+                  }}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Approve
+                </button>
+                <button
+                  onClick={() => handleResolve(req.approval_id, "rejected")}
+                  disabled={processingId !== null}
+                  className="h-9 rounded-lg text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                  style={{
+                    background: "#FBEAEA",
+                    border: "1px solid #EBC2C2",
+                    color: "#962626",
+                  }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Reject
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
