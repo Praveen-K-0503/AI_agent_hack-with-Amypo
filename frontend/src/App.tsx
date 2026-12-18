@@ -42,7 +42,7 @@ export default function App() {
     refetch: refetchLogs,
   } = useAuditLogs();
 
-  const { queue, connected: wsConnected, removeApproval } = useApprovalsWS({
+  const { queue, connected: wsConnected, removeApproval, refetchPending } = useApprovalsWS({
     onActionEvaluated: (action) => prependLog(action as any),
     onApprovalResolved: (data) => {
       if (data.action_log_id) updateLogDecision(data.action_log_id, data.decision);
@@ -345,6 +345,7 @@ export default function App() {
               updateLogDecision={updateLogDecision}
               queue={queue}
               removeApproval={removeApproval}
+              refetchPending={refetchPending}
               wsConnected={wsConnected}
               health={health}
               onNavigate={(tab) => setActiveTab(tab)}

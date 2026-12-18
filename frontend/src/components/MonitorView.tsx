@@ -36,6 +36,7 @@ interface MonitorViewProps {
   updateLogDecision: (id: string, decision: string) => void;
   queue: ApprovalRequest[];
   removeApproval: (id: string) => void;
+  refetchPending: () => void;
   wsConnected: boolean;
   health: any;
   onNavigate: (tab: "qa" | "agents" | "models" | "security") => void;
@@ -58,6 +59,7 @@ export function MonitorView({
   updateLogDecision,
   queue,
   removeApproval,
+  refetchPending,
   wsConnected,
   health,
   onNavigate,
@@ -191,7 +193,10 @@ export function MonitorView({
           policy_version: res.data.policy_version,
           request_id: res.data.request_id,
         });
-        if (res.data.decision === "require_human_approval") refetchLogs();
+        if (res.data.decision === "require_human_approval") {
+          refetchLogs();
+          refetchPending();
+        }
       }
     } catch {
       setErrorBanner("Could not run live policy check. Verify the backend is running.");
@@ -221,9 +226,15 @@ export function MonitorView({
         if (match) updateLogDecision(match.id, status === "approved" ? "allow" : "block");
       }
       refetchLogs();
+      refetchPending();
       loadSummary();
     } catch (err: any) {
-      setErrorBanner(err?.response?.data?.detail || "Could not process review decision.");
+      const detail = err?.response?.data?.detail;
+      if (token?.startsWith("DEMO_SESSION::")) {
+        setErrorBanner("Demo session is read-only. Sign out and sign in with the live server to approve requests.");
+      } else {
+        setErrorBanner(detail || "Could not process review decision.");
+      }
     } finally {
       setProcessingId(null);
     }
@@ -231,6 +242,7 @@ export function MonitorView({
 
   const handleRefreshAll = () => {
     refetchLogs();
+    refetchPending();
     loadSummary();
   };
 
