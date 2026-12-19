@@ -99,6 +99,12 @@ AGENT_CATALOG = [
         "role": "HallucinationGate",
         "responsibility": "Enforces confidence thresholds and verbatim {record_id, snippet} grounding; rejects unsupported facts.",
     },
+    {
+        "id": "analytics_agent_01",
+        "name": "AnalyticsAgent",
+        "role": "LogicalReasoner",
+        "responsibility": "Executes safe, role-aware composite scoring, superlative rankings, numeric filters, student comparisons, and cohort aggregations over live DB snapshots.",
+    },
 ]
 
 
@@ -656,7 +662,24 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
-        # 1c. Live Database Query Intents (Students/Marks & Companies)
+        # 1c. Live Logical & Analytical Query Engine (AnalyticsAgent — Agent #6)
+        from app.qa.analytics_agent import try_analytical_query
+        analytics_res = try_analytical_query(q_clean, role, students_data, companies_data)
+        if analytics_res is not None:
+            detail = analytics_res.pop("detail", "Executed analytical query.")
+            trace.append({
+                "agent": "AnalyticsAgent",
+                "status": "rbac_denied" if analytics_res["decision"] == "block" else "computed",
+                "detail": detail,
+            })
+            return {
+                **analytics_res,
+                "user_role": role,
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        # 1d. Live Database Query Intents (Students/Marks & Companies)
         if _STUDENT_MARKS_RE.search(q_clean) and students_data is not None:
             if role == "student":
                 trace.append({
@@ -806,7 +829,11 @@ class AuraMultiAgentOrchestrator:
             }
             for doc, _ in hits
         ]
-        answer = top_doc["content"]
+        answer = (
+            top_doc["content"]
+            if strict_grounding
+            else f"**{top_doc['title']}**\n\n{top_doc['content']}"
+        )
         trace.append({
             "agent": "CitationVerifierAgent",
             "status": "verified",

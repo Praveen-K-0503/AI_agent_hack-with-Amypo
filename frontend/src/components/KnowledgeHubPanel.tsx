@@ -183,7 +183,7 @@ export function KnowledgeHubPanel() {
             [
               { id: "ranking", label: "Top Candidates", icon: Trophy },
               { id: "ingest", label: "Knowledge Base", icon: Database },
-              { id: "agents", label: "AI Pipeline (5 Agents)", icon: Bot },
+              { id: "agents", label: "AI Pipeline (6 Agents)", icon: Bot },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
