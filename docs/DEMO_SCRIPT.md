@@ -9,7 +9,7 @@ This runbook guides you through recording the mandatory 3–5 minute video demon
 ## 🕒 Timing & Scene Breakdown
 
 ### Scene 1: Introduction & Architecture Overview (0:00 – 0:45)
-* **Visual**: Show `architecture_diagram.png` or the README architecture overview.
+* **Visual**: Show `docs/architecture_diagram.png` or the README architecture overview.
 * **Script**:
   > *"Hello judges! Welcome to our demonstration of AURA—the Autonomous Risk & Authorization Firewall for Autonomous AI Agents, built for Problem Statement 3 of HackWithAMYPO 2026.*
   > *As enterprise systems deploy autonomous agents that interact with shell environments, databases, and APIs, we face risks of rogue automation and privilege escalation.*

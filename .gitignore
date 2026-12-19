@@ -16,9 +16,11 @@ htmlcov/
 # Local databases and logs
 *.db
 *.db.backup
+*.pre_roles_backup
 *.log
 backend/app.db
 backend/app.db.backup
+backend/app.db.pre_roles_backup
 backend/app/app.db
 
 # Node / Frontend

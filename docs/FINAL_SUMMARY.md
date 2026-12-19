@@ -50,7 +50,7 @@ Autonomous AI agents are increasingly entrusted with critical enterprise privile
 
 ### 4. Technical Deliverables Included in Submission
 1. **Source Code**: Clean Git repo with full backend (FastAPI), frontend (React 19), ML pipeline, and test suites.
-2. **Documentation & Spec**: Full OpenAPI 3.0 specification (`openapi.yaml`) and Model Card (`MODEL_CARD.md`).
+2. **Documentation & Spec**: Full OpenAPI 3.0 specification (`openapi.yaml`) and Model Card (`docs/MODEL_CARD.md`).
 3. **One-Command Startup**: Fully orchestrated `docker-compose.yml` (PostgreSQL, Redis, Backend, Frontend, Traffic Seeder).
 4. **Evaluation Harness**: Reproducible benchmarking suite (`backend/scripts/evaluate_harness.py`).
-5. **Architecture Diagram**: High-resolution diagram matching problem statement guidelines (`architecture_diagram.png`).
+5. **Architecture Diagram**: High-resolution diagram matching problem statement guidelines (`docs/architecture_diagram.png`).

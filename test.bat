@@ -27,5 +27,5 @@ echo [2/2] Running Benchmark Evaluation Harness...
 "%VENV_PY%" scripts\evaluate_harness.py
 
 echo.
-echo Evaluation complete! Report saved to EVALUATION_REPORT.md
+echo Evaluation complete! Report saved to docs\EVALUATION_REPORT.md
 pause

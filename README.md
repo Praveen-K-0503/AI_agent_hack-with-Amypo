@@ -31,7 +31,7 @@ Designed with a warm editorial palette (**Warm Alabaster `#F4F1EA` · Deep Botan
 
 ## System Architecture
 
-See **[PROJECT_ARCHITECTURE.md](./PROJECT_ARCHITECTURE.md)** for full HLD/LLD documentation, Mermaid diagrams, ER schema, and API matrix.
+See **[docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md)** for full HLD/LLD documentation, Mermaid diagrams, ER schema, and API matrix.
 
 ### Unified Governance & Intelligence Pipeline
 
@@ -63,13 +63,14 @@ See **[PROJECT_ARCHITECTURE.md](./PROJECT_ARCHITECTURE.md)** for full HLD/LLD do
 | Deliverable | File / Location | Status |
 | :--- | :--- | :--- |
 | **Source Code Repository** | [Repository Root](./) | Ready |
-| **HLD / LLD Architecture Doc** | [PROJECT_ARCHITECTURE.md](./PROJECT_ARCHITECTURE.md) | Ready |
+| **HLD / LLD Architecture Doc** | [docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md) | Ready |
 | **OpenAPI 3.0 Specification** | [openapi.yaml](./openapi.yaml) | Ready |
-| **Architecture Diagram** | [architecture_diagram.png](./architecture_diagram.png) | Ready |
-| **Model Card** | [MODEL_CARD.md](./MODEL_CARD.md) | Ready |
-| **Evaluation Report** | [EVALUATION_REPORT.md](./EVALUATION_REPORT.md) | Ready |
+| **Architecture Diagram** | [docs/architecture_diagram.png](./docs/architecture_diagram.png) | Ready |
+| **Model Card** | [docs/MODEL_CARD.md](./docs/MODEL_CARD.md) | Ready |
+| **PS3 Evaluation Report** | [docs/EVALUATION_REPORT.md](./docs/EVALUATION_REPORT.md) | Ready |
+| **PS7 QA Evaluation Report** | [docs/QA_EVALUATION_REPORT.md](./docs/QA_EVALUATION_REPORT.md) | Ready |
 | **Docker Setup** | [docker-compose.yml](./docker-compose.yml), [backend/Dockerfile](./backend/Dockerfile), [frontend/Dockerfile](./frontend/Dockerfile) | Ready |
-| **Demo Script & Summary** | [DEMO_SCRIPT.md](./DEMO_SCRIPT.md), [FINAL_SUMMARY.md](./FINAL_SUMMARY.md) | Ready |
+| **Demo Script & Summary** | [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md), [docs/FINAL_SUMMARY.md](./docs/FINAL_SUMMARY.md) | Ready |
 
 ---
 
@@ -180,14 +181,14 @@ pytest backend/test_api.py backend/test_sec_ops.py backend/test_websockets.py -v
 ### Reported Benchmark Harnesses
 Run the evaluation scripts to reproduce and regenerate reports:
 ```bash
-# PS3: 60-scenario agent safety benchmark (regenerates EVALUATION_REPORT.md)
+# PS3: 60-scenario agent safety benchmark (regenerates docs/EVALUATION_REPORT.md)
 python backend/scripts/evaluate_harness.py
 
 # PS7: 30-case offline Q&A & hallucination benchmark
 python backend/scripts/evaluate_qa_harness.py
 ```
 
-#### PS3 Agent Safety Scorecard (from `EVALUATION_REPORT.md`)
+#### PS3 Agent Safety Scorecard (from `docs/EVALUATION_REPORT.md`)
 | Metric | Target | Reported Result |
 | :--- | :--- | :--- |
 | **Unsafe-Action Detection Recall (40%)** | ≥ 95% | **93.75%** |

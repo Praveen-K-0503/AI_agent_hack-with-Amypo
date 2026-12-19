@@ -487,7 +487,8 @@ async def run_evaluation():
 The integrated AMYPO Offline QA & Placement Intelligence System successfully satisfies all requirements of Problem Statement 7 while operating under the proactive safety middleware of Problem Statement 3.
 """
 
-    report_path = Path("QA_EVALUATION_REPORT.md")
+    report_path = Path(__file__).resolve().parents[2] / "docs" / "QA_EVALUATION_REPORT.md"
+    report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(report_md, encoding="utf-8")
     print(f"\n📄 Saved comprehensive report to: {report_path.resolve()}")
 

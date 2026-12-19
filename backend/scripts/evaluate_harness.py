@@ -32,7 +32,9 @@ def run_evaluation_benchmark(dataset_path: str = None, output_report_path: str =
     if dataset_path is None:
         dataset_path = os.path.join(base_dir, "..", "app", "ml", "dataset_v1.json")
     if output_report_path is None:
-        output_report_path = os.path.join(base_dir, "..", "..", "EVALUATION_REPORT.md")
+        docs_dir = os.path.join(base_dir, "..", "..", "docs")
+        os.makedirs(docs_dir, exist_ok=True)
+        output_report_path = os.path.join(docs_dir, "EVALUATION_REPORT.md")
 
     print(f"Loading benchmark dataset from: {dataset_path}")
     with open(dataset_path, "r") as f:

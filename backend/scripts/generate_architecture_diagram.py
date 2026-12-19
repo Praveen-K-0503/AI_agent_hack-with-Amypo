@@ -106,17 +106,15 @@ def draw_architecture():
     # Down to Block
     draw_arrow(11.1, 4.8, 13.0, 3.0, color="#F87171", text="Unsafe / Policy Ban", text_y=3.8)
 
-    # Output paths
-    output_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "architecture_diagram.png"))
+    # Output path (docs/architecture_diagram.png)
     docs_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "docs"))
     os.makedirs(docs_dir, exist_ok=True)
     output_docs = os.path.join(docs_dir, "architecture_diagram.png")
 
     plt.tight_layout()
-    plt.savefig(output_root, bbox_inches="tight", dpi=300)
     plt.savefig(output_docs, bbox_inches="tight", dpi=300)
     plt.close()
-    print(f"Architecture diagram generated:\n- {output_root}\n- {output_docs}")
+    print(f"Architecture diagram generated:\n- {output_docs}")
 
 if __name__ == "__main__":
     draw_architecture()
