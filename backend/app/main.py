@@ -343,8 +343,10 @@ def _migrate_security_upgrade_tables():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure audit_chain listeners are registered
+    # Ensure audit_chain listeners, student, and faculty portal models are registered
     import app.core.audit_chain
+    import app.student_models  # noqa: F401
+    import app.faculty_models  # noqa: F401
     # 0. Run pre-migration hooks
     _migrate_security_events_table()
     _migrate_action_logs_table()
@@ -464,6 +466,11 @@ from app.api.v1.qa_endpoints import router as qa_router
 app.include_router(qa_router, prefix="/api/v1")
 from app.api.v1.policies import router as policies_router
 app.include_router(policies_router, prefix="/api/v1/policies", tags=["Policies"])
+from app.api.v1.student import router as student_router, faculty_router
+app.include_router(student_router, prefix="/api/v1")
+app.include_router(faculty_router, prefix="/api/v1")
+from app.api.v1.faculty import router as faculty_portal_router
+app.include_router(faculty_portal_router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Root"])

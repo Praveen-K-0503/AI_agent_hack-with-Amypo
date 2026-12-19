@@ -1,0 +1,1524 @@
+"""AURA Student Intelligence Portal API routes.
+
+Strictly scoped to the authenticated student operator (JWT + role check).
+Never trusts a frontend-supplied student_id for private records.
+All heuristics and simulated feedback are labeled transparently.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import logging
+import os
+import re
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.auth import get_current_operator
+from app.core.database import get_db
+from app.models import Operator
+from app.qa.models import Company, CourseCatalog
+from app.student_models import (
+    AcademicRecord,
+    AttendanceRecord,
+    LearningProgress,
+    LearningRoadmap,
+    MockInterviewAttempt,
+    StudentNotification,
+    StudentProfile,
+    StudentResume,
+    StudentSkill,
+)
+
+logger = logging.getLogger("aura.student")
+router = APIRouter(prefix="/student", tags=["Student Intelligence Portal"])
+faculty_router = APIRouter(prefix="/faculty", tags=["Faculty Attendance"])
+
+RESUME_STORAGE_DIR = Path(__file__).resolve().parents[3] / "storage" / "student_resumes"
+MAX_RESUME_BYTES = 5 * 1024 * 1024  # 5 MB
+
+# Canonical skill vocabulary for local extraction & gap analysis
+SKILL_PATTERNS: Dict[str, str] = {
+    "Python": r"\bpython\b",
+    "Java": r"\bjava\b",
+    "C++": r"\bc\+\+\b",
+    "C": r"(?<![a-zA-Z])c(?![a-zA-Z+#])",
+    "JavaScript": r"\bjavascript\b|\bjs\b",
+    "TypeScript": r"\btypescript\b|\bts\b",
+    "React": r"\breact(?:\.js)?\b",
+    "Node.js": r"\bnode(?:\.js)?\b",
+    "FastAPI": r"\bfastapi\b",
+    "Django": r"\bdjango\b",
+    "Flask": r"\bflask\b",
+    "SQL": r"\bsql\b|\bmysql\b",
+    "PostgreSQL": r"\bpostgres(?:ql)?\b",
+    "MongoDB": r"\bmongodb\b",
+    "DBMS": r"\bdbms\b|\bdatabase management\b",
+    "Data Structures": r"\bdata structures?\b|\bdsa\b",
+    "Algorithms": r"\balgorithms?\b|\bdynamic programming\b",
+    "Operating Systems": r"\boperating systems?\b|\bos\b",
+    "Computer Networks": r"\bcomputer networks?\b|\btcp/ip\b|\bhttp\b",
+    "OOPS": r"\boops?\b|\bobject[- ]oriented\b",
+    "Machine Learning": r"\bmachine learning\b|\bscikit[- ]learn\b|\bxgboost\b",
+    "Deep Learning": r"\bdeep learning\b|\bpytorch\b|\btensorflow\b",
+    "NLP": r"\bnlp\b|\bnatural language processing\b",
+    "Docker": r"\bdocker\b|\bcontainerization\b",
+    "Kubernetes": r"\bkubernetes\b|\bk8s\b",
+    "AWS": r"\baws\b|\bamazon web services\b",
+    "Azure": r"\bazure\b",
+    "GCP": r"\bgcp\b|\bgoogle cloud\b",
+    "Cloud Systems": r"\bcloud\b|\bcloud computing\b",
+    "CI/CD": r"\bci/cd\b|\bgithub actions\b|\bjenkins\b",
+    "Git": r"\bgit\b|\bgithub\b",
+    "Linux": r"\blinux\b|\bbash\b",
+    "Communication": r"\bcommunication\b",
+    "Teamwork": r"\bteamwork\b|\bcollaboration\b",
+    "Leadership": r"\bleadership\b",
+    "Problem Solving": r"\bproblem[- ]solving\b",
+}
+
+RESUME_SECTIONS: Dict[str, str] = {
+    "Education": r"\beducation\b|\bacademic\b|\buniversity\b|\bb\.tech\b|\bb\.e\b|\bb\.sc\b",
+    "Skills": r"\bskills\b|\btechnical skills\b|\btechnologies\b",
+    "Projects": r"\bprojects?\b",
+    "Experience / Internships": r"\bexperience\b|\binternship\b|\bwork history\b",
+    "Certifications": r"\bcertifications?\b|\bcertificates?\b",
+    "Contact Information": r"@|\+?\d[\d\s\-]{8,}\d",
+}
+
+CAREER_ROADMAP_TEMPLATES: Dict[str, List[Dict[str, Any]]] = {
+    "Software Engineer": [
+        {"domain": "Data Structures and Algorithms", "topic": "Arrays, Strings, Hashing & Two Pointers", "week": 1, "skills": ["Data Structures", "Algorithms"]},
+        {"domain": "Data Structures and Algorithms", "topic": "Trees, Graphs, BFS/DFS & Dynamic Programming", "week": 2, "skills": ["Data Structures", "Algorithms"]},
+        {"domain": "Python and Java", "topic": "Core OOP, Collections, Exception Handling & Concurrency", "week": 3, "skills": ["Python", "Java", "OOPS"]},
+        {"domain": "DBMS", "topic": "Normalization, Indexing, Transactions & SQL Joins", "week": 4, "skills": ["DBMS", "SQL", "PostgreSQL"]},
+        {"domain": "Operating Systems", "topic": "Processes, Threads, Deadlocks & Virtual Memory", "week": 5, "skills": ["Operating Systems"]},
+        {"domain": "Computer Networks", "topic": "OSI Model, TCP/UDP, HTTP/HTTPS & DNS", "week": 6, "skills": ["Computer Networks"]},
+    ],
+    "Full-Stack Developer": [
+        {"domain": "Web Development", "topic": "Semantic HTML, Responsive CSS & TypeScript Fundamentals", "week": 1, "skills": ["TypeScript", "JavaScript"]},
+        {"domain": "Web Development", "topic": "React Components, State, Hooks & API Integration", "week": 2, "skills": ["React", "TypeScript"]},
+        {"domain": "Python and Java", "topic": "REST APIs with FastAPI / Node.js & JWT Auth", "week": 3, "skills": ["FastAPI", "Node.js", "Python"]},
+        {"domain": "DBMS", "topic": "Relational Schema Design, PostgreSQL & Query Tuning", "week": 4, "skills": ["SQL", "PostgreSQL", "DBMS"]},
+        {"domain": "Data Structures and Algorithms", "topic": "Interview Patterns: Sliding Window, Stacks & Graphs", "week": 5, "skills": ["Data Structures", "Algorithms"]},
+        {"domain": "Cloud and DevOps", "topic": "Docker Containerization, CI/CD & Cloud Deployment", "week": 6, "skills": ["Docker", "CI/CD", "AWS"]},
+    ],
+    "AI / ML Engineer": [
+        {"domain": "Python and Java", "topic": "Python, NumPy, Pandas & Clean Data Pipelines", "week": 1, "skills": ["Python"]},
+        {"domain": "Machine Learning", "topic": "Supervised Learning, Cross-Validation & Feature Engineering", "week": 2, "skills": ["Machine Learning"]},
+        {"domain": "Machine Learning", "topic": "Gradient Boosting, Neural Networks & Evaluation Metrics", "week": 3, "skills": ["Machine Learning", "Deep Learning"]},
+        {"domain": "DBMS", "topic": "SQL Analytics & Vector / Embedding Storage", "week": 4, "skills": ["SQL", "PostgreSQL"]},
+        {"domain": "Data Structures and Algorithms", "topic": "Complexity Analysis, Trees & Graph Algorithms", "week": 5, "skills": ["Data Structures", "Algorithms"]},
+        {"domain": "Cloud and DevOps", "topic": "Model Packaging with Docker & FastAPI Serving", "week": 6, "skills": ["Docker", "FastAPI", "Cloud Systems"]},
+    ],
+    "Cloud / DevOps Engineer": [
+        {"domain": "Operating Systems", "topic": "Linux Administration, Shell Scripting & Networking Basics", "week": 1, "skills": ["Linux", "Operating Systems"]},
+        {"domain": "Computer Networks", "topic": "Subnets, Firewalls, Load Balancers & TLS", "week": 2, "skills": ["Computer Networks"]},
+        {"domain": "Cloud and DevOps", "topic": "Docker Images, Multi-Stage Builds & Compose", "week": 3, "skills": ["Docker"]},
+        {"domain": "Cloud and DevOps", "topic": "Kubernetes Pods, Services, Deployments & Scaling", "week": 4, "skills": ["Kubernetes"]},
+        {"domain": "Cloud and DevOps", "topic": "AWS Core Services (IAM, EC2, S3, RDS) & Monitoring", "week": 5, "skills": ["AWS", "Cloud Systems"]},
+        {"domain": "Cloud and DevOps", "topic": "CI/CD Pipelines, Security Scanning & IaC Basics", "week": 6, "skills": ["CI/CD", "Git"]},
+    ],
+}
+
+INTERVIEW_QUESTION_BANK: List[Dict[str, Any]] = [
+    {
+        "id": "dsa-01",
+        "category": "dsa",
+        "difficulty": "medium",
+        "question": "How would you detect a cycle in a singly linked list in O(1) extra space? Explain time complexity and edge cases.",
+        "keywords": ["floyd", "slow", "fast", "two pointer", "o(n)", "o(1)", "null", "empty"],
+        "criteria": ["Names the two-pointer (slow/fast) approach", "States time O(n) and space O(1)", "Handles empty or single-node edge cases"],
+    },
+    {
+        "id": "dsa-02",
+        "category": "dsa",
+        "difficulty": "medium",
+        "question": "Compare BFS and DFS on a graph. When would you prefer one over the other?",
+        "keywords": ["queue", "stack", "recursion", "shortest path", "unweighted", "memory", "level", "cycle"],
+        "criteria": ["Mentions Queue (BFS) and Stack/Recursion (DFS)", "Explains BFS finds shortest path in unweighted graphs", "Discusses memory/use-case trade-offs"],
+    },
+    {
+        "id": "dbms-01",
+        "category": "dbms",
+        "difficulty": "medium",
+        "question": "What are the ACID properties in a relational database, and why is each important?",
+        "keywords": ["atomicity", "consistency", "isolation", "durability", "transaction", "rollback", "commit", "constraint"],
+        "criteria": ["Defines Atomicity, Consistency, Isolation, Durability", "Connects properties to transactions / rollback", "Provides a concrete example (e.g., bank transfer)"],
+    },
+    {
+        "id": "dbms-02",
+        "category": "dbms",
+        "difficulty": "easy",
+        "question": "Explain database indexing and describe one trade-off of adding too many indexes.",
+        "keywords": ["b-tree", "lookup", "read", "write", "insert", "update", "storage", "overhead"],
+        "criteria": ["Explains faster read/lookup performance", "Mentions write/update/storage overhead", "References index structure (e.g., B-tree or hash)"],
+    },
+    {
+        "id": "os-01",
+        "category": "os",
+        "difficulty": "easy",
+        "question": "What is the difference between a process and a thread?",
+        "keywords": ["memory", "address space", "shared", "context switch", "lightweight", "isolation", "ipc"],
+        "criteria": ["Contrasts isolated vs. shared address space", "Mentions context switching cost", "Notes fault isolation or IPC"],
+    },
+    {
+        "id": "os-02",
+        "category": "os",
+        "difficulty": "medium",
+        "question": "List the four Coffman conditions required for a deadlock and one way to prevent or avoid it.",
+        "keywords": ["mutual exclusion", "hold and wait", "no preemption", "circular wait", "banker", "ordering", "timeout"],
+        "criteria": ["Identifies all four Coffman conditions", "Proposes a valid prevention or avoidance strategy"],
+    },
+    {
+        "id": "cn-01",
+        "category": "cn",
+        "difficulty": "easy",
+        "question": "Compare TCP and UDP. Give one real-world use case for each.",
+        "keywords": ["connection", "reliable", "handshake", "order", "latency", "http", "streaming", "dns", "gaming"],
+        "criteria": ["Explains connection-oriented/reliable vs. connectionless", "Mentions latency/overhead trade-off", "Gives a valid use case for both"],
+    },
+    {
+        "id": "cn-02",
+        "category": "cn",
+        "difficulty": "medium",
+        "question": "What happens step-by-step after you type a URL in a browser and press Enter?",
+        "keywords": ["dns", "ip", "tcp", "tls", "https", "http", "response", "render", "dom"],
+        "criteria": ["Covers DNS resolution to IP", "Mentions TCP/TLS handshake", "Covers HTTP request/response and rendering"],
+    },
+    {
+        "id": "oops-01",
+        "category": "oops",
+        "difficulty": "easy",
+        "question": "Explain the four pillars of Object-Oriented Programming with brief examples.",
+        "keywords": ["encapsulation", "abstraction", "inheritance", "polymorphism", "class", "interface", "override"],
+        "criteria": ["Covers encapsulation, abstraction, inheritance, polymorphism", "Includes concrete examples or mechanisms"],
+    },
+    {
+        "id": "technical-01",
+        "category": "technical",
+        "difficulty": "medium",
+        "question": "Describe a technical project you built. What problem did it solve, what architecture did you choose, and what would you improve?",
+        "keywords": ["problem", "architecture", "database", "api", "testing", "scale", "security", "improve", "trade-off"],
+        "criteria": ["States problem and user impact clearly", "Explains technical architecture choices", "Reflects on limitations or future improvements"],
+    },
+    {
+        "id": "hr-01",
+        "category": "hr",
+        "difficulty": "easy",
+        "question": "Tell me about a time you faced a tight deadline or disagreement in a team project. How did you handle it?",
+        "keywords": ["situation", "task", "action", "result", "communicated", "prioritized", "resolved", "learned", "team"],
+        "criteria": ["Uses structured storytelling (STAR: Situation, Task, Action, Result)", "Demonstrates ownership and communication", "Highlights the outcome or lesson learned"],
+    },
+    {
+        "id": "hr-02",
+        "category": "hr",
+        "difficulty": "easy",
+        "question": "Why are you interested in this role, and what skills are you actively developing to prepare?",
+        "keywords": ["role", "goal", "learn", "project", "skill", "value", "team", "growth"],
+        "criteria": ["Connects personal strengths to the target role", "Mentions concrete ongoing skill development", "Shows clear, realistic career motivation"],
+    },
+]
+
+
+# ── Strict Role Dependencies ─────────────────────────────────────────────────
+def get_current_student(operator: Operator = Depends(get_current_operator)) -> Operator:
+    if operator.role != "student":
+        raise HTTPException(
+            status_code=403,
+            detail="This endpoint is restricted to authenticated student accounts.",
+        )
+    return operator
+
+
+def get_current_faculty(operator: Operator = Depends(get_current_operator)) -> Operator:
+    if operator.role != "faculty":
+        raise HTTPException(
+            status_code=403,
+            detail="Only faculty members are authorized to mark or update student attendance.",
+        )
+    return operator
+
+
+def _get_or_create_profile(db: Session, operator_id: str) -> StudentProfile:
+    profile = db.query(StudentProfile).filter(StudentProfile.operator_id == operator_id).first()
+    if not profile:
+        profile = StudentProfile(operator_id=operator_id)
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+    return profile
+
+
+def _extract_pdf_text(file_bytes: bytes) -> tuple[bool, str]:
+    """Extract text locally using pypdf if available; otherwise return False transparently."""
+    try:
+        from pypdf import PdfReader  # type: ignore
+    except ImportError:
+        return False, ""
+    try:
+        reader = PdfReader(io.BytesIO(file_bytes))
+        pages = [page.extract_text() or "" for page in reader.pages[:20]]
+        return True, "\n".join(pages).strip()
+    except Exception as exc:
+        logger.warning("Local PDF text extraction failed: %s", exc)
+        return False, ""
+
+
+def _analyze_resume_text(text: str) -> Dict[str, Any]:
+    lower = text.lower()
+    skills = [name for name, pattern in SKILL_PATTERNS.items() if re.search(pattern, lower)]
+    education: List[str] = []
+    for line in text.splitlines():
+        clean = line.strip()
+        if clean and re.search(r"b\.?\s*tech|b\.?\s*e\.?|b\.?\s*sc|m\.?\s*tech|m\.?\s*sc|cgpa|gpa|university|college|institute|bachelor|master", clean, re.I):
+            education.append(clean[:160])
+            if len(education) >= 6:
+                break
+    missing_sections = [
+        section for section, pattern in RESUME_SECTIONS.items() if not re.search(pattern, lower)
+    ]
+    return {
+        "skills": skills,
+        "education": education,
+        "missing_sections": missing_sections,
+    }
+
+
+def _evaluate_interview_answer(question_obj: Dict[str, Any], answer_text: str) -> Dict[str, Any]:
+    lower = answer_text.lower()
+    words = [w for w in re.findall(r"[a-z0-9_+#]+", lower) if w]
+    word_count = len(words)
+    keywords: List[str] = question_obj["keywords"]
+    matched_kw = [kw for kw in keywords if kw in lower]
+    missing_kw = [kw for kw in keywords if kw not in lower]
+
+    kw_ratio = len(matched_kw) / max(1, len(keywords))
+    kw_score = round(kw_ratio * 60.0, 1)
+
+    if word_count >= 45:
+        depth_score = 25.0
+    elif word_count >= 25:
+        depth_score = 18.0
+    elif word_count >= 12:
+        depth_score = 10.0
+    else:
+        depth_score = 4.0
+
+    has_structure = bool(re.search(r"\b(first|second|example|for instance|because|therefore|however|trade-?off|time complexity|result)\b", lower))
+    structure_score = 15.0 if has_structure else 6.0
+
+    total_score = round(min(100.0, kw_score + depth_score + structure_score), 1)
+    strengths: List[str] = []
+    improvements: List[str] = []
+
+    if matched_kw:
+        strengths.append(f"Covered key concepts: {', '.join(matched_kw[:5])}.")
+    if word_count >= 35:
+        strengths.append("Provided a reasonably detailed explanation.")
+    if has_structure:
+        strengths.append("Used structured reasoning or concrete examples.")
+
+    if missing_kw:
+        improvements.append(f"Consider addressing: {', '.join(missing_kw[:5])}.")
+    if word_count < 25:
+        improvements.append("Expand your answer with more technical depth and a brief example.")
+    if not has_structure:
+        improvements.append("Structure your response clearly (concept -> example -> trade-off/outcome).")
+
+    return {
+        "rubric_score": total_score,
+        "breakdown": {
+            "concept_coverage": kw_score,
+            "depth_and_clarity": depth_score,
+            "structure_and_examples": structure_score,
+        },
+        "matched_concepts": matched_kw,
+        "missing_concepts": missing_kw,
+        "criteria": question_obj["criteria"],
+        "strengths": strengths,
+        "improvements": improvements,
+        "word_count": word_count,
+        "evaluation_note": "Simulated rubric feedback for practice only — does not represent actual recruiter decisions.",
+    }
+
+
+def _compute_academic_summary(records: List[AcademicRecord], attendance: List[AttendanceRecord], profile: StudentProfile) -> Dict[str, Any]:
+    semester_buckets: Dict[int, Dict[str, float]] = {}
+    for rec in records:
+        if rec.grade_point is None:
+            continue
+        b = semester_buckets.setdefault(rec.semester, {"weighted": 0.0, "credits": 0.0})
+        b["weighted"] += float(rec.grade_point) * float(rec.credits)
+        b["credits"] += float(rec.credits)
+
+    semester_trend = [
+        {"semester": sem, "gpa": round(vals["weighted"] / vals["credits"], 2)}
+        for sem, vals in sorted(semester_buckets.items())
+        if vals["credits"] > 0
+    ]
+
+    computed_cgpa: Optional[float] = None
+    total_weighted = sum(v["weighted"] for v in semester_buckets.values())
+    total_credits = sum(v["credits"] for v in semester_buckets.values())
+    if total_credits > 0:
+        computed_cgpa = round(total_weighted / total_credits, 2)
+    elif profile.current_cgpa is not None:
+        computed_cgpa = round(float(profile.current_cgpa), 2)
+
+    total_held = sum(a.classes_held for a in attendance)
+    total_attended = sum(a.classes_attended for a in attendance)
+    attendance_pct = round((total_attended / total_held) * 100.0, 1) if total_held > 0 else None
+
+    return {
+        "current_cgpa": computed_cgpa,
+        "attendance_pct": attendance_pct,
+        "semester_trend": semester_trend,
+        "total_credits": round(total_credits, 1) if total_credits > 0 else 0.0,
+        "total_classes_held": total_held,
+        "total_classes_attended": total_attended,
+    }
+
+
+# ── Pydantic Schemas ─────────────────────────────────────────────────────────
+class StudentProfileUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, max_length=120)
+    department: Optional[str] = Field(default=None, max_length=120)
+    phone: Optional[str] = Field(default=None, max_length=40)
+    roll_number: Optional[str] = Field(default=None, max_length=50)
+    year: Optional[int] = Field(default=None, ge=1, le=6)
+    semester: Optional[int] = Field(default=None, ge=1, le=12)
+    academic_period: Optional[str] = Field(default=None, max_length=64)
+    current_cgpa: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    career_goal: Optional[str] = Field(default=None, max_length=120)
+    bio: Optional[str] = Field(default=None, max_length=1000)
+
+
+class SkillCreateRequest(BaseModel):
+    skill_name: str = Field(..., min_length=1, max_length=80)
+    proficiency: str = Field(default="intermediate", pattern="^(beginner|intermediate|advanced)$")
+
+
+class AcademicRecordCreate(BaseModel):
+    semester: int = Field(..., ge=1, le=12)
+    subject_code: str = Field(..., min_length=2, max_length=40)
+    subject_name: str = Field(..., min_length=2, max_length=150)
+    credits: float = Field(default=3.0, gt=0, le=20)
+    internal_marks: Optional[float] = Field(default=None, ge=0, le=100)
+    external_marks: Optional[float] = Field(default=None, ge=0, le=100)
+    grade_point: Optional[float] = Field(default=None, ge=0, le=10)
+
+
+class AttendanceRecordCreate(BaseModel):
+    semester: int = Field(..., ge=1, le=12)
+    subject_name: str = Field(..., min_length=2, max_length=150)
+    classes_held: int = Field(..., ge=0, le=1000)
+    classes_attended: int = Field(..., ge=0, le=1000)
+
+
+class ResumeAnalyzeRequest(BaseModel):
+    company_id: Optional[str] = None
+    job_description: Optional[str] = Field(default=None, max_length=8000)
+
+
+class RoadmapGenerateRequest(BaseModel):
+    career_goal: str = Field(..., min_length=2, max_length=120)
+    target_company_id: Optional[str] = None
+
+
+class RoadmapItemUpdate(BaseModel):
+    status: str = Field(..., pattern="^(pending|in_progress|completed)$")
+
+
+class InterviewAttemptCreate(BaseModel):
+    question_id: str = Field(..., min_length=2, max_length=64)
+    answer_text: str = Field(..., min_length=5, max_length=6000)
+
+
+# ── Endpoints ────────────────────────────────────────────────────────────────
+@router.get("/dashboard", summary="Authenticated student dashboard overview")
+def get_student_dashboard(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, student.id)
+    academics = db.query(AcademicRecord).filter(AcademicRecord.operator_id == student.id).order_by(AcademicRecord.semester.asc(), AcademicRecord.subject_code.asc()).all()
+    attendance = db.query(AttendanceRecord).filter(AttendanceRecord.operator_id == student.id).order_by(AttendanceRecord.semester.asc(), AttendanceRecord.subject_name.asc()).all()
+    skills = db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()
+    resumes = db.query(StudentResume).filter(StudentResume.operator_id == student.id).order_by(StudentResume.uploaded_at.desc()).all()
+    roadmap = db.query(LearningRoadmap).filter(LearningRoadmap.operator_id == student.id).order_by(LearningRoadmap.updated_at.desc()).first()
+    roadmap_items = (
+        db.query(LearningProgress).filter(LearningProgress.roadmap_id == roadmap.id, LearningProgress.operator_id == student.id).all()
+        if roadmap else []
+    )
+    attempts = (
+        db.query(MockInterviewAttempt)
+        .filter(MockInterviewAttempt.operator_id == student.id)
+        .order_by(MockInterviewAttempt.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    notifications = (
+        db.query(StudentNotification)
+        .filter(StudentNotification.operator_id == student.id)
+        .order_by(StudentNotification.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    unread_count = db.query(StudentNotification).filter(StudentNotification.operator_id == student.id, StudentNotification.is_read.is_(False)).count()
+
+    acad_summary = _compute_academic_summary(academics, attendance, profile)
+    roadmap_total = len(roadmap_items)
+    roadmap_done = sum(1 for i in roadmap_items if i.status == "completed")
+    roadmap_pct = round((roadmap_done / roadmap_total) * 100.0, 1) if roadmap_total > 0 else None
+
+    avg_interview_score = (
+        round(sum(a.rubric_score for a in attempts) / len(attempts), 1) if attempts else None
+    )
+
+    recommendations: List[Dict[str, str]] = []
+    if not resumes:
+        recommendations.append({
+            "type": "resume",
+            "title": "Upload your resume for local skill analysis",
+            "reason": "No PDF resume is on file yet. Uploading one helps identify missing sections and skill keywords.",
+            "action_tab": "resume",
+        })
+    elif resumes[0].missing_sections:
+        recommendations.append({
+            "type": "resume",
+            "title": f"Add missing resume section: {resumes[0].missing_sections[0]}",
+            "reason": f"Your latest resume ({resumes[0].original_filename}) is missing {len(resumes[0].missing_sections)} standard section(s).",
+            "action_tab": "resume",
+        })
+    if not roadmap:
+        recommendations.append({
+            "type": "roadmap",
+            "title": "Generate your learning roadmap",
+            "reason": "Select a target career goal to build a personalized weekly study plan from your current skills.",
+            "action_tab": "roadmap",
+        })
+    else:
+        pending_gap = next((i for i in roadmap_items if i.is_skill_gap and i.status != "completed"), None)
+        pending_any = pending_gap or next((i for i in roadmap_items if i.status != "completed"), None)
+        if pending_any:
+            recommendations.append({
+                "type": "roadmap",
+                "title": f"Complete milestone: {pending_any.topic}",
+                "reason": f"Week {pending_any.target_week} milestone under {pending_any.domain}" + (" (identified skill gap)." if pending_any.is_skill_gap else "."),
+                "action_tab": "roadmap",
+            })
+    if acad_summary["attendance_pct"] is not None and acad_summary["attendance_pct"] < 75.0:
+        recommendations.append({
+            "type": "academic",
+            "title": "Review your attendance threshold",
+            "reason": f"Your recorded attendance is {acad_summary['attendance_pct']}%, which is below the standard 75% requirement.",
+            "action_tab": "academics",
+        })
+    if not attempts:
+        recommendations.append({
+            "type": "interview",
+            "title": "Practice your first mock interview question",
+            "reason": "No interview practice attempts recorded yet. Start with DSA, DBMS, OS, CN, or HR questions.",
+            "action_tab": "interviews",
+        })
+    if not skills:
+        recommendations.append({
+            "type": "profile",
+            "title": "Add your technical skills",
+            "reason": "Listing your skills enables accurate skill-gap tracking and roadmap tailoring.",
+            "action_tab": "profile",
+        })
+
+    return {
+        "student": {
+            "id": student.id,
+            "username": student.username,
+            "full_name": student.full_name or student.username,
+            "email": student.email,
+            "phone": student.phone,
+            "department": student.department,
+            "roll_number": profile.roll_number,
+            "year": profile.year,
+            "semester": profile.semester,
+            "academic_period": profile.academic_period,
+            "career_goal": profile.career_goal,
+            "bio": profile.bio,
+            "created_at": student.created_at.isoformat() if student.created_at else None,
+        },
+        "skills": [
+            {
+                "id": s.id,
+                "skill_name": s.skill_name,
+                "proficiency": s.proficiency,
+                "source": s.source,
+            }
+            for s in skills
+        ],
+        "latest_resume": (
+            {
+                "id": resumes[0].id,
+                "original_filename": resumes[0].original_filename,
+                "extracted_skills_count": len(resumes[0].extracted_skills or []),
+                "missing_sections": resumes[0].missing_sections or [],
+                "uploaded_at": resumes[0].uploaded_at.isoformat() if resumes[0].uploaded_at else None,
+            }
+            if resumes else None
+        ),
+        "overview": {
+            "current_cgpa": acad_summary["current_cgpa"],
+            "attendance_pct": acad_summary["attendance_pct"],
+            "total_credits": acad_summary["total_credits"],
+            "total_classes_held": acad_summary["total_classes_held"],
+            "total_classes_attended": acad_summary["total_classes_attended"],
+            "placement_readiness": None,  # Not computed unless verified placement match exists
+            "skills_count": len(skills),
+            "roadmap_goal": roadmap.career_goal if roadmap else None,
+            "roadmap_progress_pct": roadmap_pct,
+            "roadmap_completed": roadmap_done,
+            "roadmap_total": roadmap_total,
+            "resume_uploaded": len(resumes) > 0,
+            "resume_count": len(resumes),
+            "interview_attempts": len(attempts),
+            "avg_interview_score": avg_interview_score,
+            "unread_notifications": unread_count,
+        },
+        "academics": {
+            "semester_trend": acad_summary["semester_trend"],
+            "subjects": [
+                {
+                    "id": r.id,
+                    "semester": r.semester,
+                    "subject_code": r.subject_code,
+                    "subject_name": r.subject_name,
+                    "credits": r.credits,
+                    "internal_marks": r.internal_marks,
+                    "external_marks": r.external_marks,
+                    "grade_point": r.grade_point,
+                    "entry_source": r.entry_source,
+                }
+                for r in academics[-8:]
+            ],
+            "attendance": [
+                {
+                    "id": a.id,
+                    "semester": a.semester,
+                    "subject_name": a.subject_name,
+                    "classes_held": a.classes_held,
+                    "classes_attended": a.classes_attended,
+                    "attendance_pct": round((a.classes_attended / a.classes_held) * 100.0, 1) if a.classes_held > 0 else 0.0,
+                    "entry_source": a.entry_source,
+                }
+                for a in attendance[-8:]
+            ],
+        },
+        "recent_attempts": [
+            {
+                "id": a.id,
+                "category": a.category,
+                "question_text": a.question_text,
+                "rubric_score": a.rubric_score,
+                "max_score": a.max_score,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+            }
+            for a in attempts[:5]
+        ],
+        "upcoming_activities": [
+            {
+                "id": n.id,
+                "title": n.title,
+                "message": n.message,
+                "category": n.category,
+                "due_date": n.due_date.isoformat() if n.due_date else None,
+                "is_read": n.is_read,
+                "created_at": n.created_at.isoformat() if n.created_at else None,
+            }
+            for n in notifications
+        ],
+        "recommendations": recommendations,
+    }
+
+
+@router.get("/profile", summary="Get authenticated student profile and skills")
+def get_student_profile(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, student.id)
+    skills = db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).order_by(StudentSkill.skill_name.asc()).all()
+    return {
+        "id": student.id,
+        "username": student.username,
+        "full_name": student.full_name,
+        "email": student.email,
+        "department": student.department,
+        "phone": student.phone,
+        "roll_number": profile.roll_number,
+        "year": profile.year,
+        "semester": profile.semester,
+        "academic_period": profile.academic_period,
+        "current_cgpa": profile.current_cgpa,
+        "career_goal": profile.career_goal,
+        "bio": profile.bio,
+        "skills": [
+            {
+                "id": s.id,
+                "skill_name": s.skill_name,
+                "proficiency": s.proficiency,
+                "source": s.source,
+            }
+            for s in skills
+        ],
+    }
+
+
+@router.put("/profile", summary="Update authenticated student profile")
+def update_student_profile(
+    body: StudentProfileUpdate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, student.id)
+    if body.full_name is not None:
+        student.full_name = body.full_name.strip() or None
+    if body.department is not None:
+        student.department = body.department.strip() or None
+    if body.phone is not None:
+        student.phone = body.phone.strip() or None
+    if body.roll_number is not None:
+        profile.roll_number = body.roll_number.strip() or None
+    if body.year is not None:
+        profile.year = body.year
+    if body.semester is not None:
+        profile.semester = body.semester
+    if body.academic_period is not None:
+        profile.academic_period = body.academic_period.strip() or None
+    if body.current_cgpa is not None:
+        profile.current_cgpa = body.current_cgpa
+    if body.career_goal is not None:
+        profile.career_goal = body.career_goal.strip() or None
+    if body.bio is not None:
+        profile.bio = body.bio.strip() or None
+    db.commit()
+    return get_student_profile(student=student, db=db)
+
+
+@router.post("/skills", status_code=201, summary="Add or update a student skill")
+def upsert_student_skill(
+    body: SkillCreateRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    name = body.skill_name.strip()
+    existing = db.query(StudentSkill).filter(
+        StudentSkill.operator_id == student.id,
+        StudentSkill.skill_name.ilike(name),
+    ).first()
+    if existing:
+        existing.proficiency = body.proficiency
+        existing.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(existing)
+        return {"id": existing.id, "skill_name": existing.skill_name, "proficiency": existing.proficiency, "source": existing.source}
+
+    skill = StudentSkill(
+        operator_id=student.id,
+        skill_name=name,
+        proficiency=body.proficiency,
+        source="self",
+    )
+    db.add(skill)
+    db.commit()
+    db.refresh(skill)
+    return {"id": skill.id, "skill_name": skill.skill_name, "proficiency": skill.proficiency, "source": skill.source}
+
+
+@router.delete("/skills/{skill_id}", summary="Remove a student skill")
+def delete_student_skill(
+    skill_id: str,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    skill = db.query(StudentSkill).filter(StudentSkill.id == skill_id, StudentSkill.operator_id == student.id).first()
+    if not skill:
+        raise HTTPException(status_code=404, detail="Skill not found.")
+    db.delete(skill)
+    db.commit()
+    return {"status": "deleted", "id": skill_id}
+
+
+@router.get("/notifications", summary="List authenticated student notifications")
+def list_student_notifications(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    q = db.query(StudentNotification).filter(StudentNotification.operator_id == student.id)
+    total = q.count()
+    unread = q.filter(StudentNotification.is_read.is_(False)).count()
+    rows = q.order_by(StudentNotification.created_at.desc()).offset(offset).limit(limit).all()
+    return {
+        "total": total,
+        "unread_count": unread,
+        "items": [
+            {
+                "id": n.id,
+                "title": n.title,
+                "message": n.message,
+                "category": n.category,
+                "due_date": n.due_date.isoformat() if n.due_date else None,
+                "is_read": n.is_read,
+                "created_at": n.created_at.isoformat() if n.created_at else None,
+            }
+            for n in rows
+        ],
+    }
+
+
+@router.patch("/notifications/{notification_id}/read", summary="Mark a student notification as read")
+def mark_notification_read(
+    notification_id: str,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    note = db.query(StudentNotification).filter(
+        StudentNotification.id == notification_id,
+        StudentNotification.operator_id == student.id,
+    ).first()
+    if not note:
+        raise HTTPException(status_code=404, detail="Notification not found.")
+    note.is_read = True
+    db.commit()
+    return {"id": note.id, "is_read": True}
+
+
+@router.get("/academics", summary="Get student academic records and attendance analytics")
+def get_student_academics(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, student.id)
+    records = (
+        db.query(AcademicRecord)
+        .filter(AcademicRecord.operator_id == student.id)
+        .order_by(AcademicRecord.semester.asc(), AcademicRecord.subject_code.asc())
+        .all()
+    )
+    attendance = (
+        db.query(AttendanceRecord)
+        .filter(AttendanceRecord.operator_id == student.id)
+        .order_by(AttendanceRecord.semester.asc(), AttendanceRecord.subject_name.asc())
+        .all()
+    )
+    summary = _compute_academic_summary(records, attendance, profile)
+    return {
+        "summary": summary,
+        "records": [
+            {
+                "id": r.id,
+                "semester": r.semester,
+                "subject_code": r.subject_code,
+                "subject_name": r.subject_name,
+                "credits": r.credits,
+                "internal_marks": r.internal_marks,
+                "external_marks": r.external_marks,
+                "grade_point": r.grade_point,
+                "entry_source": r.entry_source,
+            }
+            for r in records
+        ],
+        "attendance": [
+            {
+                "id": a.id,
+                "semester": a.semester,
+                "subject_name": a.subject_name,
+                "classes_held": a.classes_held,
+                "classes_attended": a.classes_attended,
+                "attendance_pct": round((a.classes_attended / a.classes_held) * 100.0, 1) if a.classes_held > 0 else 0.0,
+                "entry_source": a.entry_source,
+            }
+            for a in attendance
+        ],
+    }
+
+
+@router.post("/academics", status_code=201, summary="Add or update a student-entered academic record")
+def upsert_academic_record(
+    body: AcademicRecordCreate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    code = body.subject_code.strip().upper()
+    existing = db.query(AcademicRecord).filter(
+        AcademicRecord.operator_id == student.id,
+        AcademicRecord.semester == body.semester,
+        AcademicRecord.subject_code == code,
+    ).first()
+    if existing:
+        existing.subject_name = body.subject_name.strip()
+        existing.credits = body.credits
+        existing.internal_marks = body.internal_marks
+        existing.external_marks = body.external_marks
+        existing.grade_point = body.grade_point
+        existing.recorded_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(existing)
+        rec = existing
+    else:
+        rec = AcademicRecord(
+            operator_id=student.id,
+            semester=body.semester,
+            subject_code=code,
+            subject_name=body.subject_name.strip(),
+            credits=body.credits,
+            internal_marks=body.internal_marks,
+            external_marks=body.external_marks,
+            grade_point=body.grade_point,
+            entry_source="student_entered",
+        )
+        db.add(rec)
+        db.commit()
+        db.refresh(rec)
+    return {
+        "id": rec.id,
+        "semester": rec.semester,
+        "subject_code": rec.subject_code,
+        "subject_name": rec.subject_name,
+        "credits": rec.credits,
+        "internal_marks": rec.internal_marks,
+        "external_marks": rec.external_marks,
+        "grade_point": rec.grade_point,
+        "entry_source": rec.entry_source,
+    }
+
+
+@router.delete("/academics/{record_id}", summary="Delete a student academic record")
+def delete_academic_record(
+    record_id: str,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    rec = db.query(AcademicRecord).filter(AcademicRecord.id == record_id, AcademicRecord.operator_id == student.id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Academic record not found.")
+    db.delete(rec)
+    db.commit()
+    return {"status": "deleted", "id": record_id}
+
+
+@router.post("/attendance", status_code=403, summary="Blocked: attendance can only be marked by faculty")
+def upsert_attendance_record(
+    body: AttendanceRecordCreate,
+    operator: Operator = Depends(get_current_operator),
+):
+    raise HTTPException(
+        status_code=403,
+        detail="Only faculty members can mark or update student attendance. Students have read-only access.",
+    )
+
+
+class FacultyAttendanceUpsert(BaseModel):
+    student_operator_id: str = Field(..., min_length=1, max_length=120)
+    semester: int = Field(..., ge=1, le=12)
+    subject_name: str = Field(..., min_length=2, max_length=150)
+    classes_held: int = Field(..., ge=0, le=1000)
+    classes_attended: int = Field(..., ge=0, le=1000)
+
+
+@faculty_router.get("/students", summary="List registered student accounts for faculty attendance")
+def faculty_list_students(
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    students = (
+        db.query(Operator)
+        .filter(Operator.role == "student", Operator.is_active.is_(True))
+        .order_by(Operator.username.asc())
+        .all()
+    )
+    return [
+        {
+            "id": s.id,
+            "username": s.username,
+            "full_name": s.full_name or s.username,
+            "email": s.email,
+            "department": s.department,
+        }
+        for s in students
+    ]
+
+
+@faculty_router.get("/attendance", summary="List attendance records marked for students")
+def faculty_list_attendance(
+    student_operator_id: Optional[str] = Query(default=None),
+    semester: Optional[int] = Query(default=None, ge=1, le=12),
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    q = db.query(AttendanceRecord)
+    if student_operator_id:
+        q = q.filter(AttendanceRecord.operator_id == student_operator_id)
+    if semester is not None:
+        q = q.filter(AttendanceRecord.semester == semester)
+    rows = q.order_by(AttendanceRecord.semester.asc(), AttendanceRecord.subject_name.asc()).all()
+    student_map = {
+        s.id: (s.full_name or s.username)
+        for s in db.query(Operator).filter(Operator.role == "student").all()
+    }
+    return [
+        {
+            "id": r.id,
+            "student_operator_id": r.operator_id,
+            "student_name": student_map.get(r.operator_id, r.operator_id),
+            "semester": r.semester,
+            "subject_name": r.subject_name,
+            "classes_held": r.classes_held,
+            "classes_attended": r.classes_attended,
+            "attendance_pct": round((r.classes_attended / r.classes_held) * 100.0, 1) if r.classes_held > 0 else 0.0,
+            "entry_source": r.entry_source,
+            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+        }
+        for r in rows
+    ]
+
+
+@faculty_router.post("/attendance", status_code=201, summary="Faculty marks or updates attendance for a student")
+def faculty_upsert_attendance(
+    body: FacultyAttendanceUpsert,
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    target_student = db.query(Operator).filter(
+        Operator.id == body.student_operator_id,
+        Operator.role == "student",
+    ).first()
+    if not target_student:
+        raise HTTPException(status_code=404, detail="Target student account not found.")
+    if body.classes_attended > body.classes_held:
+        raise HTTPException(status_code=400, detail="Classes attended cannot exceed classes held.")
+
+    name = body.subject_name.strip()
+    existing = db.query(AttendanceRecord).filter(
+        AttendanceRecord.operator_id == target_student.id,
+        AttendanceRecord.semester == body.semester,
+        AttendanceRecord.subject_name.ilike(name),
+    ).first()
+    if existing:
+        existing.classes_held = body.classes_held
+        existing.classes_attended = body.classes_attended
+        existing.entry_source = "faculty_marked"
+        existing.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(existing)
+        rec = existing
+    else:
+        rec = AttendanceRecord(
+            operator_id=target_student.id,
+            semester=body.semester,
+            subject_name=name,
+            classes_held=body.classes_held,
+            classes_attended=body.classes_attended,
+            entry_source="faculty_marked",
+        )
+        db.add(rec)
+        db.commit()
+        db.refresh(rec)
+
+    return {
+        "id": rec.id,
+        "student_operator_id": target_student.id,
+        "student_name": target_student.full_name or target_student.username,
+        "semester": rec.semester,
+        "subject_name": rec.subject_name,
+        "classes_held": rec.classes_held,
+        "classes_attended": rec.classes_attended,
+        "attendance_pct": round((rec.classes_attended / rec.classes_held) * 100.0, 1) if rec.classes_held > 0 else 0.0,
+        "entry_source": rec.entry_source,
+        "updated_at": rec.updated_at.isoformat() if rec.updated_at else None,
+    }
+
+
+@router.get("/resumes", summary="List authenticated student resumes")
+def list_resumes(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    rows = db.query(StudentResume).filter(StudentResume.operator_id == student.id).order_by(StudentResume.uploaded_at.desc()).all()
+    return [
+        {
+            "id": r.id,
+            "original_filename": r.original_filename,
+            "size_bytes": r.size_bytes,
+            "sha256": r.sha256,
+            "text_extracted": r.text_extracted,
+            "extracted_skills": r.extracted_skills or [],
+            "extracted_education": r.extracted_education or [],
+            "missing_sections": r.missing_sections or [],
+            "last_analysis": r.last_analysis,
+            "uploaded_at": r.uploaded_at.isoformat() if r.uploaded_at else None,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/resumes/upload", status_code=201, summary="Upload and locally parse a PDF resume")
+async def upload_resume(
+    file: UploadFile = File(...),
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    original_name = os.path.basename(file.filename or "resume.pdf")
+    if not original_name.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files (.pdf) are allowed.")
+
+    data = await file.read()
+    if len(data) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(data) > MAX_RESUME_BYTES:
+        raise HTTPException(status_code=400, detail="Resume exceeds the 5 MB maximum file size.")
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Invalid PDF file header.")
+
+    RESUME_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    storage_name = f"{uuid.uuid4().hex}.pdf"
+    storage_path = RESUME_STORAGE_DIR / storage_name
+    storage_path.write_bytes(data)
+
+    sha256 = hashlib.sha256(data).hexdigest()
+    text_ok, extracted_text = _extract_pdf_text(data)
+    parsed = _analyze_resume_text(extracted_text) if (text_ok and extracted_text) else {
+        "skills": [],
+        "education": [],
+        "missing_sections": list(RESUME_SECTIONS.keys()) if text_ok else [],
+    }
+
+    resume = StudentResume(
+        operator_id=student.id,
+        original_filename=original_name[:255],
+        storage_filename=storage_name,
+        size_bytes=len(data),
+        sha256=sha256,
+        text_extracted=text_ok,
+        extracted_text=extracted_text[:50000] if extracted_text else None,
+        extracted_skills=parsed["skills"],
+        extracted_education=parsed["education"],
+        missing_sections=parsed["missing_sections"],
+    )
+    db.add(resume)
+    db.commit()
+    db.refresh(resume)
+
+    return {
+        "id": resume.id,
+        "original_filename": resume.original_filename,
+        "size_bytes": resume.size_bytes,
+        "sha256": resume.sha256,
+        "text_extracted": resume.text_extracted,
+        "extracted_skills": resume.extracted_skills,
+        "extracted_education": resume.extracted_education,
+        "missing_sections": resume.missing_sections,
+        "last_analysis": resume.last_analysis,
+        "uploaded_at": resume.uploaded_at.isoformat() if resume.uploaded_at else None,
+    }
+
+
+@router.post("/resumes/{resume_id}/analyze", summary="Analyze resume alignment against a company or job description")
+def analyze_resume(
+    resume_id: str,
+    body: ResumeAnalyzeRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    resume = db.query(StudentResume).filter(StudentResume.id == resume_id, StudentResume.operator_id == student.id).first()
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found.")
+    if not resume.text_extracted or not resume.extracted_text:
+        raise HTTPException(status_code=400, detail="Text extraction is unavailable for this PDF. Ensure it contains selectable text (not a scanned image) and pypdf is installed.")
+
+    target_label = "Custom Job Description"
+    target_skills: List[str] = []
+    if body.company_id:
+        company = db.query(Company).filter(Company.id == body.company_id).first()
+        if not company:
+            raise HTTPException(status_code=404, detail="Company not found.")
+        target_label = f"{company.name} — {company.target_role}"
+        target_skills = company.required_skills_list
+    if body.job_description and body.job_description.strip():
+        jd_lower = body.job_description.lower()
+        for name, pattern in SKILL_PATTERNS.items():
+            if re.search(pattern, jd_lower) and name not in target_skills:
+                target_skills.append(name)
+
+    if not target_skills:
+        raise HTTPException(status_code=400, detail="Select a company or paste a job description containing recognizable skills.")
+
+    resume_skills_lower = {s.lower(): s for s in (resume.extracted_skills or [])}
+    matched = [s for s in target_skills if s.lower() in resume_skills_lower]
+    missing = [s for s in target_skills if s.lower() not in resume_skills_lower]
+    keyword_coverage = round((len(matched) / len(target_skills)) * 100.0, 1)
+
+    suggestions: List[str] = []
+    if missing:
+        suggestions.append(f"Incorporate genuine experience or projects covering: {', '.join(missing[:6])}.")
+    for sec in (resume.missing_sections or [])[:3]:
+        suggestions.append(f"Add a clearly labeled '{sec}' section.")
+    if keyword_coverage < 60:
+        suggestions.append("Tailor project bullet points to highlight the exact technologies used and measurable outcomes.")
+
+    analysis = {
+        "target": target_label,
+        "score_label": "Heuristic Keyword Match (Not an Official ATS Score)",
+        "keyword_coverage_pct": keyword_coverage,
+        "matched_keywords": matched,
+        "missing_keywords": missing,
+        "missing_sections": resume.missing_sections or [],
+        "suggestions": suggestions,
+        "analyzed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    resume.last_analysis = analysis
+    db.commit()
+    return analysis
+
+
+@router.delete("/resumes/{resume_id}", summary="Delete an uploaded student resume")
+def delete_resume(
+    resume_id: str,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    resume = db.query(StudentResume).filter(StudentResume.id == resume_id, StudentResume.operator_id == student.id).first()
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found.")
+    file_path = RESUME_STORAGE_DIR / resume.storage_filename
+    if file_path.exists():
+        try:
+            file_path.unlink()
+        except OSError:
+            pass
+    db.delete(resume)
+    db.commit()
+    return {"status": "deleted", "id": resume_id}
+
+
+@router.get("/roadmap", summary="Get student's active learning roadmap")
+def get_roadmap(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    roadmap = (
+        db.query(LearningRoadmap)
+        .filter(LearningRoadmap.operator_id == student.id)
+        .order_by(LearningRoadmap.updated_at.desc())
+        .first()
+    )
+    if not roadmap:
+        return {"roadmap": None, "available_goals": list(CAREER_ROADMAP_TEMPLATES.keys()), "items": [], "progress_pct": 0.0}
+
+    items = (
+        db.query(LearningProgress)
+        .filter(LearningProgress.roadmap_id == roadmap.id, LearningProgress.operator_id == student.id)
+        .order_by(LearningProgress.target_week.asc(), LearningProgress.domain.asc())
+        .all()
+    )
+    done = sum(1 for i in items if i.status == "completed")
+    pct = round((done / len(items)) * 100.0, 1) if items else 0.0
+    return {
+        "roadmap": {
+            "id": roadmap.id,
+            "career_goal": roadmap.career_goal,
+            "updated_at": roadmap.updated_at.isoformat() if roadmap.updated_at else None,
+        },
+        "available_goals": list(CAREER_ROADMAP_TEMPLATES.keys()),
+        "progress_pct": pct,
+        "completed_count": done,
+        "total_count": len(items),
+        "items": [
+            {
+                "id": i.id,
+                "domain": i.domain,
+                "topic": i.topic,
+                "target_week": i.target_week,
+                "is_skill_gap": i.is_skill_gap,
+                "status": i.status,
+            }
+            for i in items
+        ],
+    }
+
+
+@router.post("/roadmap/generate", status_code=201, summary="Generate a personalized learning roadmap from student skills")
+def generate_roadmap(
+    body: RoadmapGenerateRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, student.id)
+    profile.career_goal = body.career_goal.strip()
+
+    user_skills = {
+        s.skill_name.lower()
+        for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()
+    }
+    latest_resume = (
+        db.query(StudentResume)
+        .filter(StudentResume.operator_id == student.id)
+        .order_by(StudentResume.uploaded_at.desc())
+        .first()
+    )
+    if latest_resume and latest_resume.extracted_skills:
+        user_skills.update(s.lower() for s in latest_resume.extracted_skills)
+
+    # Replace existing roadmap items cleanly for this student
+    old_roadmaps = db.query(LearningRoadmap).filter(LearningRoadmap.operator_id == student.id).all()
+    for rm in old_roadmaps:
+        db.delete(rm)
+    db.flush()
+
+    roadmap = LearningRoadmap(operator_id=student.id, career_goal=body.career_goal.strip())
+    db.add(roadmap)
+    db.flush()
+
+    template = CAREER_ROADMAP_TEMPLATES.get(body.career_goal.strip(), CAREER_ROADMAP_TEMPLATES["Software Engineer"])
+    for item in template:
+        req_lower = {s.lower() for s in item["skills"]}
+        is_gap = len(req_lower.difference(user_skills)) > 0
+        db.add(LearningProgress(
+            roadmap_id=roadmap.id,
+            operator_id=student.id,
+            domain=item["domain"],
+            topic=item["topic"],
+            target_week=item["week"],
+            is_skill_gap=is_gap,
+            status="pending",
+        ))
+
+    if body.target_company_id:
+        company = db.query(Company).filter(Company.id == body.target_company_id).first()
+        if company:
+            missing_company_skills = [
+                sk for sk in company.required_skills_list if sk.lower() not in user_skills
+            ]
+            if missing_company_skills:
+                courses = db.query(CourseCatalog).all()
+                week_idx = len(template) + 1
+                added_courses = set()
+                for c in courses:
+                    c_skills = set(c.targeted_skills_list)
+                    overlap = [sk for sk in missing_company_skills if sk in c_skills]
+                    if overlap and c.course_code not in added_courses:
+                        added_courses.add(c.course_code)
+                        db.add(LearningProgress(
+                            roadmap_id=roadmap.id,
+                            operator_id=student.id,
+                            domain=f"Skill Gap · {company.name}",
+                            topic=f"{c.title} ({', '.join(overlap)})",
+                            target_week=week_idx,
+                            is_skill_gap=True,
+                            status="pending",
+                        ))
+                        week_idx += 1
+
+    db.commit()
+    return get_roadmap(student=student, db=db)
+
+
+@router.patch("/roadmap/items/{item_id}", summary="Update a learning roadmap milestone status")
+def update_roadmap_item(
+    item_id: str,
+    body: RoadmapItemUpdate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    item = db.query(LearningProgress).filter(
+        LearningProgress.id == item_id,
+        LearningProgress.operator_id == student.id,
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Roadmap item not found.")
+    item.status = body.status
+    item.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"id": item.id, "status": item.status}
+
+
+@router.get("/interviews/questions", summary="List mock interview practice questions")
+def list_interview_questions(
+    category: Optional[str] = Query(default=None),
+    student: Operator = Depends(get_current_student),
+):
+    items = INTERVIEW_QUESTION_BANK
+    if category and category.lower() != "all":
+        items = [q for q in items if q["category"] == category.lower()]
+    return [
+        {
+            "id": q["id"],
+            "category": q["category"],
+            "difficulty": q["difficulty"],
+            "question": q["question"],
+            "criteria": q["criteria"],
+        }
+        for q in items
+    ]
+
+
+@router.post("/interviews/attempts", status_code=201, summary="Submit a mock interview answer for transparent rubric feedback")
+def submit_interview_attempt(
+    body: InterviewAttemptCreate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    q = next((x for x in INTERVIEW_QUESTION_BANK if x["id"] == body.question_id), None)
+    if not q:
+        raise HTTPException(status_code=404, detail="Interview question not found.")
+
+    feedback = _evaluate_interview_answer(q, body.answer_text.strip())
+    attempt = MockInterviewAttempt(
+        operator_id=student.id,
+        category=q["category"],
+        question_id=q["id"],
+        question_text=q["question"],
+        answer_text=body.answer_text.strip(),
+        rubric_score=feedback["rubric_score"],
+        max_score=100.0,
+        feedback_json=feedback,
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
+    return {
+        "id": attempt.id,
+        "category": attempt.category,
+        "question_id": attempt.question_id,
+        "question_text": attempt.question_text,
+        "rubric_score": attempt.rubric_score,
+        "max_score": attempt.max_score,
+        "feedback": attempt.feedback_json,
+        "created_at": attempt.created_at.isoformat() if attempt.created_at else None,
+    }
+
+
+@router.get("/interviews/attempts", summary="Get authenticated student's mock interview attempt history")
+def list_interview_attempts(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    q = db.query(MockInterviewAttempt).filter(MockInterviewAttempt.operator_id == student.id)
+    total = q.count()
+    rows = q.order_by(MockInterviewAttempt.created_at.desc()).offset(offset).limit(limit).all()
+    return {
+        "total": total,
+        "items": [
+            {
+                "id": a.id,
+                "category": a.category,
+                "question_id": a.question_id,
+                "question_text": a.question_text,
+                "answer_text": a.answer_text,
+                "rubric_score": a.rubric_score,
+                "max_score": a.max_score,
+                "feedback": a.feedback_json,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+            }
+            for a in rows
+        ],
+    }
+
+
+# ── Student-Owned Goals & Shared Faculty Feedback ────────────────────────────
+class StudentGoalCreate(BaseModel):
+    title: str = Field(..., min_length=2, max_length=180)
+    description: Optional[str] = Field(default=None, max_length=1500)
+    category: str = Field(default="skill", max_length=40)
+    target_date: Optional[datetime] = None
+    target_value: Optional[str] = Field(default=None, max_length=80)
+
+
+class StudentGoalUpdate(BaseModel):
+    progress_pct: Optional[float] = Field(default=None, ge=0, le=100)
+    status: Optional[str] = Field(
+        default=None,
+        pattern="^(not_started|in_progress|awaiting_review|delayed)$",
+    )
+    evidence_text: Optional[str] = Field(default=None, max_length=2000)
+
+
+@router.get("/goals", summary="List authenticated student's own goals with shared faculty feedback")
+def list_my_goals(student: Operator = Depends(get_current_student), db: Session = Depends(get_db)):
+    from app.faculty_models import GoalFeedback, StudentGoal
+
+    rows = db.query(StudentGoal).filter(StudentGoal.student_id == student.id).order_by(StudentGoal.updated_at.desc()).all()
+    out = []
+    for g in rows:
+        fb = db.query(GoalFeedback).filter(GoalFeedback.goal_id == g.id).order_by(GoalFeedback.created_at.desc()).all()
+        out.append({
+            "id": g.id,
+            "title": g.title,
+            "description": g.description,
+            "category": g.category,
+            "target_date": g.target_date.isoformat() if g.target_date else None,
+            "target_value": g.target_value,
+            "progress_pct": g.progress_pct,
+            "status": g.status,
+            "evidence_text": g.evidence_text,
+            "feedback": [
+                {"id": f.id, "comment": f.comment, "status_after": f.status_after, "verified": f.verified, "created_at": f.created_at.isoformat() if f.created_at else None}
+                for f in fb
+            ],
+        })
+    return out
+
+
+@router.post("/goals", status_code=201, summary="Create a new personal development goal")
+def create_my_goal(
+    body: StudentGoalCreate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.faculty_models import StudentGoal
+
+    goal = StudentGoal(
+        student_id=student.id,
+        title=body.title.strip(),
+        description=(body.description or "").strip() or None,
+        category=body.category.strip().lower(),
+        target_date=body.target_date,
+        target_value=(body.target_value or "").strip() or None,
+        status="not_started",
+        progress_pct=0.0,
+    )
+    db.add(goal)
+    db.commit()
+    db.refresh(goal)
+    return {"id": goal.id, "title": goal.title, "status": goal.status, "progress_pct": goal.progress_pct}
+
+
+@router.patch("/goals/{goal_id}", summary="Update progress or submit evidence for student's own goal")
+def update_my_goal(
+    goal_id: str,
+    body: StudentGoalUpdate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.faculty_models import StudentGoal
+
+    goal = db.query(StudentGoal).filter(StudentGoal.id == goal_id, StudentGoal.student_id == student.id).first()
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found.")
+    if body.progress_pct is not None:
+        goal.progress_pct = body.progress_pct
+    if body.status is not None:
+        goal.status = body.status
+    if body.evidence_text is not None:
+        goal.evidence_text = body.evidence_text.strip() or None
+    goal.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"id": goal.id, "status": goal.status, "progress_pct": goal.progress_pct}

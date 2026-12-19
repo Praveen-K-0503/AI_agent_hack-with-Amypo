@@ -210,8 +210,16 @@ function renderRichText(text: string) {
   );
 }
 
-export function QAPortal() {
-  const [subTab, setSubTab] = useState<"chat" | "placement" | "catalog">("chat");
+export interface QAPortalProps {
+  initialSubTab?: "chat" | "placement" | "catalog";
+}
+
+export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
+  const [subTab, setSubTab] = useState<"chat" | "placement" | "catalog">(initialSubTab);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   // Threads & active conversation

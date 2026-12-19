@@ -46,6 +46,9 @@ Thumbs.db
 .gemini/
 .agents/
 
+# Local uploaded resumes
+backend/storage/
+
 # Hugging Face local cache directories
 hf_*/
 xet/

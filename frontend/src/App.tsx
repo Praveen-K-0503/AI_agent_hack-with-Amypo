@@ -14,6 +14,9 @@ import { LoginPage } from "./components/LoginPage";
 import { AuraLogo } from "./components/AuraLogo";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { ProfileSettingsModal } from "./components/ProfileSettingsModal";
+import { StudentPortal } from "./components/StudentPortal";
+import { FacultyPortal } from "./components/FacultyPortal";
+import { FacultyAttendance } from "./components/FacultyAttendance";
 import { useAuth } from "./context/AuthContext";
 import { getApiUrl } from "./config";
 import {
@@ -25,15 +28,16 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-type TabId = "overview" | "qa" | "monitor" | "agents" | "models" | "security";
+type TabId = "overview" | "qa" | "attendance" | "monitor" | "agents" | "models" | "security";
 
-const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string }[] = [
-  { id: "overview", label: "Home" },
-  { id: "qa",       label: "Ask & Placements", requiredPermission: "qa:ask" },
-  { id: "monitor",  label: "Monitor", requiredPermission: "audit:read" },
-  { id: "agents",   label: "Agents", requiredPermission: "agents:read" },
-  { id: "models",   label: "Models", requiredPermission: "models:read" },
-  { id: "security", label: "Security", requiredPermission: "audit:verify" },
+const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string; onlyRole?: string }[] = [
+  { id: "overview",   label: "Home" },
+  { id: "qa",         label: "Ask & Placements", requiredPermission: "qa:ask" },
+  { id: "attendance", label: "Attendance", onlyRole: "faculty" },
+  { id: "monitor",    label: "Monitor", requiredPermission: "audit:read" },
+  { id: "agents",     label: "Agents", requiredPermission: "agents:read" },
+  { id: "models",     label: "Models", requiredPermission: "models:read" },
+  { id: "security",   label: "Security", requiredPermission: "audit:verify" },
 ];
 
 export default function App() {
@@ -56,9 +60,20 @@ export default function App() {
   });
 
   const { token, operator, permissions, hasPermission, logout, isLoading } = useAuth();
-  const visibleNavItems = NAV_ITEMS.filter(
-    (item) => !item.requiredPermission || hasPermission(item.requiredPermission)
-  );
+  const role = operator?.role;
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.onlyRole && role !== item.onlyRole) {
+      return false;
+    }
+    if (role === "student") {
+      return item.id === "overview" || item.id === "qa";
+    }
+    if (role === "faculty" && item.id === "qa") {
+      return false;
+    }
+    return !item.requiredPermission || hasPermission(item.requiredPermission);
+  });
+  const canAccessTab = (tab: TabId) => visibleNavItems.some((item) => item.id === tab);
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [authView, setAuthView] = useState<null | "login" | "register">(null);
@@ -72,6 +87,12 @@ export default function App() {
     setProfileOpen(false);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, [activeTab]);
+
+  useEffect(() => {
+    if (token && !visibleNavItems.some((item) => item.id === activeTab)) {
+      setActiveTab("overview");
+    }
+  }, [token, role, activeTab]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -111,6 +132,16 @@ export default function App() {
       );
     }
     return <WelcomePage onOpenAuth={(mode) => setAuthView(mode)} />;
+  }
+
+  // Dedicated sidebar experience strictly for authenticated student accounts
+  if (role === "student") {
+    return <StudentPortal />;
+  }
+
+  // Dedicated sidebar experience strictly for authenticated faculty accounts
+  if (role === "faculty") {
+    return <FacultyPortal />;
   }
 
   const systemHealthy = health?.services?.database === "healthy";
@@ -353,19 +384,25 @@ export default function App() {
       <main className="flex-1 w-full">
         {activeTab === "overview" && (
           <LandingPage
-            onLaunchDashboard={() => setActiveTab("monitor")}
-            onGoToQA={() => setActiveTab("qa")}
+            onLaunchDashboard={() => setActiveTab(canAccessTab("monitor") ? "monitor" : "overview")}
+            onGoToQA={() => setActiveTab(canAccessTab("qa") ? "qa" : "overview")}
           />
         )}
 
-        {activeTab === "qa" && (
+        {activeTab === "qa" && canAccessTab("qa") && (
           <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
             <QAPortal />
             <KnowledgeHubPanel />
           </div>
         )}
 
-        {activeTab === "monitor" && (
+        {activeTab === "attendance" && canAccessTab("attendance") && (
+          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+            <FacultyAttendance />
+          </div>
+        )}
+
+        {activeTab === "monitor" && canAccessTab("monitor") && (
           <div className="animate-scale-in">
             <MonitorView
               logs={logs}
@@ -383,19 +420,19 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === "agents" && (
+        {activeTab === "agents" && canAccessTab("agents") && (
           <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <AgentManagement />
           </div>
         )}
 
-        {activeTab === "models" && (
+        {activeTab === "models" && canAccessTab("models") && (
           <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <ModelGovernance />
           </div>
         )}
 
-        {activeTab === "security" && (
+        {activeTab === "security" && canAccessTab("security") && (
           <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <SecurityDashboard />
           </div>
