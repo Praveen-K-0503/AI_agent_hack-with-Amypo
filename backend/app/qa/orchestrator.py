@@ -23,7 +23,7 @@ _DATASET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dataset
 
 _STOPWORDS = {
     "the", "is", "are", "was", "were", "a", "an", "of", "for", "to", "in", "on", "at",
-    "by", "with", "about", "what", "which", "who", "how", "can", "you", "me", "my",
+    "by", "with", "about", "what", "which", "who", "where", "when", "why", "how", "can", "you", "me", "my",
     "tell", "give", "show", "please", "explain", "does", "do", "did", "from", "and",
     "or", "be", "this", "that", "these", "those", "it", "its", "as", "into", "their",
     "specify", "summary", "summarize", "details", "based", "official", "records",
@@ -238,7 +238,8 @@ _IDENTITY_RE = re.compile(
     r"\b(who\s+(are|r)\s+(you|u)|what\s+(are|r)\s+(you|u)|who\s+built\s+(you|u)|"
     r"what\s+can\s+(you|u)\s+(do|help\s*(me\s*)?with)|how\s+(do|can)\s+(i|you|u)\s+(use|help)|"
     r"(you|u)\s+help\s+with\s+which|which\s+way\s+.*help|in\s+what\s+way|guide\s+me|"
-    r"show\s+options|what\s+(do|does)\s+(you|this)\s+do|what\s+are\s+(your|ur)\s+capabilities|introduce\s+yourself)\b|"
+    r"show\s+options|what\s+(do|does)\s+(you|this)\s+do|what\s+are\s+(your|ur)\s+capabilities|introduce\s+yourself|"
+    r"where\s+(are\s+|r\s+)?(you|u)\s+from)\b|"
     r"^\s*(help|info|about|options|menu)[\s!.?,]*$",
     re.I,
 )

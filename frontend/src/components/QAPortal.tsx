@@ -152,9 +152,9 @@ function loadThreads(): ChatThread[] {
 }
 
 function renderInline(line: string, keyPrefix: string) {
-  // Pure-React safe inline markdown: **bold**, *italic* / _italic_, `code`
+  // Pure-React safe inline markdown: **bold**, `code`, *italic* (won't mangle math like * 0.4 * or snake_case)
   const parts: React.ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`|(?<![\w])\*[^\s*][^*]*?[^\s*]\*(?![\w])|(?<![\w])_[^\s_][^_]*?[^\s_]_(?![\w]))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let i = 0;
@@ -228,6 +228,7 @@ export function QAPortal() {
   const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Placement & Catalog state
@@ -261,9 +262,11 @@ export function QAPortal() {
     }
   }, [threads, activeThreadId]);
 
-  // Auto-scroll smoothly on new messages / streaming ticks
+  // Scroll ONLY the internal chat container — never jump the outer browser window!
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: asking ? "auto" : "smooth" });
   }, [activeThread.messages.length, streamedText, asking]);
 
   // Auto-resize textarea
@@ -691,7 +694,7 @@ export function QAPortal() {
         {/* ── CHAT VIEW ─────────────────────────────────────────────────── */}
         {subTab === "chat" && (
           <>
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 lg:px-10 pt-6 pb-8 scroll-smooth">
+            <div ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 lg:px-10 pt-6 pb-8">
               <div className="max-w-3xl mx-auto">
                 {activeThread.messages.length === 0 ? (
                   /* Welcome empty state */
