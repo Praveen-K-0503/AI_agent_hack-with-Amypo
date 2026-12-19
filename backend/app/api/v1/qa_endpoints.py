@@ -464,4 +464,45 @@ def multi_agent_chat(
             for c in db.query(KnowledgeChunk).all()
         ]
         app_cache.set("qa:db_chunks", db_chunks, ttl_seconds=60.0)
-    return get_orchestrator().run(body.question, db_chunks=db_chunks, top_k=3, user_role=user_role)
+
+    s_hit, students_data = app_cache.get("placement:students")
+    if not s_hit:
+        students_data = [
+            {
+                "id": s.id,
+                "name": s.name,
+                "department": s.department,
+                "year": s.year,
+                "gpa": s.gpa,
+                "attendance_pct": s.attendance_pct,
+                "skills": s.skills_list,
+                "coding_rating": s.coding_rating,
+            }
+            for s in db.query(Student).all()
+        ]
+        app_cache.set("placement:students", students_data, ttl_seconds=120.0)
+
+    c_hit, companies_data = app_cache.get("placement:companies")
+    if not c_hit:
+        companies_data = [
+            {
+                "id": c.id,
+                "name": c.name,
+                "target_role": c.target_role,
+                "min_gpa": c.min_gpa,
+                "min_attendance": c.min_attendance,
+                "required_skills": c.required_skills_list,
+                "package_lpa": c.package_lpa,
+            }
+            for c in db.query(Company).all()
+        ]
+        app_cache.set("placement:companies", companies_data, ttl_seconds=120.0)
+
+    return get_orchestrator().run(
+        body.question,
+        db_chunks=db_chunks,
+        top_k=3,
+        user_role=user_role,
+        students_data=students_data,
+        companies_data=companies_data,
+    )

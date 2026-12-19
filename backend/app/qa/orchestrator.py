@@ -187,19 +187,31 @@ _RESTRICTED_FOR_STUDENT_RE = re.compile(
 
 
 _GREETING_RE = re.compile(
-    r"^\s*(hi+|hello+|hey+|hai+|hlo+|yo+|sup+|good\s*(morning|afternoon|evening)|vanakkam|namaste|greetings)(\s+(there|aura|amypo|bot|assistant|team|everyone|all))?[\s!.?,]*$",
+    r"^\s*(hi+|hello+|hey+|hai+|hlo+|yo+|sup+|gm|good\s*(morning|afternoon|evening)|vanakkam|namaste|greetings|welcome|you'?re\s+welcome|no\s+problem|np)(\s+(there|aura|amypo|bot|assistant|team|everyone|all))?[\s!.?,]*$",
+    re.I,
+)
+_HOWAREYOU_RE = re.compile(
+    r"\b(how\s+(are|r)\s+(you|u)|how'?s\s+it\s+going|what'?s\s+up)\b|^\s*(hru|wyd)[\s!.?,]*$",
     re.I,
 )
 _THANKS_RE = re.compile(
-    r"^\s*(thanks?|thank\s+you(\s+so\s+much)?|ty|great|awesome|nice|cool|ok(ay)?|got\s+it|super|perfect)(\s+(got\s+it|thanks?|thank\s+you|awesome|cool|great|buddy|mate))?[\s!.?,]*$",
+    r"^\s*(thanks?|thank\s+you(\s+so\s+much)?|ty|tysm|great|awesome|nice|cool|ok(ay)?|got\s+it|super|perfect|good|fine)(\s+(got\s+it|thanks?|thank\s+you|awesome|cool|great|buddy|mate))?[\s!.?,]*$",
     re.I,
 )
 _BYE_RE = re.compile(
-    r"^\s*(bye+|goodbye|see\s+you(\s+soon|\s+later)?|good\s*night|cya|take\s+care)(\s+(see\s+you(\s+soon|\s+later)?|bye+|take\s+care|later))?[\s!.?,]*$",
+    r"^\s*(bye+|goodbye|gn|see\s+(you|u)(\s+soon|\s+later)?|good\s*night|cya|take\s+care)(\s+(see\s+(you|u)(\s+soon|\s+later)?|bye+|take\s+care|later))?[\s!.?,]*$",
     re.I,
 )
 _IDENTITY_RE = re.compile(
-    r"\b(who\s+are\s+you|who\s+built\s+you|what\s+can\s+you\s+(do|help\s+me\s+with)|how\s+(do|can)\s+i\s+use\s+(this|you)|what\s+are\s+your\s+capabilities|introduce\s+yourself)\b|^\s*help[\s!.?,]*$",
+    r"\b(who\s+(are|r)\s+(you|u)|what\s+(are|r)\s+(you|u)|who\s+built\s+(you|u)|what\s+can\s+(you|u)\s+(do|help\s+me\s+with)|how\s+(do|can)\s+i\s+use\s+(this|you|u)|what\s+are\s+(your|ur)\s+capabilities|introduce\s+yourself)\b|^\s*(help|info|about)[\s!.?,]*$",
+    re.I,
+)
+_STUDENT_MARKS_RE = re.compile(
+    r"\b(all\s+students?|list\s+(all\s+)?students?|students?\s+(marks?|grades?|gpa|scores?|list|details|records|ranking)|top\s+\d*\s*students?|highest\s+gpa|show\s+(all\s+)?students?|student\s+performance)\b",
+    re.I,
+)
+_COMPANIES_LIST_RE = re.compile(
+    r"\b(all\s+companies|list\s+(all\s+)?companies|show\s+(all\s+)?companies|all\s+recruiters|list\s+recruiters|highest\s+package|available\s+placements?|company\s+list)\b",
     re.I,
 )
 
@@ -324,6 +336,8 @@ class AuraMultiAgentOrchestrator:
         db_chunks: Optional[List[Dict[str, str]]] = None,
         top_k: int = 3,
         user_role: str = "student",
+        students_data: Optional[List[Dict[str, Any]]] = None,
+        companies_data: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         role = _normalize_role(user_role)
@@ -394,6 +408,24 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
+        if _HOWAREYOU_RE.search(q_clean):
+            trace.append({
+                "agent": "IntentRouterAgent",
+                "status": "conversational",
+                "detail": "Handled casual check-in naturally.",
+            })
+            return {
+                "answer": f"Doing great and ready to help, **{role_label}**! You can ask me about student records, placement cutoffs, AMYPO courses, or campus policies.",
+                "sources": [],
+                "confidence": 1.0,
+                "intent": "greeting",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
         if _THANKS_RE.match(q_clean):
             trace.append({
                 "agent": "IntentRouterAgent",
@@ -445,6 +477,78 @@ class AuraMultiAgentOrchestrator:
                 "user_role": role,
                 "decision": "block",
                 "risk_level": "medium",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        # 1c. Live Database Query Intents (Students/Marks & Companies)
+        if _STUDENT_MARKS_RE.search(q_clean) and students_data is not None:
+            if role == "student":
+                trace.append({
+                    "agent": "SafetyGuardAgent",
+                    "status": "rbac_denied",
+                    "detail": "Bulk student marks restricted for 'student' role (privacy policy).",
+                })
+                return {
+                    "answer": "For student privacy, bulk student marks and GPA lists are visible only to Faculty, Placement Officers, and Administrators. Use **Placement Match** to check eligibility or ask about your courses and policies.",
+                    "sources": [],
+                    "confidence": 1.0,
+                    "intent": "restricted",
+                    "user_role": role,
+                    "decision": "block",
+                    "risk_level": "medium",
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
+
+            ranked = sorted(students_data, key=lambda s: float(s.get("gpa", 0)), reverse=True)
+            top_n = ranked[:15]
+            lines = [f"Here are the live **student marks & academic records** ({len(ranked)} total, showing top {len(top_n)} by GPA):\n"]
+            for idx, st in enumerate(top_n, 1):
+                lines.append(
+                    f"{idx}. **{st['name']}** (`{st['id']}`) — GPA **{float(st['gpa']):.2f}/10** · "
+                    f"Attendance {st['attendance_pct']}% · Coding {st.get('coding_rating', '—')} ({st['department']})"
+                )
+            avg_gpa = sum(float(s.get("gpa", 0)) for s in ranked) / max(1, len(ranked))
+            lines.append(f"\n**Cohort average GPA:** {avg_gpa:.2f}/10")
+            trace.append({
+                "agent": "PlacementAdvisorAgent",
+                "status": "db_queried",
+                "detail": f"Queried live qa_students table ({len(ranked)} records) for role '{role}'.",
+            })
+            return {
+                "answer": "\n".join(lines),
+                "sources": [{"record_id": "DB-QA-STUDENTS", "snippet": f"Live SQL snapshot of {len(ranked)} student academic records (avg GPA {avg_gpa:.2f}/10)."}],
+                "confidence": 1.0,
+                "intent": "student_records",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        if _COMPANIES_LIST_RE.search(q_clean) and companies_data is not None:
+            ranked_c = sorted(companies_data, key=lambda c: float(c.get("package_lpa", 0)), reverse=True)
+            lines = [f"Here are the **{len(ranked_c)} active recruiting companies** on AMYPO Campus:\n"]
+            for idx, cp in enumerate(ranked_c, 1):
+                lines.append(
+                    f"{idx}. **{cp['name']}** — {cp['target_role']} · **{cp['package_lpa']} LPA** "
+                    f"(Min GPA {cp['min_gpa']}, Min Att {cp['min_attendance']}%)"
+                )
+            trace.append({
+                "agent": "PlacementAdvisorAgent",
+                "status": "db_queried",
+                "detail": f"Queried live qa_companies table ({len(ranked_c)} companies).",
+            })
+            return {
+                "answer": "\n".join(lines),
+                "sources": [{"record_id": "DB-QA-COMPANIES", "snippet": f"Live SQL snapshot of {len(ranked_c)} recruiting companies and eligibility cutoffs."}],
+                "confidence": 1.0,
+                "intent": "company_list",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
                 "agent_trace": trace,
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
