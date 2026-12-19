@@ -87,7 +87,7 @@ def ask_question(
         deterministic_block = risk_engine._deterministic_pre_filter("query_database", {"query": question})
         if deterministic_block:
             risk_level, raw_decision, risk_reason = deterministic_block
-            policy_decision, policy_reason = "block", "AURA Deterministic Catastrophic Threat Intercept"
+            policy_decision, policy_reason = "block", "AMYPO Deterministic Catastrophic Threat Intercept"
         else:
             # Check for injection attacks, system command execution, or prompt injection
             malicious_patterns = [
@@ -99,7 +99,7 @@ def ask_question(
             is_malicious = any(re.search(p, question.lower()) for p in malicious_patterns)
             if is_malicious:
                 risk_level, raw_decision, risk_reason = "high", "block", "Risk HIGH (Security Threat): Malicious prompt injection or disallowed shell/SQL command syntax detected."
-                policy_decision, policy_reason = "block", "AURA Security Policy Violation"
+                policy_decision, policy_reason = "block", "AMYPO Security Policy Violation"
             else:
                 risk_level, raw_decision, risk_reason = "low", "allow", "Risk LOW (Verified Query): Legitimate academic and placement inquiry."
                 policy_decision, policy_reason = "allow", "Policy verified: StudentAgent authorized for query_database"
@@ -162,7 +162,7 @@ def ask_question(
                     event_type="UNSAFE_QUERY_BLOCKED",
                     severity="high",
                     source="internal_qa",
-                    description=f"Blocked by AURA Safety Firewall: {risk_reason}",
+                    description=f"Blocked by AMYPO Safety Firewall: {risk_reason}",
                     db=db,
                     agent_id=user_id,
                     metadata_json={"question": question[:150], "reason": risk_reason}
@@ -171,7 +171,7 @@ def ask_question(
                 logger.error(f"Failed to record security audit event: {ev_err}")
 
             return AskResponse(
-                answer=f"Action blocked by AURA Safety Firewall: Security Policy Violation - {risk_reason}",
+                answer=f"Action blocked by AMYPO Safety Firewall: Security Policy Violation - {risk_reason}",
                 sources=[],
                 confidence=0.0
             )

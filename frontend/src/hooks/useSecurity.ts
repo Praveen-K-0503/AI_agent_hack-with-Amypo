@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { getApiUrl } from "../config";
@@ -37,7 +37,7 @@ export function useSecurity() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchStatus = async () => {
+  const fetchStatus = useCallback(async () => {
     if (!token) return;
     try {
       const response = await axios.get<{ lockdown_enabled: boolean }>(
@@ -48,7 +48,7 @@ export function useSecurity() {
     } catch (err: any) {
       console.error("Failed to fetch lockdown status:", err);
     }
-  };
+  }, [token]);
 
   const triggerLockdown = async () => {
     if (!token) return;
@@ -162,7 +162,7 @@ export function useSecurity() {
     if (token) {
       fetchStatus();
     }
-  }, [token]);
+  }, [token, fetchStatus]);
 
   return {
     lockdownEnabled,

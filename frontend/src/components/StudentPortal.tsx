@@ -957,7 +957,7 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
             { key: "phone", label: "Phone", type: "text" },
             { key: "year", label: "Year (1–6)", type: "number" },
             { key: "semester", label: "Semester (1–12)", type: "number" },
-            { key: "academic_period", label: "Academic Period (e.g., 2026–27 Odd)", type: "text" },
+            { key: "academic_period", label: "Academic Period (2026–27 Odd)", type: "text" },
             { key: "current_cgpa", label: "Current CGPA (0–10)", type: "number" },
           ].map((f) => (
             <label key={f.key} className="block">
@@ -1146,7 +1146,7 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
             type="text"
             value={newSkill}
             onChange={(e) => setNewSkill(e.target.value)}
-            placeholder="Add a skill (e.g., Python, SQL, Docker)"
+            placeholder="Add a skill (Python, SQL, Docker)"
             className="flex-1 px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] focus:outline-none focus:border-[#0F6B5B]"
           />
           <select
@@ -1374,7 +1374,7 @@ function AcademicsView() {
       <Card title="Add / Update Subject Record" subtitle="Records entered here are tagged as student-entered until official import is enabled.">
         <form onSubmit={submitRecord} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <input required type="number" min={1} max={12} placeholder="Semester" value={recForm.semester} onChange={(e) => setRecForm((p) => ({ ...p, semester: e.target.value }))} className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]" />
-          <input required placeholder="Code (e.g. CS301)" value={recForm.subject_code} onChange={(e) => setRecForm((p) => ({ ...p, subject_code: e.target.value }))} className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]" />
+          <input required placeholder="Subject code (CS301)" value={recForm.subject_code} onChange={(e) => setRecForm((p) => ({ ...p, subject_code: e.target.value }))} className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]" />
           <input required placeholder="Subject Name" value={recForm.subject_name} onChange={(e) => setRecForm((p) => ({ ...p, subject_name: e.target.value }))} className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] col-span-2" />
           <input required type="number" step="0.5" min={0.5} max={20} placeholder="Credits" value={recForm.credits} onChange={(e) => setRecForm((p) => ({ ...p, credits: e.target.value }))} className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]" />
           <input type="number" step="0.1" min={0} max={100} placeholder="Internal Marks" value={recForm.internal_marks} onChange={(e) => setRecForm((p) => ({ ...p, internal_marks: e.target.value }))} className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]" />

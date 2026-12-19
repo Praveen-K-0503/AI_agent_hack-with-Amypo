@@ -4,6 +4,7 @@ import {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
   type ReactNode,
 } from "react";
@@ -207,7 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const permissions = operator?.permissions ?? [];
+  const permissions = useMemo(() => operator?.permissions ?? [], [operator?.permissions]);
   const hasPermission = useCallback(
     (permission: string) => permissions.includes(permission),
     [permissions]
@@ -238,12 +239,3 @@ export function useAuth() {
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }
-
-/** Pre-configured development/demo accounts — authenticated strictly via the real backend JWT API */
-export const DEMO_CREDENTIALS = [
-  { username: "admin",   password: "admin",    role: "Admin",    desc: "System Administrator — full SecOps & firewall controls" },
-  { username: "judge",   password: "judge123", role: "Reviewer", desc: "Security Reviewer — approve or reject pending actions" },
-  { username: "analyst", password: "analyst",  role: "Analyst",  desc: "Security Analyst — simulate actions, export logs & incidents" },
-  { username: "demo",    password: "demo",     role: "Viewer",   desc: "Read-Only Viewer — live dashboard & Q&A monitoring" },
-  { username: "student", password: "student",  role: "Viewer",   desc: "Student User — academic advising & placement simulator" },
-];

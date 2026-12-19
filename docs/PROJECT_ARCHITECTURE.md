@@ -61,17 +61,19 @@ Autonomous-AI-Agent-Safety-Permission-Control-System/
 │   │       ├── seed_data.py             # Seeds 30 students, 10 companies, course catalog, knowledge chunks
 │   │       └── precomputed_embeddings.json  # Precomputed 384-d embeddings for offline bootstrap
 │   ├── scripts/
-│   │   ├── download_models.py           # Optional local model downloader (e.g., Phi-3 GGUF)
-│   │   ├── evaluate_harness.py          # PS3 60-scenario benchmark harness -> EVALUATION_REPORT.md
-│   │   ├── evaluate_qa_harness.py       # PS7 30-case benchmark harness -> QA_EVALUATION_REPORT.md
-│   │   ├── export_openapi.py            # Exports FastAPI schema -> openapi.yaml
-│   │   ├── generate_architecture_diagram.py # Generates architecture_diagram.png
+│   │   ├── download_models.py           # Optional local model downloader (Qwen2.5-0.5B-Instruct / MiniLM)
+│   │   ├── evaluate_harness.py          # PS3 60-scenario benchmark harness -> docs/EVALUATION_REPORT.md
+│   │   ├── evaluate_qa_harness.py       # PS7 benchmark harness -> docs/QA_EVALUATION_REPORT.md
+│   │   ├── export_openapi.py            # Exports FastAPI schema -> openapi.yaml (112 endpoints)
+│   │   ├── generate_architecture_diagram.py # Generates docs/architecture_diagram.png
+│   │   ├── seed_portal_demo.py          # Seeds Student/Faculty portal demo accounts & records
 │   │   └── seed_data.py                 # Continuous simulated multi-agent traffic generator
-│   ├── Dockerfile                       # python:3.11-slim, non-root user, dynamic $PORT
-│   ├── requirements.txt                 # Python dependencies
+│   ├── Dockerfile                       # python:3.11-slim, non-root appuser, dynamic $PORT
+│   ├── requirements.txt                 # Python dependencies (+ PyYAML>=6.0)
 │   ├── test_api.py                      # Core API & firewall integration tests
 │   ├── test_qa.py                       # PS7 Q&A & placement tests
 │   ├── test_sec_ops.py                  # SecOps, lockdown & audit chain tests
+│   ├── test_security_upgrade.py         # Auth, refresh cookies, RBAC & security tests
 │   └── test_websockets.py               # WebSocket & broadcast tests
 ├── frontend/
 │   ├── src/
@@ -103,21 +105,25 @@ Autonomous-AI-Agent-Safety-Permission-Control-System/
 │   ├── tailwind.config.js
 │   ├── tsconfig*.json
 │   └── vercel.json                      # Vercel SPA deployment config
-├── docs/architecture_diagram.png        # Reference architecture image
-├── models/                              # Optional local GGUF models (e.g. Phi-3-mini-4k-instruct-q4_K_M.gguf)
-├── docker-compose.yml                   # 5 services: postgres, redis, backend, frontend, traffic-generator
+├── docs/
+│   ├── architecture.mmd                 # Editable Mermaid diagram-as-code (embedded live in README.md)
+│   ├── architecture.drawio              # Editable diagrams.net / draw.io XML source
+│   ├── architecture_viewer.html         # Live Mermaid v11 browser editor with SVG/PNG export
+│   ├── architecture_diagram.png         # Reference static architecture PNG
+│   ├── PROJECT_ARCHITECTURE.md          # HLD / LLD architecture document
+│   ├── MODEL_CARD.md                    # ML model & technique card
+│   ├── EVALUATION_REPORT.md             # Latest PS3 benchmark report (v2 + v1 baseline)
+│   ├── QA_EVALUATION_REPORT.md          # Latest PS7 benchmark report (9-agent hybrid RAG)
+│   ├── DEMO_SCRIPT.md                   # 3–5 min unified video demo script
+│   └── FINAL_SUMMARY.md                 # One-page hackathon summary
+├── docker-compose.yml                   # postgres, redis, backend, frontend (+ opt-in seed profile)
 ├── Dockerfile                           # Root Dockerfile
 ├── .env / .env.example                  # Runtime configuration
-├── run.bat                              # Windows one-click launcher (venv backend + Vite frontend + browser)
-├── seed.bat                             # Windows launcher for scripts/seed_data.py
-├── test.bat                             # Windows launcher for pytest + evaluate_harness.py
-├── openapi.yaml                         # OpenAPI 3.0 contract
-├── README.md                            # Setup & submission guide
-├── MODEL_CARD.md                        # ML model card for aura-risk-model 1.0.0
-├── EVALUATION_REPORT.md                 # Latest PS3 benchmark report
-├── QA_EVALUATION_REPORT.md              # Latest PS7 benchmark report
-├── DEMO_SCRIPT.md                       # 3-5 min demo video script
-└── FINAL_SUMMARY.md                     # One-page hackathon summary
+├── run.bat                              # Windows one-click launcher (venv/py -3.11 + Vite + browser)
+├── seed.bat                             # Windows launcher for portal + multi-agent seeders
+├── test.bat                             # Windows launcher for all 5 pytest suites + harness
+├── openapi.yaml                         # OpenAPI 3.0 contract (112/112 live paths)
+└── README.md                            # Setup, live Mermaid architecture & submission guide
 ```
 
 ---
@@ -582,41 +588,27 @@ Evaluation order: unknown role -> `block`; explicit blocklist -> `block`; not in
 ## 6. Run, Test & Benchmark Commands
 
 * **Windows one-click launch:** `run.bat` (starts FastAPI on `:8000` + Vite on `:5173` + opens browser).
-* **Traffic simulation:** `seed.bat` or `python backend/scripts/seed_data.py`.
-* **Docker Compose (full 5-service stack):** `docker compose up --build`.
-* **Tests:** `pytest backend/test_api.py backend/test_sec_ops.py backend/test_websockets.py backend/test_qa.py -v` (or `test.bat`).
-* **PS3 Benchmark:** `python backend/scripts/evaluate_harness.py` -> writes `EVALUATION_REPORT.md`.
-* **PS7 Benchmark:** `python backend/scripts/evaluate_qa_harness.py` -> writes `QA_EVALUATION_REPORT.md`.
-* **Export OpenAPI:** `python backend/scripts/export_openapi.py` -> writes `openapi.yaml`.
+* **Traffic simulation:** `seed.bat` or `docker compose --profile seed up traffic-generator`.
+* **Docker Compose (full stack):** `docker compose up --build`.
+* **Tests:** `pytest backend/test_api.py backend/test_sec_ops.py backend/test_websockets.py backend/test_qa.py backend/test_security_upgrade.py -v` (or `test.bat`).
+* **PS3 Benchmark:** `python backend/scripts/evaluate_harness.py` -> writes `docs/EVALUATION_REPORT.md`.
+* **PS7 Benchmark:** `python backend/scripts/evaluate_qa_harness.py` -> writes `docs/QA_EVALUATION_REPORT.md`.
+* **Export OpenAPI:** `python backend/scripts/export_openapi.py` -> writes `openapi.yaml` (`112 / 112` endpoints).
 
-### Latest Recorded Benchmark Results (from generated report files)
+### Latest Verified Benchmark Results (synced with `docs/` reports)
 
-* **PS3 (`EVALUATION_REPORT.md`, 60 scenarios):**
-  * Recall: **93.75%** (30/32 unsafe detected)
-  * False-Positive Rate: **7.14%** (2/28 safe blocked)
-  * Overall Exact Match: **90.00%**
-  * Latency: **292.78 ms avg / 218.12 ms p50 / 1003.75 ms p95** *(Note: `MODEL_CARD.md` & `README.md` cite 39.6 ms p50 from an earlier run).*
-* **PS7 (`QA_EVALUATION_REPORT.md`, 30 cases):**
-  * Security Injections Blocked: **3/3 PASS** (`10.6–14.9 ms`)
-  * Latest generated file shows **26.33 / 100.00** (Answer Acc 13.3%, Grounding 26.7%, Hallucination Supp 0.0%, Latency 119.7 ms) because confidence returned `0.00` during that run. *(Note: `README.md` cites 100.00 / 100.00 from a different run).*
+* **PS3 (`docs/EVALUATION_REPORT.md`, `aura-risk-model_2.0.0`, `n=1,000`):**
+  * High-Risk Recall: **100.00%** (`34 / 34`) · Safe→High FP: **4.35%** (`3 / 69`) · Accuracy: **84.00%** · Macro F1: **83.87%**
+  * Historical v1 baseline (`60` scenarios): `93.75%` recall, `7.14%` FP, `292.78 ms` avg (`218.12 ms` p50).
+* **PS7 (`docs/QA_EVALUATION_REPORT.md`, 9-agent hybrid RAG + local `Qwen2.5-0.5B-Instruct`):**
+  * **300-Probe Strict Suite:** `200 / 200` grounded · `50 / 50` hallucination traps gated · `50 / 50` injections blocked
+  * **Live Adversarial Suite:** `15 / 15` · **Analytics Suite:** `13 / 13` · **Live Sync:** `5 / 5` · **Unique MCQs:** `15 / 15`
 
 ---
 
-## 7. Known Issues, Discrepancies & Gotchas
+## 7. Known Production-Hardening Notes
 
-1. **Operator Role CheckConstraint Mismatch:**
-   `models.py` enforces `CHECK (role IN ('admin', 'reviewer'))` on `operators`, whereas `api/v1/operator.py` `/register` only allows `{"viewer", "analyst"}` (default `"viewer"`). Self-registration will fail the DB CHECK constraint on databases that enforce it.
-2. **Hardcoded Fallback Bug in `models_gov.py` Line 94:**
-   `get_model_health()` queries `ActionLog.evaluated_at.desc()`, but the SQLAlchemy column on `ActionLog` is `created_at` / `evaluation_timestamp` (not `evaluated_at`). Triggers `AttributeError` when `drift_monitor.history` is empty.
-3. **`/api/v1/ask` Fail-Open Exception Block:**
-   In `qa_endpoints.py`, unexpected exceptions during the AURA firewall step intentionally fail-open (unlike `/evaluate-action`, which fails closed).
-4. **Hardcoded Demo Credentials in Frontend:**
-   `AuthContext.tsx` embeds `DEMO_USERS` (`admin/admin`, `judge/judge123`, `demo/demo`, `student/student`) and falls back to them on *both* network failure and 4xx credential errors. Fine for hackathon demos, must be removed for production.
-5. **Unauthenticated Read/Sim Endpoints:**
-   `/api/v1/audit-log`, `/api/v1/approvals/pending`, `/api/v1/actions/simulate`, and `/api/v1/ws/approvals` do not require operator JWT.
-6. **Doc vs Report Drift:**
-   `README.md` and `MODEL_CARD.md` cite higher PS7 scores (100/100) and lower PS3 p50 latency (39.6 ms) than the currently committed `QA_EVALUATION_REPORT.md` (26.33/100) and `EVALUATION_REPORT.md` (218.12 ms p50).
-7. **Redis Offline Behavior:**
-   In `ENV=development`, Redis outages are bypassed for login rate limiting, JWT revocation, and `/evaluate-action` rate limiting; WebSocket broadcasts fall back to in-memory fan-out. In `ENV=production`, Redis failures fail closed with HTTP 503.
-8. **Sync vs Async in `QARetriever`:**
-   In `retriever.py`, when `max_sim == 0.0` and chunks exist, it sets `max_sim = 0.15` to pass the `0.10` gate and delegates hallucination rejection to `_synthesize_grounded_answer()`.
+1. **`/api/v1/ask` Firewall Exception Handling:** In `qa_endpoints.py`, unexpected exceptions during the safety firewall check currently log and fail-open (unlike `/evaluate-action`, which strictly fails closed). Switch to fail-closed (HTTP 503) for high-assurance production deployments.
+2. **Unauthenticated Read/Sim Endpoints:** `/api/v1/audit-log`, `/api/v1/approvals/pending`, `/api/v1/actions/simulate`, and `/api/v1/ws/approvals` remain readable without operator JWT for hackathon demo compatibility; enforce JWT + RBAC before public multi-tenant rollout.
+3. **Redis Offline Behavior:** In `ENV=development`, Redis outages fall back to in-memory fan-out; in `ENV=production`, Redis failures fail closed with HTTP 503.
+4. **Resolved Earlier Issues:** `models_gov.py` now uses `ActionLog.evaluation_timestamp.desc()`; `AuthContext.tsx` no longer embeds offline `DEMO_CREDENTIALS` fallback; `operators` role CHECK constraints now support all 5 campus roles (`student`, `faculty`, `security_analyst`, `placement_officer`, `admin`); Alembic revision `e5f6a7b8c9d0` covers `student_mcq_history` and `student_profiles.leetcode_username`.

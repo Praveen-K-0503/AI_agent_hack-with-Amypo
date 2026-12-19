@@ -16,7 +16,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Change ownership of the app directory
+# Change ownership of the app directory and drop root privileges
+RUN chown -R appuser:appgroup /app
+USER appuser
+
 ENV PORT=8000
 EXPOSE 8000
 

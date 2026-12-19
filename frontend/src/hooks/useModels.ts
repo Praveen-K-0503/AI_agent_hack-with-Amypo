@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { getApiUrl } from "../config";
@@ -41,7 +41,7 @@ export function useModels() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchModels = async () => {
+  const fetchModels = useCallback(async () => {
     if (!token) return;
     try {
       const response = await axios.get<ModelItem[]>(getApiUrl("/api/v1/models"), {
@@ -52,9 +52,9 @@ export function useModels() {
     } catch (err: any) {
       setError(err.response?.data?.detail || err.message || "Failed to fetch models");
     }
-  };
+  }, [token]);
 
-  const fetchHealth = async () => {
+  const fetchHealth = useCallback(async () => {
     if (!token) return;
     try {
       const response = await axios.get<ModelHealth>(getApiUrl("/api/v1/models/health"), {
@@ -64,7 +64,7 @@ export function useModels() {
     } catch (err: any) {
       console.error("Failed to fetch model health:", err);
     }
-  };
+  }, [token]);
 
   const activateModel = async (version: string) => {
     if (!token) return;
@@ -109,7 +109,7 @@ export function useModels() {
       setLoading(true);
       Promise.all([fetchModels(), fetchHealth()]).finally(() => setLoading(false));
     }
-  }, [token]);
+  }, [token, fetchModels, fetchHealth]);
 
   return {
     models,

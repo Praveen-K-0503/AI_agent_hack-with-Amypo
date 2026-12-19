@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useHealth } from "./hooks/useHealth";
 import { useAuditLogs } from "./hooks/useAuditLogs";
 import { useApprovalsWS } from "./hooks/useApprovalsWS";
@@ -61,18 +61,22 @@ export default function App() {
 
   const { token, operator, hasPermission, logout, isLoading } = useAuth();
   const role = operator?.role;
-  const visibleNavItems = NAV_ITEMS.filter((item) => {
-    if (item.onlyRole && role !== item.onlyRole) {
-      return false;
-    }
-    if (role === "student") {
-      return item.id === "overview" || item.id === "qa";
-    }
-    if (role === "faculty" && item.id === "qa") {
-      return false;
-    }
-    return !item.requiredPermission || hasPermission(item.requiredPermission);
-  });
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter((item) => {
+        if (item.onlyRole && role !== item.onlyRole) {
+          return false;
+        }
+        if (role === "student") {
+          return item.id === "overview" || item.id === "qa";
+        }
+        if (role === "faculty" && item.id === "qa") {
+          return false;
+        }
+        return !item.requiredPermission || hasPermission(item.requiredPermission);
+      }),
+    [role, hasPermission]
+  );
   const canAccessTab = (tab: TabId) => visibleNavItems.some((item) => item.id === tab);
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
@@ -92,7 +96,7 @@ export default function App() {
     if (token && !visibleNavItems.some((item) => item.id === activeTab)) {
       setActiveTab("overview");
     }
-  }, [token, role, activeTab]);
+  }, [token, activeTab, visibleNavItems]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {

@@ -22,6 +22,8 @@ from app.core.config import settings
 from app.core.database import Base
 import app.models  # noqa: F401  (registers PS3 governance & auth tables)
 import app.qa.models  # noqa: F401  (registers PS7 Q&A & placement tables)
+import app.student_models  # noqa: F401  (registers Student Portal tables)
+import app.faculty_models  # noqa: F401  (registers Faculty Portal tables)
 
 config = context.config
 

@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     NOTIFICATIONS_ENABLED: bool = False
     EMAIL_ENABLED: bool = False
     RESEND_API_KEY: str = ""
-    ALERT_EMAIL_FROM: str = "AURA Security <onboarding@resend.dev>"
+    ALERT_EMAIL_FROM: str = "AMYPO Campus Security <onboarding@resend.dev>"
     ALERT_EMAIL_TO: str = ""
     ALERT_COOLDOWN_SECONDS: int = 60
     APP_PUBLIC_URL: str = "http://localhost:5173"

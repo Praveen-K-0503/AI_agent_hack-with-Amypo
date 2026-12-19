@@ -1,10 +1,8 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: safety_firewall_postgres
-    restart: always
+    container_name: amypo_campus_postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgrespassword
@@ -21,8 +19,8 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: safety_firewall_redis
-    restart: always
+    container_name: amypo_campus_redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
     volumes:
@@ -37,8 +35,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: safety_firewall_backend
-    restart: always
+    container_name: amypo_campus_backend
+    restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
@@ -50,15 +48,12 @@ services:
       - RATE_LIMIT_WINDOW_SECONDS=60
       - AUTH_ENABLED=true
       - INITIAL_ADMIN_USERNAME=admin
-      - INITIAL_ADMIN_PASSWORD=change-me-in-production
-      - JWT_SECRET_KEY=super-secret-jwt-key-replace-in-production
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-change-me-in-production}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-super-secret-jwt-key-replace-in-production}
       - JWT_EXPIRE_MINUTES=30
       - AUTH_LOGIN_RATE_LIMIT_REQUESTS=10
       - AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS=60
-      - CORS_ALLOWED_ORIGINS=http://localhost:5173
-    volumes:
-      - ./backend:/app
-      - ./models:/app/models
+      - CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,13 +64,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: safety_firewall_frontend
-    restart: always
+    container_name: amypo_campus_frontend
+    restart: unless-stopped
     ports:
       - "5173:5173"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
     depends_on:
       - backend
 
@@ -83,8 +75,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: safety_firewall_traffic_generator
-    restart: always
+    container_name: amypo_campus_traffic_generator
+    profiles: ["seed"]
+    restart: "no"
     environment:
       - BACKEND_URL=http://backend:8000
     command: ["python", "scripts/seed_data.py"]

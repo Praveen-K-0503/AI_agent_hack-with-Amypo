@@ -19,3 +19,7 @@ bcrypt>=4.1.0
 PyJWT>=2.13.0
 prometheus-client>=0.20.0
 pypdf>=4.0.0
+PyYAML>=6.0
+# Optional local generative LLM fallback (Qwen/Qwen2.5-0.5B-Instruct):
+# transformers>=4.45.0
+# torch>=2.2.0

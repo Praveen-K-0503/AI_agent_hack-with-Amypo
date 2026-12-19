@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import {
   RefreshCw,
@@ -85,7 +85,7 @@ export function MonitorView({
   });
 
   // Connect Monitor to ALL live backend subsystems
-  const loadSummary = async () => {
+  const loadSummary = useCallback(async () => {
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
 
@@ -116,13 +116,13 @@ export function MonitorView({
       lockdownEnabled:
         secRes.status === "fulfilled" ? !!secRes.value.data?.lockdown_enabled : false,
     });
-  };
+  }, [token, isAdmin]);
 
   useEffect(() => {
     loadSummary();
     const id = window.setInterval(loadSummary, 15000);
     return () => window.clearInterval(id);
-  }, [token, isAdmin]);
+  }, [loadSummary]);
 
   const metrics = useMemo(() => {
     const allowed = logs.filter((l) => {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../context/AuthContext";
 import {
   Users,
@@ -45,7 +45,8 @@ export function AgentManagement() {
   const [regRole, setRegRole] = useState("ResearchAgent");
   const [regLoading, setRegLoading] = useState(false);
 
-  const fetchAgents = async () => {
+  const fetchAgents = useCallback(async () => {
+    if (!token) return;
     setLoading(true);
     setError("");
     try {
@@ -62,7 +63,7 @@ export function AgentManagement() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     if (token && operator?.role === "admin") {
@@ -70,7 +71,7 @@ export function AgentManagement() {
     } else {
       setLoading(false);
     }
-  }, [token, operator]);
+  }, [token, operator, fetchAgents]);
 
   const handleToggleStatus = async (agentId: string, currentStatus: boolean) => {
     setError("");

@@ -1251,7 +1251,7 @@ def faculty_assistant(
         if pattern.search(question):
             _audit(db, faculty, "FACULTY_AI_BLOCKED", f"Blocked query ({label})", severity="high", metadata={"reason": label})
             return {
-                "answer": f"Action blocked by AURA Safety Firewall: disallowed query pattern detected ({label}).",
+                "answer": f"Action blocked by AMYPO Safety Firewall: disallowed query pattern detected ({label}).",
                 "blocked": True,
                 "evidence": [],
             }

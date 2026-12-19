@@ -453,7 +453,7 @@ function Student360View({ initialStudentId }: { initialStudentId: string }) {
       <StatusBannerOrNull banner={banner} onClose={() => setBanner(null)} />
       <Card title="Student Roster & Assignments" subtitle="Faculty can only access 360° profiles of assigned students">
         <div className="mb-3">
-          <input placeholder="Optional course label when assigning (e.g., CS501 DBMS)" value={courseName} onChange={(e) => setCourseName(e.target.value)} className="w-full sm:w-80 px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px]" />
+          <input placeholder="Optional course label when assigning (CS501 DBMS)" value={courseName} onChange={(e) => setCourseName(e.target.value)} className="w-full sm:w-80 px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px]" />
         </div>
         {roster.length === 0 ? <Empty title="No student accounts found" desc="No active student accounts exist yet." /> : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">

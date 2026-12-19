@@ -526,6 +526,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
       const ans: string = payload.answer || "Information not found.";
       const isBlocked =
         payload.decision === "block" ||
+        ans.toLowerCase().includes("blocked by amypo") ||
         ans.toLowerCase().includes("blocked by aura") ||
         ans.toLowerCase().includes("blocked by amypo") ||
         ans.toLowerCase().includes("access restricted for your role");

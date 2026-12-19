@@ -708,7 +708,7 @@ async def simulate_action(
     deterministic_block = risk_engine._deterministic_pre_filter(request.action, request.parameters)
     if deterministic_block:
         risk_level, raw_decision, risk_reason = deterministic_block
-        policy_decision, policy_reason = "block", "AURA Deterministic Catastrophic Threat Intercept"
+        policy_decision, policy_reason = "block", "AMYPO Deterministic Catastrophic Threat Intercept"
         final_decision = "block"
         reason = f"{risk_reason} | {policy_reason}"
     else:

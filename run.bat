@@ -25,10 +25,10 @@ if exist "%VENV_PY%" (
 
 echo Using Python: %PY_CMD%
 echo [1/3] Starting FastAPI Backend on http://127.0.0.1:8000 ...
-start "AMYPO Backend (FastAPI)" cmd /k "cd /d %ROOT_DIR%backend && %PY_CMD% -m uvicorn app.main:app --host 127.0.0.1 --port 8000"
+start "AMYPO Backend (FastAPI)" cmd /k cd /d "%ROOT_DIR%backend" ^&^& %PY_CMD% -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 echo [2/3] Starting Vite Frontend on http://localhost:5173 ...
-start "AMYPO Frontend (Vite/React)" cmd /k "cd /d %ROOT_DIR%frontend && npm run dev"
+start "AMYPO Frontend (Vite/React)" cmd /k cd /d "%ROOT_DIR%frontend" ^&^& npm run dev
 
 echo.
 echo [3/3] Waiting 4 seconds for services to initialize...
@@ -46,7 +46,7 @@ echo   - Swagger API Docs:    http://127.0.0.1:8000/docs
 echo   - Health Check:        http://127.0.0.1:8000/api/v1/health
 echo.
 echo   Demo Accounts:
-echo     Admin:    praveen0503k@gmail.com  (or check backend seed)
+echo     Admin:    configured via backend\.env (or DB seed)
 echo     Faculty:  faculty@aura.edu  /  faculty123
 echo     Student:  student@aura.edu  /  student123
 echo =====================================================================

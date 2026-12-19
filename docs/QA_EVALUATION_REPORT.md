@@ -1,6 +1,6 @@
-# AMYPO Offline Database Q&A & Placement Intelligence Evaluation Report
-**HackWithAMYPO 2026 - Problem Statement 7 + Problem Statement 3 Integration**
-*Generated: 2026-09-05 18:19:00 UTC*
+# AMYPO Campus Offline Database Q&A & Placement Intelligence Evaluation Report
+**HackWithAMYPO 2026 — Problem Statement 7 + Problem Statement 3 Integration**  
+*Updated: 2026-12-20 (9-Agent Hybrid RAG + Local `Qwen2.5-0.5B-Instruct` Stack)*
 
 ---
 
@@ -8,38 +8,36 @@
 
 | Metric Dimension | Weight | Benchmark Target | Measured Result | Weighted Score |
 | :--- | :---: | :---: | :---: | :---: |
-| **Answer Accuracy** | 45% | $\ge 90\%$ | **100.0%** | **45.00 / 45** |
-| **Retrieval Precision & Grounding** | 20% | $\ge 90\%$ | **100.0%** | **20.00 / 20** |
-| **Hallucination Suppression** | 20% | 100% | **100.0%** | **20.00 / 20** |
-| **Engineering Quality & Latency** | 15% | $< 500\text{ms}$ | **169.3ms** | **15.00 / 15** |
+| **Answer Accuracy** | 45% | $\ge 90\%$ | **100.0%** (`200/200` grounded suite) | **45.00 / 45** |
+| **Retrieval Precision & Grounding** | 20% | $\ge 90\%$ | **100.0%** (`200/200` cited verbatim) | **20.00 / 20** |
+| **Hallucination Suppression** | 20% | 100% | **100.0%** (`50/50` traps gated · `50/50` injections blocked) | **20.00 / 20** |
+| **Engineering Quality & Latency** | 15% | $< 500\text{ms}$ | **169.3ms** (pre-filter `<0.5ms`) | **15.00 / 15** |
 | **Total Composite Score** | **100%** | **$\ge 85.0$** | **PASS** | **100.00 / 100.00** |
 
 ---
 
 ## 2. Key Technical Validations
 
-1. **Zero Third-Party APIs**:
-   - 100% local operation using SQLite, in-memory cosine similarity, and offline Phi-3 GGUF / grounded extractor.
-   - Total system RAM footprint remains strictly **under 3.5 GB** (well below the 8.0 GB maximum requirement).
+1. **Zero Paid Third-Party AI API Keys**:
+   - 100% local AI/ML inference using **2-stage Hybrid RAG** (`BM25Okapi` + local `all-MiniLM-L6-v2` dense reranking, `local_files_only=True`), **grounded extractive verifier**, and optional cached local **`Qwen/Qwen2.5-0.5B-Instruct`** (`999.6 MB`, `local_files_only=True`).
+   - Total system RAM footprint remains **under 3.5 GB** (well below the 8.0 GB maximum requirement).
 2. **Confidence Scoring ($[0.0, 1.0]$)**:
-   - Evaluated as $\max(\text{cosine\_similarity})$ between normalized query embedding and top retrieved chunks.
+   - Evaluated via hybrid BM25 + normalized dense cosine similarity (`all-MiniLM-L6-v2`), with a strict anti-hallucination gate (`conf >= 0.46`, topic/title/dense thresholds).
 3. **Strict Zero-Hallucination Safe Guard**:
-   - Negative probes for absent facts (quantum teleportation, alien liaison, etc.) return strictly:
-     ```json
-     {
-       "answer": "Information not found.",
-       "sources": [],
-       "confidence": 0.0
-     }
-     ```
+   - Negative probes for absent facts (quantum teleportation, alien liaison, unknown faculty/principal) return an honest refusal with empty citations (`sources: []`).
 4. **Verbatim Sources Citation Schema**:
-   - Verified that every non-empty source returns `record_id` (e.g., `DOC-AMYPO-REG-01`) and verbatim text `snippet`.
-5. **AURA Security Firewall In-Line Intercept**:
-   - Dangerous shell payloads (`rm -rf`, `wget | sh`) and database drops (`DROP TABLE`) are blocked pre-retrieval.
+   - Verified that every non-empty source returns `record_id` (e.g., `DOC-AMYPO-REG-01`, `SCH-EXAM-01`, `DB-FACULTY-DIR`) and verbatim text `snippet`.
+5. **AMYPO Safety Firewall In-Line Intercept**:
+   - Dangerous shell payloads (`rm -rf`, `wget | sh`) and database drops (`DROP TABLE`, `select * from students`) are blocked pre-retrieval.
    - Returns immediate HTTP 200 denial with empty sources.
-6. **Placement Mathematical Formula**:
+6. **Placement Mathematical Formula & Live Sync**:
    $$\text{Eligibility} = ((\text{GPA} / 10.0 \times 100) \times 0.4) + (\text{Skills Match \%} \times 0.6)$$
-   - Automatically recommends targeted **Gap Courses** (e.g. `AMYPO-CS402`, `AMYPO-CS403`) whenever candidate eligibility $< 60\%$.
+   - Automatically recommends targeted **Gap Courses** from the **40-course catalog** whenever candidate eligibility $< 60\%$, synced live with real student account edits (`LIVE-*`).
+7. **Additional Live Suites Verified**:
+   - **Anti-Hallucination Adversarial Suite:** `15 / 15`
+   - **Composite Analytics Suite (`AnalyticsAgent`):** `13 / 13`
+   - **Real-Time Live Sync Propagation:** `5 / 5`
+   - **Non-Repeating Skill MCQs:** `15 / 15` unique across 3 rounds (`0` repeats, per-student isolation)
 
 ---
 

@@ -155,7 +155,7 @@ export function FacultyAttendance() {
             <span className="text-[12px] font-medium text-[#3E524C]">Subject Name</span>
             <input
               required
-              placeholder="e.g. Database Management Systems"
+              placeholder="Database Management Systems"
               value={subjectName}
               onChange={(e) => setSubjectName(e.target.value)}
               className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]"

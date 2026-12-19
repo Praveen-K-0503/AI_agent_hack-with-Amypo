@@ -25,7 +25,7 @@ if exist "%VENV_PY%" (
 cd /d "%ROOT_DIR%backend"
 
 echo [1/2] Running PyTest Test Suite...
-%PY_CMD% -m pytest test_api.py test_sec_ops.py test_websockets.py -v
+%PY_CMD% -m pytest test_api.py test_sec_ops.py test_websockets.py test_qa.py test_security_upgrade.py -v
 
 echo.
 echo [2/2] Running Benchmark Evaluation Harness...

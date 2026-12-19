@@ -4,12 +4,12 @@
 ---
 
 ## Scene 1: Problem & Unified Architecture (0:00 – 0:40)
-- **Visual:** Show `docs/architecture_diagram.png` and the **Welcome / Home** page (`http://localhost:5173`).
+- **Visual:** Show [docs/architecture_viewer.html](./architecture_viewer.html) (or the live Mermaid diagram in `README.md`) and the **Welcome / Home** page (`http://localhost:5173`).
 - **Script:**
   > *"Hi judges! This is **AMYPO Campus**, our unified solution combining **PS3 (Autonomous AI Agent Safety & Permission Control)** and **PS7 (Offline Local Database Q&A & Placements)** into one real-world campus product — running **100% locally with zero paid third-party AI API keys**."*
 
 ## Scene 2: Per-Account Private 9-Agent AI & Anti-Hallucination (0:40 – 1:40)
-- **Visual:** Sign in as **Admin** (`praveen0503k@gmail.com`) → **Ask & Placements**.
+- **Visual:** Sign in as **Admin** (configured in `backend/.env`) → **Ask & Placements**.
 - **Demo Actions:**
   1. Ask **`"i need faculty details"`** → live **Faculty Directory** (zero hallucination!).
   2. Ask **`"who is the principal of AMYPO?"`** → honest refusal with zero fake citations.

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { getApiUrl } from "../config";
@@ -26,7 +26,7 @@ export function useIncidents() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchIncidents = async () => {
+  const fetchIncidents = useCallback(async () => {
     if (!token) return;
     try {
       setLoading(true);
@@ -40,7 +40,7 @@ export function useIncidents() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   const createIncident = async (payload: {
     title: string;
@@ -116,7 +116,7 @@ export function useIncidents() {
     if (token) {
       fetchIncidents();
     }
-  }, [token]);
+  }, [token, fetchIncidents]);
 
   return {
     incidents,
