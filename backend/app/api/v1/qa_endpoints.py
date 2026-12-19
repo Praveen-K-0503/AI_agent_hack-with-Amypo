@@ -505,4 +505,5 @@ def multi_agent_chat(
         user_role=user_role,
         students_data=students_data,
         companies_data=companies_data,
+        strict_grounding=False,
     )

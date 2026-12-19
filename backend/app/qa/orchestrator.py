@@ -244,6 +244,121 @@ _ROLE_WELCOME_TIPS: Dict[str, str] = {
 }
 
 
+# Quick offline CS / AI / Career study guide (answers instantly in chat mode
+# when no specific AMYPO policy doc matches and the local GGUF/HF LLM is not cached yet)
+_GENERAL_KNOWLEDGE: List[Tuple[re.Pattern, str, str]] = [
+    (re.compile(r"\bbinary\s+search\b", re.I), "Binary Search",
+     "**Binary Search** finds a target in a **sorted array** in **`O(log n)`** time by repeatedly halving the search interval (`mid = (low + high) // 2`). Requires sorted input; `O(1)` space iteratively."),
+    (re.compile(r"\b(sql\s+vs\s+nosql|nosql\s+vs\s+sql)\b", re.I), "SQL vs NoSQL",
+     "**SQL** databases (PostgreSQL, MySQL) use rigid schemas, ACID transactions, and JOINs—best for structured relational data. **NoSQL** (MongoDB, Redis) offers flexible schemas and horizontal scaling—best for documents, caching, or rapid schema evolution."),
+    (re.compile(r"\b(overfit|overfitting|underfitting)\b", re.I), "Overfitting & Underfitting",
+     "**Overfitting** happens when a model memorizes training noise (high train accuracy, poor test accuracy)—fix with more data, regularization (`L1/L2`/dropout), early stopping, or cross-validation. **Underfitting** is too simple a model—increase capacity or features."),
+    (re.compile(r"\b(rest\s+api|restful)\b", re.I), "REST APIs",
+     "A **REST API** exposes resources over stateless HTTP methods: **`GET`** (read), **`POST`** (create), **`PUT`/`PATCH`** (update), and **`DELETE`** (remove), typically exchanging JSON with standard status codes (`200`, `201`, `400`, `401`, `403`, `404`, `500`)."),
+    (re.compile(r"\b(what\s+is\s+rag|retrieval\s+augmented)\b", re.I), "RAG (Retrieval-Augmented Generation)",
+     "**RAG** pairs a **retriever** (BM25/vector search over your private documents) with a **generator** (LLM). It grounds answers in real sources, reduces hallucinations, and updates knowledge instantly without retraining."),
+    (re.compile(r"\b(langchain|langgraph)\b", re.I), "LangChain & LangGraph",
+     "**LangChain** provides reusable building blocks for RAG (loaders, text splitters, prompts, chains). **LangGraph** orchestrates multi-step **stateful agent workflows** as directed graphs with routing, guardrails, retries, and human-in-the-loop checkpoints."),
+    (re.compile(r"\b(docker|container)\b", re.I), "Docker",
+     "**Docker** packages an app and its exact dependencies into a lightweight portable **container**, guaranteeing consistent behavior from laptop to cloud. Common commands: `docker build`, `docker run`, `docker compose up --build`."),
+    (re.compile(r"\b(kubernetes|k8s)\b", re.I), "Kubernetes",
+     "**Kubernetes (K8s)** automates deploying, scaling, self-healing, and load-balancing containerized applications across clusters using Pods, Deployments, Services, and Ingress."),
+    (re.compile(r"\b(interview\s+prep|prepare\s+for\s+interview|cracking\s+interview)\b", re.I), "Interview Preparation",
+     "Focus on 4 pillars:\n1. **DSA** (arrays, strings, trees, graphs, DP — practice daily).\n2. **CS Fundamentals** (DBMS/SQL, OS, Networks, OOP).\n3. **Projects & System Design** (be ready to explain architecture, trade-offs, and metrics).\n4. **Mock Interviews** & behavioral stories (STAR format)."),
+    (re.compile(r"\b(resume|cv\s+tips)\b", re.I), "Resume Tips",
+     "Keep your resume **1 page**, highlight **measurable impact** (metrics like latency cut, accuracy, users), group skills cleanly, include 2–3 deployed projects with GitHub links, and tailor keywords to the target job description."),
+    (re.compile(r"\b(python\s+vs\s+java|java\s+vs\s+python)\b", re.I), "Python vs Java",
+     "**Python** is concise, fast to prototype, and dominates AI/ML, data science, and FastAPI backends. **Java** is statically typed, fast on the JVM, and widely used in large enterprise backends and Android/Spring systems."),
+    (re.compile(r"\b(git\s+vs\s+github|what\s+is\s+git)\b", re.I), "Git & GitHub",
+     "**Git** is a local distributed version control system (`init`, `add`, `commit`, `branch`, `merge`). **GitHub** hosts Git repositories online for collaboration, pull requests, code review, and CI/CD."),
+    (re.compile(r"\b(oops?|object\s+oriented)\b", re.I), "OOP Principles",
+     "The 4 core pillars of **OOP** are:\n1. **Encapsulation** (bundle data & methods)\n2. **Abstraction** (hide internal complexity)\n3. **Inheritance** (reuse behavior)\n4. **Polymorphism** (same interface, different behavior)"),
+    (re.compile(r"\b(acid\s+propert|dbms\s+acid)\b", re.I), "ACID Properties",
+     "**ACID** guarantees reliable database transactions: **A**tomicity (all-or-nothing), **C**onsistency (valid constraints), **I**solation (concurrent transactions don't interfere), and **D**urability (committed data survives crashes)."),
+    (re.compile(r"\b(machine\s+learning|deep\s+learning|what\s+is\s+ai)\b", re.I), "AI, ML & Deep Learning",
+     "**AI** is the broad goal of intelligent systems. **Machine Learning** learns patterns from data (e.g., XGBoost, Random Forest). **Deep Learning** uses multi-layer neural networks (e.g., Transformers, CNNs) for text, vision, and audio."),
+    (re.compile(r"\b(tell\s+me\s+a\s+joke|joke)\b", re.I), "Humor",
+     "Why do programmers prefer dark mode? Because light attracts bugs."),
+]
+
+
+def _general_fallback_reply(
+    question: str,
+    role: str,
+    hits: List[Tuple[Dict[str, str], float]],
+) -> str:
+    """Instant, honest, helpful answer when local HF LLM isn't cached yet."""
+    for pat, topic, text in _GENERAL_KNOWLEDGE:
+        if pat.search(question or ""):
+            return f"**{topic}**\n\n{text}\n\n_General knowledge guide — ask about any AMYPO policy, course, or placement role for verified citations._"
+
+    role_label = role.replace("_", " ").title()
+    if hits:
+        suggestions = "\n".join(f"• **{d['title']}** (`{d['record_id']}`)" for d, _ in hits[:3])
+        return (
+            f"I couldn't find an exact official AMYPO record for **\"{question.strip()}\"**, "
+            f"but here are the closest topics I found:\n\n{suggestions}\n\n"
+            f"Try rephrasing with one of those topics, or ask me about courses, attendance, exams, or placements."
+        )
+    return (
+        f"Thanks for asking! I don't have a specific AMYPO campus record matching **\"{question.strip()}\"** yet. "
+        f"As **{role_label}**, I can immediately help with:\n"
+        f"• **Policies & Exams:** attendance rules, medical condonation, grading splits, internships\n"
+        f"• **Courses & Tech:** Docker, Kubernetes, FastAPI, React, SQL, RAG, LangGraph, XGBoost\n"
+        f"• **Placements:** company cutoffs, package LPA, eligible roles, and live candidate rankings\n\n"
+        f"_(Tip: Once the optional local `Qwen2.5-0.5B-Instruct` weights are cached offline, open-world questions are answered directly by the local LLM.)_"
+    )
+
+
+def _try_local_llm_or_fallback(
+    question: str,
+    role: str,
+    hits: List[Tuple[Dict[str, str], float]],
+    trace: List[Dict[str, Any]],
+    t0: float,
+) -> Dict[str, Any]:
+    # Try local open-weight LLM ONLY if already cached/loaded (never block HTTP requests downloading 1GB!)
+    from app.qa.local_llm import get_local_llm
+    llm = get_local_llm()
+    if llm.is_loaded:
+        gen_ans = llm.generate(question, user_role=role)
+        if gen_ans:
+            trace.append({
+                "agent": "LocalGenAIAgent",
+                "status": "generated",
+                "detail": f"Answered locally via {llm.model_id}.",
+            })
+            return {
+                "answer": gen_ans,
+                "sources": [],
+                "confidence": 0.65,
+                "intent": "general_ai",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+    ans = _general_fallback_reply(question, role, hits)
+    trace.append({
+        "agent": "AssistantFallbackAgent",
+        "status": "answered",
+        "detail": "Responded immediately via general CS/campus assistant (no fake citations).",
+    })
+    return {
+        "answer": ans,
+        "sources": [],
+        "confidence": 0.55 if any(p.search(question or "") for p, _, _ in _GENERAL_KNOWLEDGE) else 0.35,
+        "intent": "general_assistant",
+        "user_role": role,
+        "decision": "allow",
+        "risk_level": "low",
+        "agent_trace": trace,
+        "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+    }
+
+
 def _normalize_role(role: Optional[str]) -> str:
     r = (role or "student").strip().lower()
     return r if r in _ROLE_ALLOWED_CATEGORIES else "student"
@@ -338,6 +453,7 @@ class AuraMultiAgentOrchestrator:
         user_role: str = "student",
         students_data: Optional[List[Dict[str, Any]]] = None,
         companies_data: Optional[List[Dict[str, Any]]] = None,
+        strict_grounding: bool = True,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         role = _normalize_role(user_role)
@@ -562,6 +678,14 @@ class AuraMultiAgentOrchestrator:
         q_tokens = set(_tokenize(question))
 
         if not hits:
+            if not strict_grounding:
+                trace.append({
+                    "agent": "HybridRAGAgent",
+                    "status": "empty",
+                    "detail": "No exact campus record; routed to general assistant.",
+                })
+                return _try_local_llm_or_fallback(question, role, [], trace, t0)
+
             trace.append({"agent": "HybridRAGAgent", "status": "empty", "detail": "No matching records found."})
             trace.append({"agent": "CitationVerifierAgent", "status": "gated", "detail": "Suppressed answer (0 evidence)."})
             return {
@@ -590,8 +714,16 @@ class AuraMultiAgentOrchestrator:
             "detail": f"Retrieved {len(hits)} passage(s) from {len(self._corpus_cache)} indexed records.",
         })
 
-        # 4. Strict Anti-Hallucination Gate
+        # 4. Strict Anti-Hallucination Gate (or instant general assistant in interactive chat mode)
         if confidence < 0.32 or overlap_ratio < 0.34:
+            if not strict_grounding:
+                trace.append({
+                    "agent": "CitationVerifierAgent",
+                    "status": "delegated",
+                    "detail": f"Low campus record overlap ({overlap_ratio:.2f}); routed to general assistant.",
+                })
+                return _try_local_llm_or_fallback(question, role, hits, trace, t0)
+
             trace.append({
                 "agent": "CitationVerifierAgent",
                 "status": "gated",
