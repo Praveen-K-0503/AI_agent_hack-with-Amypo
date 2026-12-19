@@ -151,6 +151,65 @@ function loadThreads(): ChatThread[] {
   return [createEmptyThread()];
 }
 
+function renderInline(line: string, keyPrefix: string) {
+  // Pure-React safe inline markdown: **bold**, *italic* / _italic_, `code`
+  const parts: React.ReactNode[] = [];
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let i = 0;
+  while ((match = regex.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(line.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      parts.push(
+        <strong key={`${keyPrefix}-b-${i++}`} className="font-semibold text-[#122620]">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      parts.push(
+        <code
+          key={`${keyPrefix}-c-${i++}`}
+          className="mono text-[12.5px] px-1.5 py-0.5 rounded bg-[#F1ECE3] text-[#0F6B5B]"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else if (
+      (token.startsWith("*") && token.endsWith("*")) ||
+      (token.startsWith("_") && token.endsWith("_"))
+    ) {
+      parts.push(
+        <em key={`${keyPrefix}-i-${i++}`} className="italic text-[#5E706A]">
+          {token.slice(1, -1)}
+        </em>
+      );
+    }
+    lastIndex = regex.lastIndex;
+  }
+  if (lastIndex < line.length) {
+    parts.push(line.slice(lastIndex));
+  }
+  return parts;
+}
+
+function renderRichText(text: string) {
+  const lines = text.split("\n");
+  return (
+    <div className="space-y-1.5">
+      {lines.map((line, idx) => {
+        if (!line.trim()) {
+          return <div key={idx} className="h-1.5" />;
+        }
+        return <p key={idx} className="leading-[1.7]">{renderInline(line, `l-${idx}`)}</p>;
+      })}
+    </div>
+  );
+}
+
 export function QAPortal() {
   const [subTab, setSubTab] = useState<"chat" | "placement" | "catalog">("chat");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -570,7 +629,7 @@ export function QAPortal() {
       )}
 
       {/* ── MAIN WORKSPACE COLUMN ───────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-white">
         {/* Top Slim Header */}
         <div
           className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3 flex-shrink-0"
@@ -632,7 +691,7 @@ export function QAPortal() {
         {/* ── CHAT VIEW ─────────────────────────────────────────────────── */}
         {subTab === "chat" && (
           <>
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-10 py-6">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 lg:px-10 pt-6 pb-8 scroll-smooth">
               <div className="max-w-3xl mx-auto">
                 {activeThread.messages.length === 0 ? (
                   /* Welcome empty state */
@@ -714,11 +773,11 @@ export function QAPortal() {
                                   <ShieldAlert className="w-3.5 h-3.5" />
                                   Request blocked by policy
                                 </div>
-                                {m.content}
+                                {renderRichText(m.content)}
                               </div>
                             ) : (
-                              <div className="text-[14.5px] leading-[1.72] text-[#122620] whitespace-pre-line">
-                                {displayContent}
+                              <div className="text-[14.5px] leading-[1.72] text-[#122620]">
+                                {renderRichText(displayContent)}
                                 {isStreamingThis && (
                                   <span className="inline-block w-1.5 h-4 ml-1 bg-[#0F6B5B] align-middle animate-pulse" />
                                 )}

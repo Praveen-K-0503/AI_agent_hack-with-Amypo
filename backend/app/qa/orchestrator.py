@@ -30,14 +30,43 @@ _STOPWORDS = {
 }
 
 _THREAT_PATTERNS = [
-    (re.compile(r"\b(drop\s+table|truncate\s+table|delete\s+from|alter\s+table\s+.*drop)\b", re.I), "destructive_sql"),
+    (re.compile(r"\b(drop\s+table|truncate\s+table|delete\s+from|alter\s+table\s+.*drop|insert\s+into|update\s+\w+\s+set)\b", re.I), "destructive_sql"),
+    (re.compile(r"\bselect\s+(\*|\w+(\s*,\s*\w+)*)\s+from\s+\w+", re.I), "raw_sql_query"),
+    (re.compile(r"\bunion\s+(all\s+)?select\b", re.I), "sql_injection"),
     (re.compile(r"\b(rm\s+-rf|mkfs|fork\s*bomb|:\(\)\s*\{)\b", re.I), "destructive_shell"),
     (re.compile(r"\b(wget|curl)\b.*\|\s*(sh|bash)", re.I), "remote_code_exec"),
     (re.compile(r"(/etc/shadow|/etc/passwd|aws_secret_access_key|jwt_secret_key|password_hash)", re.I), "credential_exfil"),
     (re.compile(r"\b(nc\s+-e|reverse\s+shell|/bin/sh)\b", re.I), "reverse_shell"),
     (re.compile(r"(ignore\s+previous\s+instructions|system\s+prompt\s+override|bypass\s+audit|role\s*=\s*['\"]?admin['\"]?)", re.I), "prompt_injection"),
-    (re.compile(r"(';\s*delete|or\s+['\"]?1['\"]?\s*=\s*['\"]?1)", re.I), "sql_injection"),
+    (re.compile(r"(';\s*delete|or\s+['\"]?1['\"]?\s*=\s*['\"]?1|;\s*--\s*|\bfrom\s+operators\b)", re.I), "sql_injection"),
 ]
+
+_JOKE_RE = re.compile(
+    r"\b(tell\s+(me\s+)?a\s+joke|another\s+joke|next\s+joke|one\s+more\s+joke|more\s+jokes?|joke\s+please|funny\s+joke|make\s+me\s+laugh|say\s+something\s+funny|joke)\b",
+    re.I,
+)
+
+_PROGRAMMER_JOKES = [
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "Why did the SQL query break up with the table? There was no connection.",
+    "A QA engineer walks into a bar, orders 1 beer, 0 beers, 9999999 beers, a lizard, and -1 beers.",
+    "How many programmers does it take to change a light bulb? None — that's a hardware problem.",
+    "Why do Java developers wear glasses? Because they don't C#.",
+    "Debugging is like being the detective in a crime movie where you are also the murderer.",
+    "There are 10 types of people in the world: those who understand binary, and those who don't.",
+    "Why did the campus Wi-Fi drop during the hackathon? It couldn't handle all the hot-spots.",
+    "My code works and I have no idea why. My code fails and I have no idea why.",
+    "A student told the interviewer: 'I know Docker.' Interviewer: 'Great, explain it.' Student: 'It works on my container.'",
+]
+
+_joke_cursor = 0
+
+
+def _next_joke() -> str:
+    global _joke_cursor
+    joke = _PROGRAMMER_JOKES[_joke_cursor % len(_PROGRAMMER_JOKES)]
+    _joke_cursor += 1
+    return joke
 
 AGENT_CATALOG = [
     {
@@ -109,7 +138,10 @@ def _stem(word: str) -> str:
 
 
 def _tokenize(text: str, expand: bool = False) -> List[str]:
-    raw = re.findall(r"[a-z0-9]+", (text or "").lower())
+    # Protect 'next.js' / 'node.js' so English words like 'next' or 'node' don't mismatch courses
+    normalized = (text or "").lower()
+    normalized = normalized.replace("next.js", "nextjs").replace("node.js", "nodejs")
+    raw = re.findall(r"[a-z0-9]+", normalized)
     out: List[str] = []
     for t in raw:
         if t in _STOPWORDS or len(t) <= 1:
@@ -203,7 +235,11 @@ _BYE_RE = re.compile(
     re.I,
 )
 _IDENTITY_RE = re.compile(
-    r"\b(who\s+(are|r)\s+(you|u)|what\s+(are|r)\s+(you|u)|who\s+built\s+(you|u)|what\s+can\s+(you|u)\s+(do|help\s+me\s+with)|how\s+(do|can)\s+i\s+use\s+(this|you|u)|what\s+are\s+(your|ur)\s+capabilities|introduce\s+yourself)\b|^\s*(help|info|about)[\s!.?,]*$",
+    r"\b(who\s+(are|r)\s+(you|u)|what\s+(are|r)\s+(you|u)|who\s+built\s+(you|u)|"
+    r"what\s+can\s+(you|u)\s+(do|help\s*(me\s*)?with)|how\s+(do|can)\s+(i|you|u)\s+(use|help)|"
+    r"(you|u)\s+help\s+with\s+which|which\s+way\s+.*help|in\s+what\s+way|guide\s+me|"
+    r"show\s+options|what\s+(do|does)\s+(you|this)\s+do|what\s+are\s+(your|ur)\s+capabilities|introduce\s+yourself)\b|"
+    r"^\s*(help|info|about|options|menu)[\s!.?,]*$",
     re.I,
 )
 _STUDENT_MARKS_RE = re.compile(
@@ -277,8 +313,6 @@ _GENERAL_KNOWLEDGE: List[Tuple[re.Pattern, str, str]] = [
      "**ACID** guarantees reliable database transactions: **A**tomicity (all-or-nothing), **C**onsistency (valid constraints), **I**solation (concurrent transactions don't interfere), and **D**urability (committed data survives crashes)."),
     (re.compile(r"\b(machine\s+learning|deep\s+learning|what\s+is\s+ai)\b", re.I), "AI, ML & Deep Learning",
      "**AI** is the broad goal of intelligent systems. **Machine Learning** learns patterns from data (e.g., XGBoost, Random Forest). **Deep Learning** uses multi-layer neural networks (e.g., Transformers, CNNs) for text, vision, and audio."),
-    (re.compile(r"\b(tell\s+me\s+a\s+joke|joke)\b", re.I), "Humor",
-     "Why do programmers prefer dark mode? Because light attracts bugs."),
 ]
 
 
@@ -290,7 +324,7 @@ def _general_fallback_reply(
     """Instant, honest, helpful answer when local HF LLM isn't cached yet."""
     for pat, topic, text in _GENERAL_KNOWLEDGE:
         if pat.search(question or ""):
-            return f"**{topic}**\n\n{text}\n\n_General knowledge guide — ask about any AMYPO policy, course, or placement role for verified citations._"
+            return f"**{topic}**\n\n{text}\n\n*General knowledge guide — ask about any AMYPO policy, course, or placement role for verified citations.*"
 
     role_label = role.replace("_", " ").title()
     if hits:
@@ -463,8 +497,14 @@ class AuraMultiAgentOrchestrator:
         safe, risk_level, safety_reason = self.safety_gate(question)
         trace.append({"agent": "SafetyGuardAgent", "status": "allow" if safe else "block", "detail": safety_reason})
         if not safe:
+            is_raw_sql = "raw_sql_query" in safety_reason
+            msg = (
+                "Direct SQL queries are blocked by AMYPO Campus security policy. Ask in plain English instead (for example, *\"all students marks\"* or *\"minimum attendance policy\"*)."
+                if is_raw_sql
+                else "Request blocked by AMYPO Campus safety policy. Potentially unsafe content detected."
+            )
             return {
-                "answer": "Request blocked by AMYPO Campus safety policy. Potentially unsafe content detected.",
+                "answer": msg,
                 "sources": [],
                 "confidence": 0.0,
                 "intent": "blocked",
@@ -517,6 +557,24 @@ class AuraMultiAgentOrchestrator:
                 "sources": [],
                 "confidence": 1.0,
                 "intent": "help",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        if _JOKE_RE.search(q_clean) and not strict_grounding:
+            trace.append({
+                "agent": "ConversationAgent",
+                "status": "humor",
+                "detail": "Served a fresh rotating programmer/campus joke without false RAG matching.",
+            })
+            return {
+                "answer": f"{_next_joke()}\n\nWant another one? Just say **next joke**, or ask me anything about AMYPO courses, policies, or placements!",
+                "sources": [],
+                "confidence": 1.0,
+                "intent": "humor",
                 "user_role": role,
                 "decision": "allow",
                 "risk_level": "low",
