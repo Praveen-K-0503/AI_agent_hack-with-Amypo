@@ -11,9 +11,9 @@ def normalize_database_url(url: str) -> str:
 
 
 class Settings(BaseSettings):
-    # Runtime database URL (use Neon POOLED '-pooler' URL in production; SQLite for local dev)
+    # Runtime database URL (use Supabase pooled URI in production; SQLite for local dev)
     DATABASE_URL: str = "sqlite:///./app.db"
-    # Direct (unpooled) database URL for Alembic migrations / DDL (falls back to DATABASE_URL)
+    # Direct / session-mode database URL for Alembic migrations & DDL (falls back to DATABASE_URL)
     DATABASE_DIRECT_URL: str = ""
     DB_POOL_SIZE: int = 5
     DB_MAX_OVERFLOW: int = 10

@@ -67,7 +67,10 @@ def _make_engine(url: str):
     connect_args = {}
     if normalized.startswith("sqlite"):
         connect_args["check_same_thread"] = False
-    elif "neon.tech" in normalized.lower() and "sslmode=" not in normalized.lower():
+    elif (
+        any(h in normalized.lower() for h in ("supabase.co", "supabase.com", "pooler.supabase.com", "neon.tech"))
+        and "sslmode=" not in normalized.lower()
+    ):
         connect_args["sslmode"] = "require"
     return create_engine(normalized, pool_pre_ping=True, connect_args=connect_args)
 
@@ -120,6 +123,13 @@ def migrate(source_url: str, target_url: str, dry_run: bool = False) -> Tuple[bo
         print(f"\n[MIGRATE] Target dialect: {'postgresql' if is_pg else ('sqlite' if is_sq else 'other')}")
 
         copied: dict[str, int] = {}
+        with target_engine.connect() as dst_conn:
+            before_counts = _get_table_counts(dst_conn, TABLE_ORDER)
+        print("\n[TARGET ROW COUNTS — BEFORE]")
+        for name in TABLE_ORDER:
+            cnt = before_counts[name]
+            print(f"  {name:<24} {'MISSING' if cnt == -1 else cnt}")
+
         with target_engine.begin() as dst_conn:
             dst_inspector = inspect(dst_conn)
             dst_tables = set(dst_inspector.get_table_names())
@@ -130,6 +140,32 @@ def migrate(source_url: str, target_url: str, dry_run: bool = False) -> Tuple[bo
                     f"Target database is missing tables: {missing_tables}. "
                     "Run 'alembic upgrade head' with DATABASE_DIRECT_URL first."
                 )
+
+            # Ensure any agent_id referenced by action_logs or security_events exists in agents
+            # (SQLite does not enforce FK constraints by default, whereas PostgreSQL does).
+            agents_table = Base.metadata.tables["agents"]
+            existing_agent_ids = {r[0] for r in dst_conn.execute(select(agents_table.c.id)).fetchall()}
+            src_agents_ids = {r[0] for r in src_conn.execute(select(agents_table.c.id)).fetchall()}
+            known_agent_ids = existing_agent_ids | src_agents_ids
+            orphan_agent_ids = set()
+            for child_name in ("action_logs", "security_events"):
+                if src_counts.get(child_name, 0) > 0:
+                    child_table = Base.metadata.tables[child_name]
+                    if "agent_id" in child_table.c:
+                        for row in src_conn.execute(select(child_table.c.agent_id)).fetchall():
+                            aid = row[0]
+                            if aid and aid not in known_agent_ids:
+                                orphan_agent_ids.add(aid)
+            if orphan_agent_ids:
+                placeholder_rows = [
+                    {"id": aid, "name": f"QA User {aid}", "role": "StudentAgent", "api_key_hash": None, "is_active": True, "created_at": None}
+                    for aid in sorted(orphan_agent_ids)
+                ]
+                p_stmt = pg_insert(agents_table).on_conflict_do_nothing() if is_pg else (
+                    sqlite_insert(agents_table).prefix_with("OR IGNORE") if is_sq else agents_table.insert()
+                )
+                dst_conn.execute(p_stmt, placeholder_rows)
+                print(f"  [FIX] agents                   ensured {len(placeholder_rows)} referenced FK record(s): {sorted(orphan_agent_ids)}")
 
             for name in TABLE_ORDER:
                 if src_counts[name] <= 0:
@@ -182,6 +218,7 @@ def migrate(source_url: str, target_url: str, dry_run: bool = False) -> Tuple[bo
         return all_ok, {
             "mode": "execute",
             "source_counts": src_counts,
+            "target_before_counts": before_counts,
             "target_counts": dst_counts,
             "copied": copied,
             "audit_chain": chain_report,

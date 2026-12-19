@@ -12,7 +12,7 @@ from app.qa.placement import evaluate_placement_eligibility
 from app.ml.risk_engine import RiskEngine
 from app.policy.engine import PolicyEngine
 from app.core.auth import require_permission
-from app.models import ActionLog, Operator, SecurityEvent
+from app.models import ActionLog, Agent, Operator, SecurityEvent
 from app.core.audit_chain import append_security_event
 
 logger = logging.getLogger("aura.api.qa")
@@ -102,6 +102,12 @@ def ask_question(
                 policy_decision, policy_reason = "allow", "Policy verified: StudentAgent authorized for query_database"
 
         final_decision = "block" if (raw_decision == "block" or policy_decision == "block") else "allow"
+
+        # Ensure FK-referenced Agent record exists in PostgreSQL (SQLite does not enforce FKs by default)
+        agent_row = db.query(Agent).filter(Agent.id == user_id).first()
+        if not agent_row:
+            db.add(Agent(id=user_id, name=f"QA User {user_id}", role="StudentAgent", is_active=True))
+            db.flush()
 
         # Log to ActionLog for auditability
         action_log = ActionLog(

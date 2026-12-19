@@ -1,7 +1,7 @@
 """
 Alembic environment for AURA.
 
-Uses DATABASE_DIRECT_URL (unpooled Neon connection) when provided,
+Uses DATABASE_DIRECT_URL (Supabase direct / session-mode connection) when provided,
 falling back to DATABASE_URL (e.g. sqlite:///./app.db for local dev).
 Never hardcodes credentials.
 """
@@ -54,7 +54,10 @@ def run_migrations_online() -> None:
     connect_args = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
-    elif "neon.tech" in url.lower() and "sslmode=" not in url.lower():
+    elif (
+        any(h in url.lower() for h in ("supabase.co", "supabase.com", "pooler.supabase.com", "neon.tech"))
+        and "sslmode=" not in url.lower()
+    ):
         connect_args["sslmode"] = "require"
 
     # Use NullPool for migrations so DDL never holds pooled connections open

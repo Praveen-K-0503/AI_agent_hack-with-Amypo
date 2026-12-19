@@ -7,8 +7,16 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import settings
 
 
+_SSL_REQUIRED_HOST_SUFFIXES = (
+    "supabase.co",
+    "supabase.com",
+    "pooler.supabase.com",
+    "neon.tech",
+)
+
+
 def build_engine_kwargs(database_url: str) -> dict:
-    """Build SQLAlchemy engine options appropriate for SQLite or PostgreSQL / Neon."""
+    """Build SQLAlchemy engine options appropriate for SQLite or PostgreSQL (Supabase / Neon)."""
     if database_url.startswith("sqlite"):
         return {"connect_args": {"check_same_thread": False}}
 
@@ -20,7 +28,7 @@ def build_engine_kwargs(database_url: str) -> dict:
     if "sslmode" not in query_params:
         if settings.DB_SSLMODE:
             connect_args["sslmode"] = settings.DB_SSLMODE
-        elif host.endswith("neon.tech"):
+        elif host.endswith(_SSL_REQUIRED_HOST_SUFFIXES):
             connect_args["sslmode"] = "require"
 
     return {
