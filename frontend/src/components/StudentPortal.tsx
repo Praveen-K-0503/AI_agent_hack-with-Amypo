@@ -1,25 +1,32 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
   Bell,
   Briefcase,
   CheckCircle2,
+  Code2,
   Compass,
+  ExternalLink,
   FileText,
   GraduationCap,
   Home,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   MessageSquare,
   Mic,
+  MicOff,
   Plus,
   RefreshCw,
   Settings,
+  Square,
   Trash2,
   Upload,
   User,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import {
@@ -37,12 +44,17 @@ import { AuraLogo } from "./AuraLogo";
 import { LandingPage } from "./LandingPage";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
 import { QAPortal } from "./QAPortal";
+import { VoiceInterviewAgent } from "./VoiceInterviewAgent";
 import { useAuth } from "../context/AuthContext";
 import {
   studentApi,
   type AcademicsResponse,
   type InterviewAttempt,
   type InterviewQuestion,
+  type LeetCodeStats,
+  type McqGenerateResponse,
+  type McqStats,
+  type McqSubmitResponse,
   type PlacementCompanyOption,
   type RoadmapResponse,
   type StudentDashboardData,
@@ -268,7 +280,7 @@ export function StudentPortal() {
             </button>
             <div className="min-w-0">
               <h1 className="text-[16px] font-semibold text-[#122620] truncate">{pageTitle}</h1>
-              <p className="text-[11px] text-[#5C6E68] hidden sm:block">AURA Student Intelligence Portal</p>
+              <p className="text-[11px] text-[#5C6E68] hidden sm:block">Student Portal</p>
             </div>
           </div>
 
@@ -317,9 +329,9 @@ export function StudentPortal() {
               <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-[14.5px] font-semibold text-[#122620]">AI Campus Assistant</h2>
-                  <p className="text-[12px] text-[#5C6E68]">Grounded PS7 Q&A with citations and in-line AURA safety firewall.</p>
+                  <p className="text-[12px] text-[#5C6E68]">Verified answers from campus records with citations and built-in safety checks.</p>
                 </div>
-                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Local Engine</span>
+                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Verified Assistant</span>
               </div>
               <QAPortal initialSubTab="chat" />
             </div>
@@ -331,9 +343,9 @@ export function StudentPortal() {
               <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-[14.5px] font-semibold text-[#122620]">Placement Intelligence</h2>
-                  <p className="text-[12px] text-[#5C6E68]">Existing eligibility calculator: Normalized GPA (40%) + Skills Match (60%).</p>
+                  <p className="text-[12px] text-[#5C6E68]">Eligibility score combining normalized GPA (40%) and verified skill match (60%).</p>
                 </div>
-                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">PS7 Module</span>
+                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Eligibility Engine</span>
               </div>
               <QAPortal initialSubTab="placement" />
             </div>
@@ -811,10 +823,25 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
     academic_period: "",
     current_cgpa: "",
     career_goal: "",
+    leetcode_username: "",
     bio: "",
   });
+  const [lcStats, setLcStats] = useState<LeetCodeStats | null>(null);
+  const [lcLoading, setLcLoading] = useState(false);
   const [newSkill, setNewSkill] = useState("");
   const [newProf, setNewProf] = useState<"beginner" | "intermediate" | "advanced">("intermediate");
+
+  const loadLeetCode = useCallback(async (refresh = false) => {
+    setLcLoading(true);
+    try {
+      const data = await studentApi.getMyLeetCode(refresh);
+      setLcStats(data);
+    } catch {
+      setLcStats({ found: false, linked: true, username: null, error: "Could not load live LeetCode data right now." });
+    } finally {
+      setLcLoading(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -831,14 +858,20 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
         academic_period: p.academic_period || "",
         current_cgpa: p.current_cgpa !== null && p.current_cgpa !== undefined ? String(p.current_cgpa) : "",
         career_goal: p.career_goal || "",
+        leetcode_username: p.leetcode_username || "",
         bio: p.bio || "",
       });
+      if (p.leetcode_username) {
+        loadLeetCode(false);
+      } else {
+        setLcStats({ linked: false, found: false, username: null });
+      }
     } catch (err) {
       setBanner({ type: "error", text: formatError(err, "Failed to load profile.") });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadLeetCode]);
 
   useEffect(() => {
     load();
@@ -859,9 +892,16 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
         academic_period: form.academic_period || null,
         current_cgpa: form.current_cgpa ? Number(form.current_cgpa) : null,
         career_goal: form.career_goal || null,
+        leetcode_username: form.leetcode_username.trim() || "",
         bio: form.bio || null,
       });
       setProfile(updated);
+      setForm((prev) => ({ ...prev, leetcode_username: updated.leetcode_username || "" }));
+      if (updated.leetcode_username) {
+        loadLeetCode(true);
+      } else {
+        setLcStats({ linked: false, found: false, username: null });
+      }
       setBanner({ type: "success", text: "Profile updated successfully." });
     } catch (err) {
       setBanner({ type: "error", text: formatError(err, "Failed to update profile.") });
@@ -931,13 +971,23 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
               />
             </label>
           ))}
-          <label className="block sm:col-span-2">
+          <label className="block sm:col-span-1">
             <span className="text-[12px] font-medium text-[#3E524C]">Career Goal</span>
             <input
               type="text"
               value={form.career_goal}
               onChange={(e) => setForm((prev) => ({ ...prev, career_goal: e.target.value }))}
-              placeholder="e.g., Software Engineer, AI / ML Engineer, Full-Stack Developer"
+              placeholder="Software Engineer, AI / ML Engineer"
+              className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white focus:outline-none focus:border-[#0F6B5B]"
+            />
+          </label>
+          <label className="block sm:col-span-1">
+            <span className="text-[12px] font-medium text-[#3E524C]">LeetCode ID or Profile URL</span>
+            <input
+              type="text"
+              value={form.leetcode_username}
+              onChange={(e) => setForm((prev) => ({ ...prev, leetcode_username: e.target.value }))}
+              placeholder="username or leetcode.com/u/username/"
               className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white focus:outline-none focus:border-[#0F6B5B]"
             />
           </label>
@@ -960,6 +1010,134 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
             </button>
           </div>
         </form>
+      </Card>
+
+      <Card
+        title="Live LeetCode Progress"
+        subtitle={
+          profile?.leetcode_username
+            ? `Real-time coding stats synced for @${profile.leetcode_username}`
+            : "Link your LeetCode ID above to fetch live problems solved, contest rating, and ask the chatbot anytime."
+        }
+        action={
+          profile?.leetcode_username ? (
+            <div className="flex items-center gap-2">
+              {lcStats?.profile_url && (
+                <a
+                  href={lcStats.profile_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px] font-medium text-[#3E524C] hover:bg-[#FAF8F4]"
+                >
+                  Open <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => loadLeetCode(true)}
+                disabled={lcLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122620] text-[#F4F1EA] text-[12px] font-medium hover:bg-[#0F6B5B] disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${lcLoading ? "animate-spin" : ""}`} />
+                {lcLoading ? "Syncing…" : "Refresh Live"}
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
+        {!profile?.leetcode_username ? (
+          <div className="flex items-center gap-3 p-4 rounded-xl bg-[#FAF8F4] border border-[#DDD6C8] text-[13px] text-[#5C6E68]">
+            <Code2 className="w-5 h-5 text-[#0F6B5B] flex-shrink-0" />
+            <span>
+              Add your LeetCode username in the profile form above and click <strong className="text-[#122620]">Save profile</strong>.
+              Once saved, you can also ask the AI assistant <em>&ldquo;my leetcode stats&rdquo;</em> for real-time updates.
+            </span>
+          </div>
+        ) : lcLoading && !lcStats?.found ? (
+          <div className="py-6 text-center text-[13px] text-[#5C6E68]">Fetching real-time LeetCode profile…</div>
+        ) : !lcStats?.found ? (
+          <div className="p-4 rounded-xl bg-[#FBEAEA] border border-[#EBC2C2] text-[13px] text-[#962626]">
+            {lcStats?.error || `Could not find LeetCode user "${profile.leetcode_username}".`}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#DDD6C8] rounded-xl border border-[#DDD6C8] bg-[#FAF8F4] overflow-hidden">
+              <div className="p-3.5">
+                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Total Solved</div>
+                <div className="mt-1 text-[20px] font-semibold text-[#122620]">{lcStats.total_solved ?? 0}</div>
+              </div>
+              <div className="p-3.5">
+                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Global Rank</div>
+                <div className="mt-1 text-[17px] font-semibold text-[#122620]">
+                  {lcStats.ranking ? `#${lcStats.ranking.toLocaleString()}` : "—"}
+                </div>
+              </div>
+              <div className="p-3.5">
+                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Contest Rating</div>
+                <div className="mt-1 text-[17px] font-semibold text-[#0F6B5B]">
+                  {lcStats.contest_rating ? lcStats.contest_rating : "Unrated"}
+                </div>
+              </div>
+              <div className="p-3.5">
+                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Acceptance Rate</div>
+                <div className="mt-1 text-[17px] font-semibold text-[#122620]">
+                  {lcStats.acceptance_rate ? `${lcStats.acceptance_rate}%` : "—"}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-3 text-[12px] font-medium">
+                <span className="px-2.5 py-1 rounded-full bg-[#E3F4ED] text-[#0B5D40]">
+                  Easy: {lcStats.easy_solved ?? 0}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-[#FDF2DF] text-[#8A4F07]">
+                  Medium: {lcStats.medium_solved ?? 0}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-[#FBEAEA] text-[#962626]">
+                  Hard: {lcStats.hard_solved ?? 0}
+                </span>
+                {lcStats.top_percentage && (
+                  <span className="text-[#5C6E68]">Top {lcStats.top_percentage}% globally</span>
+                )}
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-[#ECE7DC] overflow-hidden flex">
+                {(() => {
+                  const tot = Math.max(1, lcStats.total_solved ?? 0);
+                  return (
+                    <>
+                      <div style={{ width: `${((lcStats.easy_solved ?? 0) / tot) * 100}%`, background: "#1C8A43" }} />
+                      <div style={{ width: `${((lcStats.medium_solved ?? 0) / tot) * 100}%`, background: "#B4690E" }} />
+                      <div style={{ width: `${((lcStats.hard_solved ?? 0) / tot) * 100}%`, background: "#B43434" }} />
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+
+            {lcStats.recent_submissions && lcStats.recent_submissions.length > 0 && (
+              <div>
+                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#5C6E68] mb-2">
+                  Recent Accepted Submissions
+                </div>
+                <div className="grid sm:grid-cols-2 gap-1.5">
+                  {lcStats.recent_submissions.slice(0, 4).map((sub, i) => (
+                    <a
+                      key={i}
+                      href={sub.url || "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white hover:border-[#0F6B5B] text-[12.5px] text-[#122620] flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">{sub.title}</span>
+                      <ExternalLink className="w-3 h-3 text-[#5C6E68] flex-shrink-0" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </Card>
 
       <Card title="Technical & Soft Skills" subtitle="Used for personalized learning roadmaps and skill-gap tracking">
@@ -1454,7 +1632,7 @@ function ResumeAnalyzerView() {
             </div>
           </Card>
 
-          <Card title="Job Description Alignment" subtitle="Heuristic keyword match — not an official ATS score">
+          <Card title="Real-Time ATS Score Analyzer" subtitle="Weighted 5-dimension evaluation: Keywords, Structure, Impact, Technical Depth & Formatting">
             <div className="space-y-3">
               <label className="block">
                 <span className="text-[12px] font-medium text-[#3E524C]">Target Company (optional)</span>
@@ -1463,7 +1641,7 @@ function ResumeAnalyzerView() {
                   onChange={(e) => setSelectedCompany(e.target.value)}
                   className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white"
                 >
-                  <option value="">None (use pasted JD only)</option>
+                  <option value="">Auto (Use my career goal / pasted JD)</option>
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>{c.name} — {c.target_role}</option>
                   ))}
@@ -1472,40 +1650,166 @@ function ResumeAnalyzerView() {
               <label className="block">
                 <span className="text-[12px] font-medium text-[#3E524C]">Paste Job Description (optional)</span>
                 <textarea
-                  rows={4}
+                  rows={3}
                   value={jobDesc}
                   onChange={(e) => setJobDesc(e.target.value)}
-                  placeholder="Paste role requirements to compare skills locally…"
+                  placeholder="Paste role requirements to benchmark your exact ATS match…"
                   className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]"
                 />
               </label>
               <button
                 onClick={handleAnalyze}
                 disabled={analyzing}
-                className="w-full py-2 rounded-lg bg-[#122620] text-[#F4F1EA] text-[13px] font-medium disabled:opacity-60"
+                className="w-full py-2.5 rounded-lg bg-[#122620] hover:bg-[#0F6B5B] transition-colors text-[#F4F1EA] text-[13px] font-semibold disabled:opacity-60"
               >
-                {analyzing ? "Analyzing…" : "Run local alignment analysis"}
+                {analyzing ? "Computing ATS Score…" : "Analyze ATS Score & Get Recommendations"}
               </button>
 
-              {active.last_analysis && (
-                <div className="mt-4 p-4 rounded-lg border border-[#DDD6C8] bg-[#FAF8F4] space-y-2.5 text-[12.5px]">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#122620]">{active.last_analysis.target}</span>
-                    <span className="text-[16px] font-bold text-[#0F6B5B]">{active.last_analysis.keyword_coverage_pct}%</span>
+              {active.last_analysis && (() => {
+                const a = active.last_analysis;
+                const atsScore = a.ats_score ?? a.keyword_coverage_pct;
+                const gradeColor =
+                  atsScore >= 80 ? "#0B5D40" : atsScore >= 60 ? "#8A4F07" : "#962626";
+                const gradeBg =
+                  atsScore >= 80 ? "#E3F4ED" : atsScore >= 60 ? "#FDF2DF" : "#FBEAEA";
+                return (
+                  <div className="mt-4 p-4 rounded-xl border border-[#DDD6C8] bg-[#FAF8F4] space-y-4 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">ATS Score Report</div>
+                        <p className="font-semibold text-[#122620] truncate">{a.target}</p>
+                      </div>
+                      <div
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl flex-shrink-0"
+                        style={{ background: gradeBg, color: gradeColor }}
+                      >
+                        <span className="text-[22px] font-bold leading-none">{atsScore}</span>
+                        <div className="text-[10px] leading-tight font-semibold">
+                          <div>/100</div>
+                          {a.grade && <div>Grade {a.grade}</div>}
+                        </div>
+                      </div>
+                    </div>
+
+                    {a.dimension_scores && a.dimension_scores.length > 0 && (
+                      <div className="space-y-2">
+                        {a.dimension_scores.map((d) => {
+                          const pct = Math.min(100, (d.score / Math.max(1, d.max)) * 100);
+                          return (
+                            <div key={d.name}>
+                              <div className="flex justify-between text-[11.5px] mb-0.5">
+                                <span className="text-[#3E524C] font-medium">{d.name}</span>
+                                <span className="font-semibold text-[#122620]">{d.score} / {d.max}</span>
+                              </div>
+                              <div className="w-full h-1.5 rounded-full bg-[#E5DFD3] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${pct}%`,
+                                    background: pct >= 75 ? "#1C8A43" : pct >= 50 ? "#B4690E" : "#B43434",
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {a.contact_detected && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {(["email", "phone", "linkedin", "github", "leetcode"] as const).map((k) => {
+                          const ok = a.contact_detected?.[k];
+                          return (
+                            <span
+                              key={k}
+                              className="px-2 py-0.5 rounded-full text-[11px] font-medium capitalize"
+                              style={{
+                                background: ok ? "#E3F4ED" : "#ECE7DC",
+                                color: ok ? "#0B5D40" : "#5C6E68",
+                              }}
+                            >
+                              {ok ? "✓" : "○"} {k}
+                            </span>
+                          );
+                        })}
+                        {typeof a.word_count === "number" && (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-white border border-[#DDD6C8] text-[#3E524C]">
+                            {a.word_count} words · {a.metrics_count ?? 0} metrics
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {a.matched_keywords.length > 0 && (
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase text-[#0B5D40] mb-1">Matched Keywords</p>
+                        <div className="flex flex-wrap gap-1">
+                          {a.matched_keywords.map((kw) => (
+                            <span key={kw} className="px-2 py-0.5 rounded bg-[#E3F4ED] text-[#0B5D40] text-[11px] font-medium">
+                              {kw}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {a.missing_keywords.length > 0 && (
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase text-[#8A4F07] mb-1">Missing High-Impact Keywords</p>
+                        <div className="flex flex-wrap gap-1">
+                          {a.missing_keywords.map((kw) => (
+                            <span key={kw} className="px-2 py-0.5 rounded bg-[#FDF2DF] text-[#8A4F07] text-[11px] font-medium">
+                              + {kw}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {(a.recommendations && a.recommendations.length > 0) ? (
+                      <div className="space-y-1.5 pt-1 border-t border-[#E5DFD3]">
+                        <p className="text-[11.5px] font-semibold text-[#122620]">Actionable Recommendations</p>
+                        {a.recommendations.map((rec, i) => (
+                          <div
+                            key={i}
+                            className="p-2.5 rounded-lg bg-white border border-[#E5DFD3] flex items-start gap-2 text-[12px]"
+                          >
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase flex-shrink-0 mt-0.5"
+                              style={{
+                                background:
+                                  rec.priority === "high"
+                                    ? "#FBEAEA"
+                                    : rec.priority === "medium"
+                                    ? "#FDF2DF"
+                                    : "#E3F4ED",
+                                color:
+                                  rec.priority === "high"
+                                    ? "#962626"
+                                    : rec.priority === "medium"
+                                    ? "#8A4F07"
+                                    : "#0B5D40",
+                              }}
+                            >
+                              {rec.priority}
+                            </span>
+                            <div className="text-[#3E524C]">
+                              <strong className="text-[#122620]">{rec.category}:</strong> {rec.message}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      a.suggestions.length > 0 && (
+                        <ul className="list-disc pl-5 space-y-1 text-[#3E524C]">
+                          {a.suggestions.map((s, i) => <li key={i}>{s}</li>)}
+                        </ul>
+                      )
+                    )}
                   </div>
-                  <p className="text-[11px] text-[#6B7B75]">{active.last_analysis.score_label}</p>
-                  {active.last_analysis.missing_keywords.length > 0 && (
-                    <p className="text-[#8A4F07]">
-                      <strong>Missing keywords:</strong> {active.last_analysis.missing_keywords.join(", ")}
-                    </p>
-                  )}
-                  {active.last_analysis.suggestions.length > 0 && (
-                    <ul className="list-disc pl-5 space-y-1 text-[#3E524C]">
-                      {active.last_analysis.suggestions.map((s, i) => <li key={i}>{s}</li>)}
-                    </ul>
-                  )}
-                </div>
-              )}
+                );
+              })()}
             </div>
           </Card>
         </div>
@@ -1639,6 +1943,7 @@ function RoadmapView() {
 
 /* ── 7. AI MOCK INTERVIEWS ─────────────────────────────────────────────────── */
 function MockInterviewsView() {
+  const [mode, setMode] = useState<"guided" | "voice" | "mcq">("guided");
   const [category, setCategory] = useState("all");
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [selected, setSelected] = useState<InterviewQuestion | null>(null);
@@ -1647,6 +1952,138 @@ function MockInterviewsView() {
   const [latest, setLatest] = useState<InterviewAttempt | null>(null);
   const [history, setHistory] = useState<InterviewAttempt[]>([]);
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Built-in AI Voice Assistant state (Web Speech API — 100% local, zero paid APIs)
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [speechRate, setSpeechRate] = useState(1.0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const recognitionRef = useRef<any>(null);
+  const timerRef = useRef<number | null>(null);
+
+  // Adaptive Non-Repeating Skill MCQ state
+  const [mcqStats, setMcqStats] = useState<McqStats | null>(null);
+  const [mcqFocus, setMcqFocus] = useState("auto");
+  const [mcqCount, setMcqCount] = useState(5);
+  const [mcqSet, setMcqSet] = useState<McqGenerateResponse | null>(null);
+  const [mcqChoices, setMcqChoices] = useState<Record<string, number>>({});
+  const [mcqResult, setMcqResult] = useState<McqSubmitResponse | null>(null);
+  const [mcqLoading, setMcqLoading] = useState(false);
+  const [mcqSubmitting, setMcqSubmitting] = useState(false);
+
+  const stopSpeaking = useCallback(() => {
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // ignore
+    }
+    setIsSpeaking(false);
+  }, []);
+
+  const speakText = useCallback(
+    (text: string) => {
+      if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = speechRate;
+        utter.pitch = 1.0;
+        const voices = window.speechSynthesis.getVoices();
+        const preferred =
+          voices.find((v) => /en[-_]IN|en[-_]GB|en[-_]US/i.test(v.lang) && /natural|google|samantha|aria|microsoft/i.test(v.name)) ||
+          voices.find((v) => v.lang.startsWith("en"));
+        if (preferred) utter.voice = preferred;
+        utter.onstart = () => setIsSpeaking(true);
+        utter.onend = () => setIsSpeaking(false);
+        utter.onerror = () => setIsSpeaking(false);
+        window.speechSynthesis.speak(utter);
+      } catch {
+        setIsSpeaking(false);
+      }
+    },
+    [voiceEnabled, speechRate]
+  );
+
+  const stopListening = useCallback(() => {
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    setIsListening(false);
+    setTimerRunning(false);
+  }, []);
+
+  const startListening = useCallback(() => {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      setBanner({
+        type: "error",
+        text: "Live voice input requires Chrome or Edge. You can still type your answer below.",
+      });
+      return;
+    }
+    stopSpeaking();
+    try {
+      const rec = new SR();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-US";
+      let baseText = answer.trim();
+      rec.onresult = (event: any) => {
+        let finalChunk = "";
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalChunk += transcript + " ";
+          } else {
+            interim += transcript;
+          }
+        }
+        if (finalChunk) {
+          baseText = `${baseText} ${finalChunk}`.trim();
+        }
+        setAnswer(`${baseText}${interim ? " " + interim : ""}`.trim());
+      };
+      rec.onerror = () => {
+        setIsListening(false);
+        setTimerRunning(false);
+      };
+      rec.onend = () => {
+        setIsListening(false);
+        setTimerRunning(false);
+      };
+      recognitionRef.current = rec;
+      rec.start();
+      setIsListening(true);
+      setTimerRunning(true);
+    } catch {
+      setBanner({ type: "error", text: "Unable to access microphone. Check browser permissions." });
+    }
+  }, [answer, stopSpeaking]);
+
+  useEffect(() => {
+    if (!timerRunning) {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      return;
+    }
+    timerRef.current = window.setInterval(() => {
+      setElapsedSec((s) => s + 1);
+    }, 1000);
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    };
+  }, [timerRunning]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      stopListening();
+    };
+  }, [stopSpeaking, stopListening]);
 
   const loadQuestions = useCallback(async (cat: string) => {
     try {
@@ -1667,17 +2104,46 @@ function MockInterviewsView() {
     }
   }, []);
 
+  const loadMcqStats = useCallback(async () => {
+    try {
+      setMcqStats(await studentApi.getMcqStats());
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
   useEffect(() => {
     loadQuestions(category);
   }, [category, loadQuestions]);
 
   useEffect(() => {
     loadHistory();
-  }, [loadHistory]);
+    loadMcqStats();
+  }, [loadHistory, loadMcqStats]);
+
+  const handleAskQuestion = (q: InterviewQuestion) => {
+    stopListening();
+    setSelected(q);
+    setLatest(null);
+    setAnswer("");
+    setElapsedSec(0);
+    if (voiceEnabled) {
+      speakText(`Question: ${q.question}`);
+    }
+  };
+
+  const handleNextQuestion = () => {
+    if (questions.length === 0) return;
+    const idx = selected ? questions.findIndex((x) => x.id === selected.id) : -1;
+    const next = questions[(idx + 1) % questions.length];
+    handleAskQuestion(next);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || answer.trim().length < 5) return;
+    stopListening();
+    stopSpeaking();
     setSubmitting(true);
     setBanner(null);
     try {
@@ -1685,7 +2151,16 @@ function MockInterviewsView() {
       setLatest(attempt);
       setAnswer("");
       await loadHistory();
-      setBanner({ type: "success", text: "Practice answer evaluated using transparent rubric criteria." });
+      setBanner({ type: "success", text: "Answer evaluated by AI rubric." });
+      if (voiceEnabled) {
+        const improveMsg =
+          attempt.feedback.improvements.length > 0
+            ? ` To improve: ${attempt.feedback.improvements[0]}`
+            : "";
+        speakText(
+          `You scored ${Math.round(attempt.rubric_score)} out of 100.${improveMsg} Click Next Question when ready.`
+        );
+      }
     } catch (err) {
       setBanner({ type: "error", text: formatError(err, "Submission failed.") });
     } finally {
@@ -1693,125 +2168,501 @@ function MockInterviewsView() {
     }
   };
 
+  const handleGenerateMcqs = async () => {
+    setMcqLoading(true);
+    setMcqResult(null);
+    setMcqChoices({});
+    setBanner(null);
+    try {
+      const data = await studentApi.generateMcqs(mcqCount, mcqFocus);
+      setMcqSet(data);
+      await loadMcqStats();
+    } catch (err) {
+      setBanner({ type: "error", text: formatError(err, "Failed to generate fresh MCQs.") });
+    } finally {
+      setMcqLoading(false);
+    }
+  };
+
+  const handleSubmitMcqs = async () => {
+    if (!mcqSet) return;
+    const answers = mcqSet.questions
+      .filter((q) => mcqChoices[q.attempt_id] !== undefined)
+      .map((q) => ({ attempt_id: q.attempt_id, selected_index: mcqChoices[q.attempt_id] }));
+    if (answers.length === 0) {
+      setBanner({ type: "error", text: "Select at least one answer before submitting." });
+      return;
+    }
+    setMcqSubmitting(true);
+    try {
+      const res = await studentApi.submitMcqs(answers);
+      setMcqResult(res);
+      await loadMcqStats();
+      setBanner({
+        type: "success",
+        text: `Quiz graded: ${res.correct}/${res.total} correct (${res.accuracy_pct}%). These questions will never repeat for your account.`,
+      });
+    } catch (err) {
+      setBanner({ type: "error", text: formatError(err, "Could not submit quiz.") });
+    } finally {
+      setMcqSubmitting(false);
+    }
+  };
+
+  const formatTimer = (sec: number) =>
+    `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+
   const categories = ["all", "dsa", "dbms", "os", "cn", "oops", "technical", "hr"];
 
   return (
     <div className="space-y-5">
       <StatusBanner banner={banner} onClose={() => setBanner(null)} />
-      <div className="flex flex-wrap gap-1.5">
-        {categories.map((cat) => (
+
+      {/* Mode Switcher: Guided Voice Agent vs Practice vs Unique MCQs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap p-1 rounded-xl border border-[#DDD6C8] bg-[#FAF8F4]">
           <button
-            key={cat}
-            onClick={() => setCategory(cat)}
-            className="px-3 py-1.5 rounded-lg text-[12px] font-semibold uppercase border transition-colors"
+            type="button"
+            onClick={() => {
+              stopSpeaking();
+              stopListening();
+              setMode("guided");
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors"
             style={{
-              background: category === cat ? "#122620" : "#FFFFFF",
-              color: category === cat ? "#F4F1EA" : "#3E524C",
-              borderColor: category === cat ? "#122620" : "#DDD6C8",
+              background: mode === "guided" ? "#122620" : "transparent",
+              color: mode === "guided" ? "#F4F1EA" : "#3E524C",
             }}
           >
-            {cat}
+            <Volume2 className="w-4 h-4" />
+            Voice Agent (Full Eval)
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setMode("voice")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors"
+            style={{
+              background: mode === "voice" ? "#122620" : "transparent",
+              color: mode === "voice" ? "#F4F1EA" : "#3E524C",
+            }}
+          >
+            <Mic className="w-4 h-4" />
+            Practice Mode
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeaking();
+              stopListening();
+              setMode("mcq");
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors"
+            style={{
+              background: mode === "mcq" ? "#122620" : "transparent",
+              color: mode === "mcq" ? "#F4F1EA" : "#3E524C",
+            }}
+          >
+            <ListChecks className="w-4 h-4" />
+            Skill MCQs (Unique)
+          </button>
+        </div>
+
+        {mode === "voice" && (
+          <div className="flex items-center gap-2 text-[12px]">
+            <button
+              type="button"
+              onClick={() => {
+                if (voiceEnabled) stopSpeaking();
+                setVoiceEnabled((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white font-medium text-[#122620]"
+            >
+              {voiceEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#0F6B5B]" /> : <VolumeX className="w-3.5 h-3.5 text-[#5C6E68]" />}
+              {voiceEnabled ? "AI Voice On" : "Muted"}
+            </button>
+            <select
+              value={speechRate}
+              onChange={(e) => setSpeechRate(Number(e.target.value))}
+              className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C8] bg-white text-[#122620] font-medium"
+              aria-label="Voice speed"
+            >
+              <option value={0.9}>0.9x</option>
+              <option value={1.0}>1.0x</option>
+              <option value={1.15}>1.15x</option>
+            </select>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <Card title="Practice Questions" className="lg:col-span-1">
-          <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-            {questions.map((q) => (
+      {mode === "guided" ? (
+        <VoiceInterviewAgent
+          onCompleted={() => {
+            loadHistory();
+            loadMcqStats();
+          }}
+        />
+      ) : mode === "voice" ? (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {categories.map((cat) => (
               <button
-                key={q.id}
-                onClick={() => {
-                  setSelected(q);
-                  setLatest(null);
-                }}
-                className="w-full text-left p-3 rounded-lg border text-[12.5px] transition-colors"
+                key={cat}
+                onClick={() => setCategory(cat)}
+                className="px-3 py-1.5 rounded-lg text-[12px] font-semibold uppercase border transition-colors"
                 style={{
-                  borderColor: selected?.id === q.id ? "#0F6B5B" : "#E5DFD3",
-                  background: selected?.id === q.id ? "#F3FAF8" : "#FAF8F4",
+                  background: category === cat ? "#122620" : "#FFFFFF",
+                  color: category === cat ? "#F4F1EA" : "#3E524C",
+                  borderColor: category === cat ? "#122620" : "#DDD6C8",
                 }}
               >
-                <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase mb-1">
-                  <span className="text-[#0F6B5B]">{q.category}</span>
-                  <span className="text-[#6B7B75]">{q.difficulty}</span>
-                </div>
-                <p className="text-[#122620] line-clamp-3">{q.question}</p>
+                {cat}
               </button>
             ))}
           </div>
-        </Card>
 
-        <Card title="Answer & Rubric Feedback" subtitle="Simulated practice scores do not represent actual recruiter decisions." className="lg:col-span-2">
-          {selected ? (
-            <div className="space-y-4">
-              <div className="p-4 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]">
-                <p className="text-[14px] font-semibold text-[#122620]">{selected.question}</p>
-                <ul className="mt-2 list-disc pl-5 text-[12px] text-[#5C6E68] space-y-0.5">
-                  {selected.criteria.map((c, i) => <li key={i}>{c}</li>)}
-                </ul>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <Card title="Placement Questions" className="lg:col-span-1">
+              <div className="space-y-2 max-h-[450px] overflow-y-auto pr-1">
+                {questions.map((q) => (
+                  <button
+                    key={q.id}
+                    onClick={() => handleAskQuestion(q)}
+                    className="w-full text-left p-3 rounded-lg border text-[12.5px] transition-colors"
+                    style={{
+                      borderColor: selected?.id === q.id ? "#0F6B5B" : "#E5DFD3",
+                      background: selected?.id === q.id ? "#F3FAF8" : "#FAF8F4",
+                    }}
+                  >
+                    <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase mb-1">
+                      <span className="text-[#0F6B5B]">{q.category}</span>
+                      <span className="text-[#6B7B75]">{q.difficulty}</span>
+                    </div>
+                    <p className="text-[#122620] line-clamp-3">{q.question}</p>
+                  </button>
+                ))}
               </div>
-              <form onSubmit={handleSubmit} className="space-y-3">
-                <textarea
-                  required
-                  rows={5}
-                  value={answer}
-                  onChange={(e) => setAnswer(e.target.value)}
-                  placeholder="Write your structured answer here…"
-                  className="w-full px-3 py-2.5 rounded-lg border border-[#DDD6C8] text-[13px] focus:outline-none focus:border-[#0F6B5B]"
-                />
-                <button
-                  type="submit"
-                  disabled={submitting || answer.trim().length < 5}
-                  className="px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[13px] font-medium hover:bg-[#0B5346] disabled:opacity-60"
-                >
-                  {submitting ? "Evaluating…" : "Submit answer for feedback"}
-                </button>
-              </form>
+            </Card>
 
-              {latest && (
-                <div className="p-4 rounded-lg border border-[#B7DEC9] bg-[#F3FAF8] space-y-2.5 text-[12.5px]">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#122620]">Rubric Score</span>
-                    <span className="text-[18px] font-bold text-[#0F6B5B]">{latest.rubric_score} / {latest.max_score}</span>
+            <Card
+              title="AI Voice Interviewer"
+              subtitle="HackerRank-style placement practice · Local voice synthesis & live speech recognition"
+              className="lg:col-span-2"
+              action={
+                <span className="px-2.5 py-1 rounded-md text-[11.5px] mono font-semibold bg-[#FAF8F4] border border-[#DDD6C8] text-[#122620]">
+                  {formatTimer(elapsedSec)}
+                </span>
+              }
+            >
+              {selected ? (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-xl bg-[#FAF8F4] border border-[#E5DFD3] space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-[14.5px] font-semibold text-[#122620] leading-relaxed">{selected.question}</p>
+                      <button
+                        type="button"
+                        onClick={() => (isSpeaking ? stopSpeaking() : speakText(selected.question))}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122620] text-[#F4F1EA] text-[12px] font-medium flex-shrink-0 hover:bg-[#0F6B5B]"
+                      >
+                        {isSpeaking ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
+                        {isSpeaking ? "Stop" : "Ask Aloud"}
+                      </button>
+                    </div>
+                    {isSpeaking && (
+                      <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#0F6B5B]">
+                        <span className="w-1.5 h-3 rounded-full bg-[#0F6B5B] animate-pulse" />
+                        <span className="w-1.5 h-4 rounded-full bg-[#1C8A43] animate-pulse" />
+                        <span className="w-1.5 h-2.5 rounded-full bg-[#0F6B5B] animate-pulse" />
+                        <span>AI Interviewer is speaking…</span>
+                      </div>
+                    )}
+                    <ul className="list-disc pl-5 text-[12px] text-[#5C6E68] space-y-0.5">
+                      {selected.criteria.map((c, i) => <li key={i}>{c}</li>)}
+                    </ul>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[11.5px]">
-                    <div className="bg-white border border-[#DDD6C8] rounded p-2">Concepts: <strong>{latest.feedback.breakdown.concept_coverage}/60</strong></div>
-                    <div className="bg-white border border-[#DDD6C8] rounded p-2">Depth: <strong>{latest.feedback.breakdown.depth_and_clarity}/25</strong></div>
-                    <div className="bg-white border border-[#DDD6C8] rounded p-2">Structure: <strong>{latest.feedback.breakdown.structure_and_examples}/15</strong></div>
-                  </div>
-                  {latest.feedback.strengths.length > 0 && (
-                    <p className="text-[#0B5D40]"><strong>Strengths:</strong> {latest.feedback.strengths.join(" ")}</p>
+
+                  <form onSubmit={handleSubmit} className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={isListening ? stopListening : startListening}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-semibold transition-colors"
+                        style={{
+                          background: isListening ? "#962626" : "#0F6B5B",
+                          color: "#FFFFFF",
+                        }}
+                      >
+                        {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                        {isListening ? "Stop Speaking" : "Speak Your Answer"}
+                      </button>
+                      {isListening && (
+                        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#962626]">
+                          <span className="w-2 h-2 rounded-full bg-[#B43434] animate-pulse" />
+                          Listening live…
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleNextQuestion}
+                        className="ml-auto inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-[#DDD6C8] text-[12px] font-medium text-[#3E524C] hover:bg-[#FAF8F4]"
+                      >
+                        Next Question <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <textarea
+                      required
+                      rows={5}
+                      value={answer}
+                      onChange={(e) => setAnswer(e.target.value)}
+                      placeholder="Speak using the microphone above, or type your structured answer here…"
+                      className="w-full px-3 py-2.5 rounded-lg border border-[#DDD6C8] text-[13px] focus:outline-none focus:border-[#0F6B5B]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submitting || answer.trim().length < 5}
+                      className="px-4 py-2 rounded-lg bg-[#122620] text-[#F4F1EA] text-[13px] font-semibold hover:bg-[#0F6B5B] disabled:opacity-60"
+                    >
+                      {submitting ? "Evaluating…" : "Submit & Get Voice Feedback"}
+                    </button>
+                  </form>
+
+                  {latest && (
+                    <div className="p-4 rounded-xl border border-[#B7DEC9] bg-[#F3FAF8] space-y-2.5 text-[12.5px]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[#122620]">Rubric Score</span>
+                        <span className="text-[18px] font-bold text-[#0F6B5B]">{latest.rubric_score} / {latest.max_score}</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11.5px]">
+                        <div className="bg-white border border-[#DDD6C8] rounded p-2">Concepts: <strong>{latest.feedback.breakdown.concept_coverage}/60</strong></div>
+                        <div className="bg-white border border-[#DDD6C8] rounded p-2">Depth: <strong>{latest.feedback.breakdown.depth_and_clarity}/25</strong></div>
+                        <div className="bg-white border border-[#DDD6C8] rounded p-2">Structure: <strong>{latest.feedback.breakdown.structure_and_examples}/15</strong></div>
+                      </div>
+                      {latest.feedback.strengths.length > 0 && (
+                        <p className="text-[#0B5D40]"><strong>Strengths:</strong> {latest.feedback.strengths.join(" ")}</p>
+                      )}
+                      {latest.feedback.improvements.length > 0 && (
+                        <p className="text-[#8A4F07]"><strong>To improve:</strong> {latest.feedback.improvements.join(" ")}</p>
+                      )}
+                    </div>
                   )}
-                  {latest.feedback.improvements.length > 0 && (
-                    <p className="text-[#8A4F07]"><strong>To improve:</strong> {latest.feedback.improvements.join(" ")}</p>
-                  )}
-                  <p className="text-[11px] text-[#5C6E68]">{latest.feedback.evaluation_note}</p>
                 </div>
+              ) : (
+                <EmptyState title="Select a question" description="Choose a question from the list to begin your voice interview." />
               )}
-            </div>
-          ) : (
-            <EmptyState title="Select a question" description="Choose a question from the list to begin practicing." />
-          )}
-        </Card>
-      </div>
-
-      <Card title="Previous Attempt History" subtitle="Persisted across sessions for your student account">
-        {history.length > 0 ? (
-          <div className="space-y-2">
-            {history.map((h) => (
-              <div key={h.id} className="p-3 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] flex items-center justify-between gap-3 text-[12.5px]">
-                <div className="min-w-0">
-                  <span className="text-[10.5px] font-semibold uppercase text-[#0F6B5B] mr-2">{h.category}</span>
-                  <span className="font-medium text-[#122620]">{h.question_text}</span>
-                </div>
-                <span className="font-semibold text-[#122620] flex-shrink-0">{h.rubric_score}/100</span>
-              </div>
-            ))}
+            </Card>
           </div>
-        ) : (
-          <EmptyState title="No attempts yet" description="Submit your first practice answer above to build your interview history." />
-        )}
-      </Card>
+
+          <Card title="Previous Interview History" subtitle="Persisted strictly to your student account">
+            {history.length > 0 ? (
+              <div className="space-y-2">
+                {history.map((h) => (
+                  <div key={h.id} className="p-3 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] flex items-center justify-between gap-3 text-[12.5px]">
+                    <div className="min-w-0">
+                      <span className="text-[10.5px] font-semibold uppercase text-[#0F6B5B] mr-2">{h.category}</span>
+                      <span className="font-medium text-[#122620]">{h.question_text}</span>
+                    </div>
+                    <span className="font-semibold text-[#122620] flex-shrink-0">{h.rubric_score}/100</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="No attempts yet" description="Complete your first voice mock interview above to build your history." />
+            )}
+          </Card>
+        </>
+      ) : (
+        <div className="space-y-5">
+          {/* Mastery Summary */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#DDD6C8] rounded-xl border border-[#DDD6C8] bg-white overflow-hidden">
+            <div className="p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Unique Seen</div>
+              <div className="mt-1 text-[20px] font-semibold text-[#122620]">{mcqStats?.total_seen ?? 0}</div>
+            </div>
+            <div className="p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Answered</div>
+              <div className="mt-1 text-[20px] font-semibold text-[#122620]">{mcqStats?.total_answered ?? 0}</div>
+            </div>
+            <div className="p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Accuracy</div>
+              <div className="mt-1 text-[20px] font-semibold text-[#0F6B5B]">{mcqStats?.accuracy_pct ?? 0}%</div>
+            </div>
+            <div className="p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Repeat Policy</div>
+              <div className="mt-1 text-[14px] font-semibold text-[#1C8A43]">0 Repeats Guaranteed</div>
+            </div>
+          </div>
+
+          <Card
+            title="Adaptive Skill-Based MCQ Generator"
+            subtitle="Every student gets distinct questions tailored to their saved skills & resume — previously attended questions never repeat."
+          >
+            <div className="flex flex-wrap items-end gap-3 mb-4">
+              <label className="block">
+                <span className="text-[11.5px] font-medium text-[#3E524C]">Skill Focus</span>
+                <select
+                  value={mcqFocus}
+                  onChange={(e) => setMcqFocus(e.target.value)}
+                  className="mt-1 block px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white"
+                >
+                  <option value="auto">Auto (My Skills &amp; Goal)</option>
+                  <option value="python">Python</option>
+                  <option value="dsa">DSA &amp; Complexity</option>
+                  <option value="sql">SQL &amp; DBMS</option>
+                  <option value="os">Operating Systems</option>
+                  <option value="cn">Computer Networks</option>
+                  <option value="javascript">JavaScript &amp; React</option>
+                  <option value="ml">Machine Learning &amp; AI</option>
+                  <option value="docker">Docker &amp; DevOps</option>
+                  <option value="security">Security</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-[11.5px] font-medium text-[#3E524C]">Questions</span>
+                <select
+                  value={mcqCount}
+                  onChange={(e) => setMcqCount(Number(e.target.value))}
+                  className="mt-1 block px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white"
+                >
+                  <option value={5}>5 Questions</option>
+                  <option value={8}>8 Questions</option>
+                  <option value={10}>10 Questions</option>
+                </select>
+              </label>
+
+              <button
+                type="button"
+                onClick={handleGenerateMcqs}
+                disabled={mcqLoading}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[13px] font-semibold hover:bg-[#0B5346] disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${mcqLoading ? "animate-spin" : ""}`} />
+                {mcqLoading ? "Generating Unique Set…" : mcqSet ? "Generate Fresh Unique Set" : "Start Adaptive Quiz"}
+              </button>
+            </div>
+
+            {!mcqSet ? (
+              <EmptyState
+                title="Ready for your personalized skill quiz"
+                description="Click Start Adaptive Quiz to generate fresh non-repeating MCQs unique to your account."
+              />
+            ) : !mcqResult ? (
+              <div className="space-y-4">
+                <p className="text-[12px] text-[#5C6E68]">
+                  Generated <strong>{mcqSet.count}</strong> fresh question(s) · Excluded{" "}
+                  <strong>{mcqSet.previously_seen_excluded}</strong> previously attended question(s)
+                </p>
+                {mcqSet.questions.map((q, qi) => (
+                  <div key={q.attempt_id} className="p-4 rounded-xl border border-[#DDD6C8] bg-[#FAF8F4] space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px] font-semibold uppercase">
+                      <span className="text-[#0F6B5B]">Q{qi + 1} · {q.skill}</span>
+                      <span className="text-[#6B7B75]">{q.difficulty}</span>
+                    </div>
+                    <p className="text-[13.5px] font-semibold text-[#122620]">{q.question}</p>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {q.options.map((opt, oi) => {
+                        const checked = mcqChoices[q.attempt_id] === oi;
+                        return (
+                          <button
+                            key={oi}
+                            type="button"
+                            onClick={() =>
+                              setMcqChoices((prev) => ({ ...prev, [q.attempt_id]: oi }))
+                            }
+                            className="text-left px-3 py-2.5 rounded-lg border text-[12.5px] transition-colors"
+                            style={{
+                              borderColor: checked ? "#0F6B5B" : "#DDD6C8",
+                              background: checked ? "#E3F2EE" : "#FFFFFF",
+                              color: "#122620",
+                              fontWeight: checked ? 600 : 400,
+                            }}
+                          >
+                            <span className="mr-2 font-semibold text-[#5C6E68]">
+                              {String.fromCharCode(65 + oi)}.
+                            </span>
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={handleSubmitMcqs}
+                  disabled={mcqSubmitting}
+                  className="w-full py-2.5 rounded-lg bg-[#122620] text-[#F4F1EA] text-[13.5px] font-semibold hover:bg-[#0F6B5B] disabled:opacity-60"
+                >
+                  {mcqSubmitting ? "Grading…" : "Submit Quiz & View Explanations"}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-[#E3F4ED] border border-[#B7DEC9] flex items-center justify-between">
+                  <div>
+                    <div className="text-[14px] font-semibold text-[#0B5D40]">
+                      Score: {mcqResult.correct} / {mcqResult.total} ({mcqResult.accuracy_pct}%)
+                    </div>
+                    <p className="text-[12px] text-[#3E524C]">
+                      All {mcqResult.total} question(s) are permanently logged so you won&apos;t see them again.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateMcqs}
+                    className="px-3.5 py-2 rounded-lg bg-[#122620] text-[#F4F1EA] text-[12.5px] font-semibold hover:bg-[#0F6B5B]"
+                  >
+                    Next Fresh Set
+                  </button>
+                </div>
+
+                {mcqResult.results.map((r, ri) => (
+                  <div
+                    key={r.attempt_id}
+                    className="p-4 rounded-xl border space-y-2 text-[12.5px]"
+                    style={{
+                      borderColor: r.is_correct ? "#B7DEC9" : "#EBC2C2",
+                      background: r.is_correct ? "#F3FAF8" : "#FBEAEA",
+                    }}
+                  >
+                    <div className="flex items-center justify-between font-semibold">
+                      <span className="text-[#122620]">Q{ri + 1} · {r.skill}</span>
+                      <span className={r.is_correct ? "text-[#0B5D40]" : "text-[#962626]"}>
+                        {r.is_correct ? "✓ Correct" : "✗ Incorrect"}
+                      </span>
+                    </div>
+                    <p className="font-medium text-[#122620]">{r.question}</p>
+                    <p className="text-[#3E524C]">
+                      <strong>Your answer:</strong> {r.options[r.selected_index]} ·{" "}
+                      <strong className="text-[#0B5D40]">Correct:</strong> {r.options[r.correct_index]}
+                    </p>
+                    <p className="text-[#5C6E68] text-[12px]">{r.explanation}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {mcqStats && mcqStats.skill_breakdown.length > 0 && (
+            <Card title="Skill Mastery Breakdown" subtitle="Your cumulative accuracy across unique attempted questions">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {mcqStats.skill_breakdown.map((sb) => (
+                  <div key={sb.skill} className="p-3 rounded-lg border border-[#DDD6C8] bg-[#FAF8F4]">
+                    <div className="flex justify-between text-[12.5px] font-semibold text-[#122620]">
+                      <span>{sb.skill}</span>
+                      <span className="text-[#0F6B5B]">{sb.accuracy_pct}%</span>
+                    </div>
+                    <div className="text-[11px] text-[#5C6E68] mt-0.5">
+                      {sb.correct} / {sb.attempted} correct
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
     </div>
   );
 }

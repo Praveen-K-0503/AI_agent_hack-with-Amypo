@@ -42,11 +42,16 @@ interface NotificationCenterProps {
   onRefetchLogs: () => void;
 }
 
-const READ_STORAGE_KEY = "aura_read_notifications_v1";
+const LEGACY_READ_STORAGE_KEY = "aura_read_notifications_v1";
 
-function loadReadIds(): Set<string> {
+function getReadStorageKey(accountKey: string): string {
+  return `amypo_read_notifications_v1:${accountKey}`;
+}
+
+function loadReadIds(storageKey: string): Set<string> {
   try {
-    const raw = localStorage.getItem(READ_STORAGE_KEY);
+    localStorage.removeItem(LEGACY_READ_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? new Set(parsed.slice(-200)) : new Set();
@@ -55,9 +60,9 @@ function loadReadIds(): Set<string> {
   }
 }
 
-function saveReadIds(ids: Set<string>) {
+function saveReadIds(storageKey: string, ids: Set<string>) {
   try {
-    localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(Array.from(ids).slice(-200)));
+    localStorage.setItem(storageKey, JSON.stringify(Array.from(ids).slice(-200)));
   } catch {
     // ignore storage quota errors
   }
@@ -87,15 +92,20 @@ export function NotificationCenter({
   onRefetchPending,
   onRefetchLogs,
 }: NotificationCenterProps) {
-  const { token, hasPermission } = useAuth();
+  const { token, operator, hasPermission } = useAuth();
+  const readStorageKey = getReadStorageKey(operator?.id || operator?.username || "anonymous");
   const canDecide = hasPermission("approvals:decide");
   const canViewSecurity = hasPermission("audit:verify") || hasPermission("security:lockdown");
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<FilterTab>("all");
-  const [readIds, setReadIds] = useState<Set<string>>(() => loadReadIds());
+  const [readIds, setReadIds] = useState<Set<string>>(() => loadReadIds(readStorageKey));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setReadIds(loadReadIds(readStorageKey));
+  }, [readStorageKey]);
 
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
@@ -202,7 +212,7 @@ export function NotificationCenter({
       if (prev.has(id)) return prev;
       const next = new Set(prev);
       next.add(id);
-      saveReadIds(next);
+      saveReadIds(readStorageKey, next);
       return next;
     });
   };
@@ -211,7 +221,7 @@ export function NotificationCenter({
     setReadIds((prev) => {
       const next = new Set(prev);
       for (const n of notifications) next.add(n.id);
-      saveReadIds(next);
+      saveReadIds(readStorageKey, next);
       return next;
     });
   };

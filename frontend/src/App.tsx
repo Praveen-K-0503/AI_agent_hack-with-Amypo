@@ -59,7 +59,7 @@ export default function App() {
     onNewApproval: () => refetchLogs(),
   });
 
-  const { token, operator, permissions, hasPermission, logout, isLoading } = useAuth();
+  const { token, operator, hasPermission, logout, isLoading } = useAuth();
   const role = operator?.role;
   const visibleNavItems = NAV_ITEMS.filter((item) => {
     if (item.onlyRole && role !== item.onlyRole) {
@@ -197,7 +197,7 @@ export default function App() {
                 border: `1px solid ${systemHealthy ? "#B7DEC9" : "#EBD0A2"}`,
                 color: systemHealthy ? "#0B5D40" : "#8A4F07",
               }}
-              title={`Database: ${health?.services?.database || "unknown"} · Stream: ${wsConnected ? "connected" : "polling"}`}
+              title={systemHealthy ? "All campus services are operational" : "Reconnecting to campus services"}
             >
               <span className={`status-dot ${systemHealthy ? "online" : "warning"}`} />
               <span>{systemHealthy ? "Operational" : "Connecting"}</span>
@@ -275,22 +275,10 @@ export default function App() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span style={{ color: "var(--text-muted)" }}>Database</span>
+                      <span style={{ color: "var(--text-muted)" }}>Account status</span>
                       <span className="inline-flex items-center gap-1 font-medium text-[#0B5D40]">
                         <CheckCircle2 className="w-3 h-3" />
-                        {health?.services?.database ?? "active"}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span style={{ color: "var(--text-muted)" }}>Live stream</span>
-                      <span className="font-medium text-[#122620]">
-                        {wsConnected ? "WebSocket" : "Auto-sync"}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span style={{ color: "var(--text-muted)" }}>Permissions</span>
-                      <span className="font-medium text-[#122620]">
-                        {permissions.length} granted
+                        Active
                       </span>
                     </div>
                   </div>

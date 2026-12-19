@@ -45,6 +45,7 @@ class StudentProfile(Base):
     academic_period = Column(String(64), nullable=True)
     current_cgpa = Column(Float, nullable=True)
     career_goal = Column(String(120), nullable=True)
+    leetcode_username = Column(String(64), nullable=True, index=True)
     bio = Column(Text, nullable=True)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
@@ -253,4 +254,33 @@ class StudentNotification(Base):
             "category IN ('academic', 'placement', 'deadline', 'interview', 'system')",
             name="ck_student_notification_category",
         ),
+    )
+
+
+class StudentMcqHistory(Base):
+    """Per-student non-repeating MCQ history — guarantees no student sees the same MCQ twice."""
+    __tablename__ = "student_mcq_history"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    operator_id = Column(
+        String,
+        ForeignKey("operators.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    question_key = Column(String(40), nullable=False, index=True)
+    skill = Column(String(40), nullable=False)
+    difficulty = Column(String(20), nullable=False, default="medium")
+    question_text = Column(Text, nullable=False)
+    options_json = Column(JSON, nullable=False, default=list)
+    correct_index = Column(Integer, nullable=False)
+    selected_index = Column(Integer, nullable=True)
+    is_correct = Column(Boolean, nullable=True)
+    explanation = Column(Text, nullable=True)
+    source = Column(String(30), nullable=False, default="curated_bank")
+    created_at = Column(DateTime, default=_utcnow)
+    answered_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("operator_id", "question_key", name="uq_student_mcq_question"),
     )

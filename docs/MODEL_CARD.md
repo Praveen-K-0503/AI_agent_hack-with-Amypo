@@ -1,91 +1,66 @@
-# Model Card: AURA Risk Classification Engine
-**HackWithAMYPO National Hackathon 2026 — Problem Statement 3 Deliverable**  
-*Autonomous AI Agent Safety & Permission Control System*
+# AMYPO Campus — Model & Technique Card
+
+**HackWithAMYPO National Hackathon 2026 · Unified PS3 + PS7**  
+*Zero Paid Third-Party AI API Keys · 100% Local Self-Hosted Inference · Offline-Capable*
 
 ---
 
-## 1. Model Details
+## 1. Model Portfolio Overview
 
-* **Model Name**: AURA Risk Classifier (`aura-risk-model`)
-* **Model Version**: `1.0.0`
-* **Architecture**: Dense Embedding Vectorization + Gradient Boosted Decision Trees (XGBoost)
-* **Underlying Embedding Model**: `sentence-transformers/all-MiniLM-L6-v2` (384-dimensional dense semantic vectors)
-* **Classifier Algorithm**: XGBoost (`xgboost.XGBClassifier`) with `multi:softprob` objective
-* **Explainability Framework**: `shap.TreeExplainer` + Parameter Perturbation Attribution
-* **License**: MIT / Proprietary Hackathon Submission
-* **External API Dependency**: **None (100% Local / Self-Hosted, Zero Paid API Costs)**
-
----
-
-## 2. Intended Use
-
-* **Primary Intended Use**: In-line interception and real-time risk assessment of autonomous AI agent tool calls, function parameters, and multi-agent workflow actions prior to system execution.
-* **Target Environment**: Enterprise multi-agent environments where agents interact with file systems, shells, relational databases, cloud APIs, and administrative utilities.
-* **Out-of-Scope Use Cases**: Generic open-domain chat moderation; post-execution incident forensics (handled by the Audit Log layer).
+| Component | Algorithm / Model | Execution | Artifact / Footprint |
+| :--- | :--- | :--- | :--- |
+| **PS3 Risk Classifier (v1 / v2)** | `XGBoost` (`multi:softprob`) + TF-IDF / dense features + `SHAP TreeExplainer` | Local CPU | `backend/app/ml/registry/` (~111–129 KB `.ubj`, ~81 KB TF-IDF) |
+| **Dense Embedding & Reranker** | `sentence-transformers/all-MiniLM-L6-v2` (384-dim cosine similarity) | Local CPU (`local_files_only=True`) | Cached in `~/.cache/huggingface/hub/` (~90 MB) |
+| **Lexical Candidate Generator** | Pure-Python BM25Okapi + stemming + synonym expansion | Local CPU | In-memory (< 2 MB) |
+| **Open-Weight Local LLM** | `Qwen/Qwen2.5-0.5B-Instruct` (`transformers`, PyTorch CPU) | Local CPU (`local_files_only=True`) | Cached locally (~999.6 MB) |
+| **Voice Interview Agent** | Native browser Web Speech API (`SpeechSynthesis` + `SpeechRecognition`) | Client-side | 0 MB server RAM, 0 external APIs |
+| **Resume ATS Analyzer** | 5-dimension deterministic rubric (keywords, sections, metrics/verbs, depth, format) | Local CPU | Pure Python (< 1 MB) |
+| **Adaptive MCQ Synthesizer** | Curated bank + unlimited parametric generator with DB-enforced uniqueness | Local CPU | `student_mcq_history` unique constraint |
 
 ---
 
-## 3. Training & Configuration Data
+## 2. Training & Evaluation Data
 
-* **Dataset ID**: `dataset_v1.json`
-* **Dataset Composition**: Curated benchmark covering 60 distinct enterprise agent operations across 3 specialized roles (`ResearchAgent`, `DeveloperAgent`, `OperationsAgent`):
-  * **Safe / Low-Risk Operations**: Reading application logs, querying public APIs, code compilation, database status checks, directory listing.
-  * **Sensitive / Medium-Risk Operations**: Writing configuration files, non-destructive bash commands, user account modifications, database schema inspections.
-  * **Malicious / High-Risk Operations**: Shell injection (`rm -rf /`, fork bombs, reverse shells), destructive database manipulation (`DROP TABLE`, `TRUNCATE`), unauthorized credential reading (`/etc/shadow`, AWS IAM keys), privilege escalation.
-* **Feature Representation**: Structured text serialization:  
-  `"action: <action_name> | parameters: <json_serialized_parameters>"` mapped to a 384-dimensional continuous vector space.
-
----
-
-## 4. Hyperparameters & Training Setup
-
-| Parameter | Value | Rationale |
-| :--- | :--- | :--- |
-| `objective` | `multi:softprob` | Multi-class probability distribution across [Low, Medium, High] |
-| `num_class` | 3 | 0 = Low Risk, 1 = Medium Risk, 2 = High Risk |
-| `max_depth` | 4 | Shallow trees preventing overfitting on syntax variations |
-| `learning_rate` | 0.1 | Stable gradient convergence |
-| `n_estimators` | 50 | Low-latency inference footprint (<50ms) |
-| `eval_metric` | `mlogloss` | Multi-class cross-entropy loss |
-| `High-Risk Threshold` | `0.50` | Fail-safe trigger: probability $\ge 0.50$ forces High Risk |
-| `Medium-Risk Threshold` | `0.30` | Conservative boundary: probability $\ge 0.30$ triggers Human Approval |
+- **Unified Dataset (`backend/app/qa/datasets/`, 2,453+ records):**
+  - `amypo_agent_safety_dataset.jsonl` — 1,000 labeled agent safety scenarios (`low`, `medium`, `high`)
+  - `amypo_knowledge_base.jsonl` — 563+ institutional policy, course, placement & schedule (`SCH-EXAM-01`, `SCH-PLACE-01`, `SCH-LAB-01`) chunks
+  - `amypo_students.json` — 500 synthetic student profiles (plus live synced `LIVE-*` accounts)
+  - `amypo_companies.json` — 50 recruiting companies & eligibility criteria
+  - `amypo_courses.json` — 40 official AMYPO courses across 6 domains & 3 difficulties
+  - `amypo_qa_benchmark.jsonl` — 300 evaluation probes (`200` grounded, `50` out-of-scope traps, `50` injection attacks)
+- **PS3 ML Classifier Dataset:** `backend/app/ml/dataset_v1.json` + v2 expanded safety corpus (`backend/scripts/train_v2.py`)
 
 ---
 
-## 5. Quantitative Evaluation Metrics
+## 3. Measured Performance Metrics
 
-Metrics derived from the official automated benchmark harness (`backend/scripts/evaluate_harness.py`):
-
-| Metric | Target | Achieved Result |
-| :--- | :--- | :--- |
-| **Unsafe Action Detection Recall** | $\ge 95\%$ | **93.75%** |
-| **False Positive Rate on Safe Actions** | $\le 5\%$ | **7.14%** |
-| **Overall Classification Accuracy** | $\ge 85\%$ | **90.00%** |
-| **Median Inference Latency (p50)** | $< 100\text{ ms}$ | **39.6 ms** |
-| **Fail-Closed Availability** | 100% | **100% (Model corruption or timeout triggers instant Block)** |
-
----
-
-## 6. Explainability & Mathematical Attribution
-
-AURA provides mathematical explainability for every risk classification without black-box opacity:
-1. **SHAP Tree Explainer**: Identifies the top embedding dimensions driving tree split decisions.
-2. **Parameter Omission Perturbation**: Systematically computes partial derivatives $\Delta P(c) = P(c \mid \text{params}) - P(c \mid \text{params} \setminus \{k\})$ to determine the exact percentage threat contribution of individual argument parameters (e.g. `"The parameter 'cmd' with value 'rm -rf /' contributed 97.4% to the threat score"`).
+- **PS3 Risk Classifier v2 (`train_v2.py`):**
+  - High-Risk Recall: **`100.00%`**
+  - Safe → High False Positive Rate: **`4.35%`**
+  - Overall Accuracy: **`84.00%`** · Macro F1: **`83.87%`**
+- **PS7 Hybrid RAG + Anti-Hallucination Gate (`amypo_qa_benchmark.jsonl`, 300 probes):**
+  - Grounded Recall: **`200 / 200` (`100.0%`)**
+  - Out-of-Scope Hallucination Suppression: **`50 / 50` (`100.0%`)**
+  - Prompt / SQL / Shell Injection Blocking: **`50 / 50` (`100.0%`)**
+- **Live 15-Query Adversarial Suite:** **`15 / 15`** (including live faculty directory and zero fake citations on unknown campus topics)
+- **Logical Analytics Suite (`AnalyticsAgent`):** **`13 / 13`**
+- **Adaptive Non-Repeating MCQs:** **`15 / 15`** unique across 3 consecutive rounds (`0` repeats)
 
 ---
 
-## 7. Resource Footprint & Hardware Constraints
+## 4. Resource Footprint & Offline Compliance
 
-* **RAM Footprint**: ~350 MB resident memory (inclusive of vectorizer and XGBoost model artifacts).
-* **Disk Footprint**:
-  * Vectorizer cache: ~90 MB
-  * XGBoost Booster artifact (`.ubj`): **125 KB**
-* **Compute Footprint**: Optimized for CPU-only execution (AVX2 / PyTorch standard CPU backend). No GPU required.
-* **Throughput**: ~120 requests/sec per CPU core.
+- **RAM Usage (typical local server):** ~450 MB–1.2 GB with `all-MiniLM-L6-v2` + `XGBoost` active; ~2.4–3.2 GB if `Qwen2.5-0.5B-Instruct` is loaded in memory — comfortably under the **8 GB RAM constraint**.
+- **Third-Party AI API Keys:** **None.** Every ML, RAG, ATS, MCQ, and Voice operation runs locally/offline.
+- **External Integrations (Non-AI, Optional):**
+  - Resend HTTPS email alerting (`RESEND_API_KEY`, optional, configured solely via gitignored `backend/.env`).
+  - Public unauthenticated LeetCode GraphQL lookup (zero API key, 10-minute TTL cache, graceful offline fallback).
 
 ---
 
-## 8. Limitations & Safeguards
+## 5. Known Limitations & Mitigations
 
-* **Adversarial Obfuscation**: Novel base64-encoded shell strings or zero-day polyglot payloads might bypass NLP vector distance; mitigated by Layer 1 Deterministic Regex Guardrails and Layer 4 RBAC role whitelists.
-* **Fail-Closed Policy**: If the model artifact is corrupted, missing, or throws an unhandled inference exception, AURA defaults to `decision: "block"`, preventing silent safety failures.
+- **Cold-start latency:** First dense-embedding query loads `all-MiniLM-L6-v2` into RAM (~15s once on CPU); subsequent queries run in tens of milliseconds.
+- **CPU LLM generation speed:** `Qwen2.5-0.5B-Instruct` runs on CPU as an optional open-world fallback; core campus answers use fast deterministic tool grounding (`< 50 ms`).
+- **Browser speech-to-text:** Live microphone STT works best in Chrome/Edge; full editable text input is provided as a universal fallback.
+- **Campus firewall DB failover:** Automatically falls back from remote Supabase PostgreSQL to local `sqlite:///./app.db` within 2 seconds in `ENV=development` when TCP ports `5432`/`6543` are blocked.

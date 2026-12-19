@@ -790,7 +790,7 @@ export function LandingPage({
             <div className="lg:col-span-6 h-72 sm:h-96 lg:h-full min-h-[320px] relative overflow-hidden bg-[#F4F1EA]">
               <img
                 src="/aura-core-3d.jpg"
-                alt="AURA interlocking verification rings around core prism"
+                alt="AMYPO Campus interlocking verification rings around core prism"
                 className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.04]"
               />
             </div>

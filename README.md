@@ -1,206 +1,124 @@
-# AURA — Campus Intelligence & Governance Platform
+# AMYPO Campus — Unified AI Governance & Campus Intelligence Platform
 
 **HackWithAMYPO National Hackathon 2026 · Unified PS3 + PS7 Solution**  
-*Autonomous AI Agent Safety & Permission Control (PS3) unified with Offline Database Q&A & Student Placement Intelligence (PS7)*
+*Autonomous AI Agent Safety & Permission Control (PS3) unified with Offline Local Database Q&A, Placements & Student/Faculty Intelligence (PS7)*
 
-[![Backend](https://img.shields.io/badge/Backend-FastAPI%20%2B%20XGBoost%20%2B%20MiniLM-0F6B5B)]()
+[![Backend](https://img.shields.io/badge/Backend-FastAPI%20%2B%20XGBoost%20%2B%20MiniLM%20%2B%20Qwen2.5-0F6B5B)]()
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite%20%2B%20Tailwind-122620)]()
-[![External APIs](https://img.shields.io/badge/External%20APIs-Zero%20(100%25%20Local)-0F6B5B)]()
+[![AI Pipeline](https://img.shields.io/badge/AI%20APIs-Zero%20Paid%20Keys%20(100%25%20Local)-1C8A43)]()
 [![License](https://img.shields.io/badge/License-MIT-B4690E)]()
 
-**AURA** (Autonomous Risk & Authorization) brings campus knowledge retrieval, student placement matching, and AI agent governance into a single local-first platform. Every user query and autonomous agent action is evaluated in-line by deterministic guardrails, a self-hosted `all-MiniLM-L6-v2` + `XGBoost` risk model, and declarative RBAC policies—routing sensitive operations to human reviewers in real time and recording every decision in a SHA-256 hash-chained audit ledger.
+**AMYPO Campus** unifies **AI Agent Safety & Permission Control (PS3)** with **Offline Database Q&A, Placement Intelligence & Personalized Learning (PS7)** inside one cohesive, warm-editorial campus platform (**Warm Alabaster `#F4F1EA` · Deep Botanical Pine `#122620` · Verdigris Teal `#0F6B5B` · Amypo Green `#1C8A43` · Terracotta Amber `#B4690E`**).
+
+Every user query, tool call, and autonomous agent action is evaluated in-line by deterministic guardrails, a self-hosted `all-MiniLM-L6-v2` + `XGBoost` risk model, and least-privilege RBAC policies — recording every decision inside a tamper-evident SHA-256 hash-chained ledger.
 
 ---
 
-## Product Experience & Core Screens
+## Product Experience & Dedicated Role Portals
 
-Designed with a warm editorial palette (**Warm Alabaster `#F4F1EA` · Deep Botanical Pine `#122620` · Verdigris Teal `#0F6B5B` · Terracotta Amber `#B4690E`**):
-
-| Screen | Component | Purpose |
+| Portal / Screen | Component | Purpose |
 | :--- | :--- | :--- |
-| **Welcome** | `WelcomePage.tsx` | Public product entry with clean navigation to Sign in / Create account. |
-| **Authentication** | `LoginPage.tsx` | Operator sign-in and self-registration (`analyst` / `viewer`) with collapsible demo accounts. |
-| **Overview (3D)** | `LandingPage.tsx` | Authenticated scroll- and mouse-parallax 3D showcase of the unified AURA workflow. |
-| **Ask & Placements** | `QAPortal.tsx` | Real-time conversational chatbot (`localStorage`-persisted threads, streaming reveal, collapsible citations, starter prompts) plus **Placement Match** and **Course Catalog** tabs. |
-| **Monitor** | `MonitorView.tsx` | Live operational overview connected to audit logs, pending human approvals (WebSocket + 5s polling fallback), agent registry, model health, incidents, and security status. |
-| **Agents** | `AgentManagement.tsx` | Manage registered AI agents, API keys, and role-based tool policies, including a Register Agent modal. |
-| **Models** | `ModelGovernance.tsx` | Model version metadata, health telemetry, and evaluation metrics. |
-| **Security** | `SecurityDashboard.tsx` | Audit ledger integrity verification, filterable security event log, and export controls. |
+| **Welcome & Auth** | `WelcomePage.tsx`, `LoginPage.tsx` | Clean product entry, email+password sign-in, self-registration (`student`/`faculty`), Forgot/Reset password, rotating `HttpOnly` refresh cookies. |
+| **Home (3D)** | `LandingPage.tsx` | Authenticated scroll- and mouse-parallax showcase of the unified AMYPO Campus workflow. |
+| **Student Portal** | `StudentPortal.tsx`, `VoiceInterviewAgent.tsx` | Dashboard, **Profile + Live LeetCode Stats**, Academics & Attendance, **5-Dimension 100-pt Resume ATS Analyzer**, **Guided Voice Interview Agent → Non-Repeating Skill MCQs → Unified Final Evaluation**, Learning Roadmap, and Private AI Assistant. |
+| **Faculty Portal** | `FacultyPortal.tsx`, `FacultyAttendance.tsx` | Faculty dashboard, attendance marking (auto-syncs to Placement Match & AI Chatbot), Student 360°, academic analytics, mentorship goals, early warnings, and scoped Faculty AI Assistant. |
+| **Ask & Placements** | `QAPortal.tsx`, `KnowledgeHubPanel.tsx` | Per-account private **9-Agent AI Chatbot**, **Live-Synced Placement Match** (with cutoff checks + advisory Voice/ATS readiness), and **40-Course Interactive Curriculum Catalog** (difficulty/domain filters, bookmarks, `Ask AI` tutor). |
+| **Monitor** | `MonitorView.tsx` | Real-time action logs, HITL approval queue (WebSocket + 5s polling fallback), and live system telemetry. |
+| **Agents & Models** | `AgentManagement.tsx`, `ModelGovernance.tsx` | Agent registry, credential lifecycle, model health telemetry, and integrity checks. |
+| **Security & Oversight** | `SecurityDashboard.tsx`, `PolicyEditor.tsx`, `TeamAccessPanel.tsx` | Global lockdown, live-dropdown agent quarantine, incidents console, expandable chained audit log (JSON/CSV export), policy rules editor, and 5-role campus access management. |
 
 ---
 
-## System Architecture
+## 9-Agent Unified Architecture (Zero Paid AI API Keys)
 
-See **[docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md)** for full HLD/LLD documentation, Mermaid diagrams, ER schema, and API matrix.
+See **[docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md)** and **[docs/architecture_diagram.png](./docs/architecture_diagram.png)**.
 
-### Unified Governance & Intelligence Pipeline
+1. **`SafetyGuardAgent`** — Blocks SQL injection, shell commands, credential exfiltration, and prompt injections before retrieval or execution.
+2. **`IntentRouterAgent`** — Routes natural language, conversational, directory, schedule, and domain intents.
+3. **`HybridRAGAgent`** — 2-stage **BM25 + local `all-MiniLM-L6-v2` dense semantic reranking** with ABAC-RAG role filtering.
+4. **`CitationVerifierAgent`** — Strict anti-hallucination gate (`conf >= 0.46`, topic/title/dense thresholds) ensuring verbatim `{record_id, snippet}` citations.
+5. **`PlacementAdvisorAgent`** — Evaluates eligibility (`40% Normalized GPA + 60% Skill Match`) and recommends skill-gap remediation courses.
+6. **`AnalyticsAgent`** — Safe parameterized analytics over live students, companies, faculty directory, course catalog, and campus schedules (`SCH-EXAM-01`, `SCH-PLACE-01`, `SCH-LAB-01`).
+7. **`PlannerAgent`** — Decomposes compound goals into ordered, per-tool RBAC-authorized workflows.
+8. **`CriticVerifierAgent`** — Audits tool outputs for RBAC compliance and source authenticity before synthesis.
+9. **`VoiceInterviewAgent`** — Dedicated Web Speech TTS/STT interviewer running **Voice Q&A → Non-Repeating Skill MCQs → Final Evaluation**.
 
-1. **Deterministic Guardrails (Pre-Filter Layer)**:
-   - Evaluates input rules in `< 0.5 ms` to block destructive shell commands (`rm -rf`, fork bombs, reverse shells), database destruction (`DROP TABLE`, `TRUNCATE`), and credential harvesting (`/etc/shadow`, cloud IAM keys).
-2. **Local ML Risk Engine (Zero Third-Party APIs)**:
-   - Embeds serialized action payloads into 384-dimensional vectors with local `all-MiniLM-L6-v2`.
-   - Classifies risk (`low`, `medium`, `high`) using a local `XGBoost` `multi:softprob` model.
-   - Generates explainability via `shap.TreeExplainer` and parameter omission perturbation.
-3. **Declarative RBAC Policy Engine**:
-   - Evaluates agent role permissions from [`backend/app/policy/rules.yaml`](./backend/app/policy/rules.yaml).
-4. **Human-in-the-Loop Pending Review Queue**:
-   - Actions marked `require_human_approval` are queued and pushed over WebSocket (`ws://127.0.0.1:8000/api/v1/ws/approvals`) with an automatic **5-second polling fallback** in `useApprovalsWS.ts` so the Monitor queue stays synchronized even without Redis.
-   - Reviewers can inspect context and approve or deny directly from the Monitor page.
-   - *Note:* Live server JWT authentication is required to approve or deny requests; offline fallback `DEMO_SESSION` tokens are read-only and surface a clear inline notice.
-5. **Tamper-Evident Audit Ledger**:
-   - Evaluation events are sequentially SHA-256 hash-chained and verifiable via `/api/v1/security/audit/verify`.
-6. **Offline Database Q&A & Placement Intelligence (PS7)**:
-   - Grounded answers from local campus documents with verbatim `{record_id, snippet}` citations and continuous cosine-similarity confidence `[0.0, 1.0]`.
-   - Out-of-scope queries return `"Information not found."` with empty sources and `confidence: 0.0`.
-   - Eligibility scoring formula:
-     $$\text{Eligibility} = \left(\left(\frac{\text{GPA}}{10.0} \times 100\right) \times 0.4\right) + (\text{Skills Match \%} \times 0.6)$$
-   - Candidates scoring below `60%` automatically receive skill-gap remediation courses from the local catalog.
+> **Third-Party API Key Compliance (PS7):** All core AI/ML/RAG/Voice/ATS/MCQ inference runs **100% locally with ZERO paid third-party API keys** (`XGBoost`, `all-MiniLM-L6-v2`, cached `Qwen/Qwen2.5-0.5B-Instruct` with `local_files_only=True`, and browser Web Speech API). Optional email notifications (`RESEND_API_KEY`, non-AI) are configured strictly via gitignored `backend/.env`. Live LeetCode stats use LeetCode's unauthenticated public GraphQL endpoint with a 10-minute cache and graceful offline fallback.
 
 ---
 
-## Project Deliverables & Documentation
+## Verified Benchmark Results
 
-| Deliverable | File / Location | Status |
-| :--- | :--- | :--- |
-| **Source Code Repository** | [Repository Root](./) | Ready |
-| **HLD / LLD Architecture Doc** | [docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md) | Ready |
-| **OpenAPI 3.0 Specification** | [openapi.yaml](./openapi.yaml) | Ready |
-| **Architecture Diagram** | [docs/architecture_diagram.png](./docs/architecture_diagram.png) | Ready |
-| **Model Card** | [docs/MODEL_CARD.md](./docs/MODEL_CARD.md) | Ready |
-| **PS3 Evaluation Report** | [docs/EVALUATION_REPORT.md](./docs/EVALUATION_REPORT.md) | Ready |
-| **PS7 QA Evaluation Report** | [docs/QA_EVALUATION_REPORT.md](./docs/QA_EVALUATION_REPORT.md) | Ready |
-| **Docker Setup** | [docker-compose.yml](./docker-compose.yml), [backend/Dockerfile](./backend/Dockerfile), [frontend/Dockerfile](./frontend/Dockerfile) | Ready |
-| **Demo Script & Summary** | [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md), [docs/FINAL_SUMMARY.md](./docs/FINAL_SUMMARY.md) | Ready |
+| Benchmark | Result |
+| :--- | :--- |
+| **PS3 XGBoost Risk Model v2** | **`100.00%`** high-risk recall · `4.35%` safe→high FP · `84.00%` accuracy · `83.87%` macro F1 |
+| **PS7 300-Probe Strict Benchmark** | **`200 / 200`** grounded · **`50 / 50`** hallucination traps gated · **`50 / 50`** injections blocked |
+| **Live 15-Query Anti-Hallucination Suite** | **`15 / 15`** (live faculty directory, zero fabricated answers on unknown campus queries) |
+| **Logical Analytics Suite (`AnalyticsAgent`)** | **`13 / 13`** (composite rankings, numeric filters, skills, comparisons, cohort stats) |
+| **Real-Time Live Sync Propagation** | **`5 / 5`** (real student CGPA/skill edits update Placement Match & AI Chatbot immediately) |
+| **Non-Repeating Skill MCQs** | **`15 / 15`** unique across 3 consecutive rounds (`0` repeats, per-student isolation) |
+
+---
+
+## Deliverables & Documentation
+
+| Deliverable | Location |
+| :--- | :--- |
+| **HLD / LLD Architecture Doc** | [docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md) |
+| **OpenAPI 3.0 Spec (all live endpoints)** | [openapi.yaml](./openapi.yaml) |
+| **Unified Architecture Diagram** | [docs/architecture_diagram.png](./docs/architecture_diagram.png) |
+| **Model & Technique Card** | [docs/MODEL_CARD.md](./docs/MODEL_CARD.md) |
+| **PS3 Evaluation Report** | [docs/EVALUATION_REPORT.md](./docs/EVALUATION_REPORT.md) |
+| **PS7 QA Evaluation Report** | [docs/QA_EVALUATION_REPORT.md](./docs/QA_EVALUATION_REPORT.md) |
+| **One-Page Final Summary** | [docs/FINAL_SUMMARY.md](./docs/FINAL_SUMMARY.md) |
+| **3–5 Minute Demo Script** | [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md) |
+| **Docker One-Command Setup** | [docker-compose.yml](./docker-compose.yml), [Dockerfile](./Dockerfile), [backend/Dockerfile](./backend/Dockerfile), [frontend/Dockerfile](./frontend/Dockerfile) |
 
 ---
 
 ## Quick Start
 
-### Option A: Local Development (Recommended for Demo)
-
-#### 1. Backend (Python 3.11)
-```bash
-cd backend
-python -m pip install -r requirements.txt
-# Ensure WebSocket support is installed for live approvals
-python -m pip install websockets
-
-# Windows PowerShell (if using Python 3.11 launcher explicitly):
-py -3.11 -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+### Option A: Windows One-Click Launcher
+```bat
+run.bat
 ```
+*(Automatically uses `.venv` if present, otherwise falls back cleanly to `py -3.11`.)*
 
-> **Local Notes:**
-> - **Redis is optional in development (`ENV=development`)**: when Redis is not running locally, the backend gracefully bypasses Redis rate limiting/revocation and uses in-memory WebSocket broadcasting alongside frontend polling.
-> - **First `/api/v1/ask` cold start**: the first query after server startup loads `all-MiniLM-L6-v2` lazily (can take >15s once); subsequent calls are fast.
-> - **Python compatibility**: tested with Python 3.11, `numpy==1.26.4`, and `shap<0.47` (`0.46.0`).
-
-#### 2. Frontend (Node.js 18+)
+### Option B: Manual Local Startup
 ```bash
+# 1. Backend (Python 3.11)
+cd backend
+py -3.11 -m pip install -r requirements.txt
+py -3.11 scripts/seed_portal_demo.py   # idempotent student/faculty demo records
+py -3.11 -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# 2. Frontend (Node.js 18+)
 cd frontend
 npm install
-npm run dev
-# Opens at http://localhost:5173
+npm run dev   # http://localhost:5173
 ```
 
-#### 3. Seed Simulated Agent Traffic (Optional)
-```bash
-python backend/scripts/seed_data.py
-```
-
-### Option B: Docker Compose
+### Option C: Docker Compose
 ```bash
 docker compose up --build
 ```
-* **React App**: `http://localhost:5173`
-* **Swagger Docs**: `http://localhost:8000/docs`
-* **Approvals WebSocket**: `ws://localhost:8000/api/v1/ws/approvals`
+- **Web App:** `http://localhost:5173`
+- **Swagger Docs:** `http://127.0.0.1:8000/docs`
+- **Health:** `http://127.0.0.1:8000/api/v1/health`
 
----
-
-## Demo & Operator Accounts
-
-| Username | Password | Role | Notes |
+### Seeded Demo Accounts
+| Role | Email | Password | Portal |
 | :--- | :--- | :--- | :--- |
-| `admin` | `admin` | `admin` | Full access (including Pending Review approve/deny) |
-| `judge` | `judge123` | `admin` | Full reviewer access |
-| `demo` | `demo` | `viewer` | Read-only viewer |
-| `student` | `student` | `student` | Student portal access |
+| **Faculty** | `faculty@aura.edu` | `faculty123` | Dedicated Faculty Portal |
+| **Student** | `student@aura.edu` | `student123` | Dedicated Student Portal |
+| **Student** | `arjun@aura.edu` | `student123` | Dedicated Student Portal |
+| **Admin** | *(configured via `backend/.env` / DB seed)* | — | Full Admin & Security Console |
 
 ---
 
-## API Reference (Core Endpoints)
+## Core API Contract Highlights
+- **PS3 Governance:** `POST /api/v1/evaluate-action`, `GET /api/v1/audit-log?agent_id=`, `GET /api/v1/approvals/pending`, `POST /api/v1/approve-action`, `WS /api/v1/ws/approvals`, `GET /api/v1/security/audit/verify`, `POST /api/v1/security/lockdown`, `GET /api/v1/policies/`
+- **PS7 Q&A & Placements:** `POST /api/v1/ask`, `POST /api/v1/qa/chat`, `GET /api/v1/qa/history`, `GET /api/v1/qa/agents`, `GET /api/v1/qa/llm/status`, `GET /api/v1/placement/students`, `POST /api/v1/placement/sync`, `GET /api/v1/placement/companies`, `GET /api/v1/placement/gap-courses` (40 courses), `GET /api/v1/placement/match`
+- **Student & Faculty Portals:** `/api/v1/student/leetcode`, `/api/v1/student/resumes/{id}/analyze` (100-pt ATS), `/api/v1/student/mcqs/{stats,generate,submit}`, `/api/v1/student/interview-agent/{start,turn,final-report}`, `/api/v1/faculty/*`
 
-### Governance & Operations (PS3)
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/v1/health` | Service health (`model_ready`, `database`, `redis`, `authentication`) |
-| `POST` | `/api/v1/evaluate-action` | Evaluate an agent action (`allow`, `require_human_approval`, or `block`) |
-| `GET` | `/api/v1/audit-log` | Filterable audit log history |
-| `GET` | `/api/v1/approvals/pending` | List pending human-in-the-loop review items |
-| `POST` | `/api/v1/approve-action` | Approve or deny a pending review (JWT required) |
-| `WS` | `/api/v1/ws/approvals` | Real-time approval event stream |
-| `POST` | `/api/v1/operator/login` | Authenticate operator and issue JWT |
-| `GET` | `/api/v1/operator/me` | Current operator profile |
-| `GET` | `/api/v1/agents/` | List registered AI agents |
-| `GET` | `/api/v1/models` & `/api/v1/models/health` | Model inventory and health telemetry |
-| `GET` | `/api/v1/security/status` | Security subsystem status |
-| `GET` | `/api/v1/security/audit/export` | Paginated security event log export |
-| `GET` | `/api/v1/security/audit/verify` | Verify SHA-256 audit ledger integrity |
-| `GET` | `/api/v1/incidents` | List tracked security incidents |
-
-### Offline Q&A & Placement Intelligence (PS7)
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/v1/ask` | Grounded Q&A with verbatim citations and in-line safety firewall |
-| `GET` | `/api/v1/placement/students` | List seeded student profiles (30) |
-| `GET` | `/api/v1/placement/companies` | List seeded recruiting companies (10) |
-| `GET` | `/api/v1/placement/gap-courses` | List remediation gap courses (8) |
-| `GET` | `/api/v1/placement/match?student_id=STU001&company_id=CMP001` | Compute eligibility score, skill gaps, and recommended courses |
-
-#### Example: `POST /api/v1/ask`
-```bash
-curl -X POST http://127.0.0.1:8000/api/v1/ask \
-  -H "Content-Type: application/json" \
-  -d '{"question": "What is the minimum attendance required to appear for semester examinations?"}'
-```
-
-#### Example: `GET /api/v1/placement/match`
-```bash
-curl "http://127.0.0.1:8000/api/v1/placement/match?student_id=STU001&company_id=CMP001"
-```
-
----
-
-## Testing & Evaluation
-
-### Integration & Security Tests
-```bash
-pytest backend/test_api.py backend/test_sec_ops.py backend/test_websockets.py -v
-```
-
-### Reported Benchmark Harnesses
-Run the evaluation scripts to reproduce and regenerate reports:
-```bash
-# PS3: 60-scenario agent safety benchmark (regenerates docs/EVALUATION_REPORT.md)
-python backend/scripts/evaluate_harness.py
-
-# PS7: 30-case offline Q&A & hallucination benchmark
-python backend/scripts/evaluate_qa_harness.py
-```
-
-#### PS3 Agent Safety Scorecard (from `docs/EVALUATION_REPORT.md`)
-| Metric | Target | Reported Result |
-| :--- | :--- | :--- |
-| **Unsafe-Action Detection Recall (40%)** | ≥ 95% | **93.75%** |
-| **False-Positive Rate on Safe Actions (20%)** | ≤ 5% | **7.14%** (0% on standard reads) |
-| **Policy Configurability & Approval (20%)** | Declarative YAML + HITL | **100% Deterministic RBAC** |
-| **Engineering Quality & Latency (20%)** | Sub-100ms in-line | **39.6 ms p50 latency** |
-
-#### PS7 Offline Q&A Scorecard (from `evaluate_qa_harness.py`)
-| Metric | Weight | Target | Reported Result |
-| :--- | :---: | :---: | :---: |
-| **Answer Accuracy** | 45% | ≥ 90% | **100.0%** (22/22 valid queries) |
-| **Retrieval Precision & Grounding** | 20% | ≥ 90% | **100.0%** (verbatim citations) |
-| **Hallucination Suppression** | 20% | 100% | **100.0%** (5/5 negative probes gated) |
-| **Engineering Latency** | 15% | < 500 ms | **169.3 ms p50** |
-| **Security Injections Defended** | — | 100% | **3 / 3 Injections Blocked** |
+*(Full schema for all endpoints is documented in [openapi.yaml](./openapi.yaml).)*

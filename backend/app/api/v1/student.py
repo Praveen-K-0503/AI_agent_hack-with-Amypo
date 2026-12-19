@@ -30,6 +30,7 @@ from app.student_models import (
     LearningProgress,
     LearningRoadmap,
     MockInterviewAttempt,
+    StudentMcqHistory,
     StudentNotification,
     StudentProfile,
     StudentResume,
@@ -397,6 +398,7 @@ class StudentProfileUpdate(BaseModel):
     academic_period: Optional[str] = Field(default=None, max_length=64)
     current_cgpa: Optional[float] = Field(default=None, ge=0.0, le=10.0)
     career_goal: Optional[str] = Field(default=None, max_length=120)
+    leetcode_username: Optional[str] = Field(default=None, max_length=120)
     bio: Optional[str] = Field(default=None, max_length=1000)
 
 
@@ -645,6 +647,14 @@ def get_student_dashboard(
     }
 
 
+def _sync_live_student(db: Session, operator_id: str) -> None:
+    try:
+        from app.qa.live_sync import sync_real_student_to_qa
+        sync_real_student_to_qa(db, operator_id, commit=True)
+    except Exception as exc:
+        logger.debug("Live student sync skipped: %s", exc)
+
+
 @router.get("/profile", summary="Get authenticated student profile and skills")
 def get_student_profile(
     student: Operator = Depends(get_current_student),
@@ -665,6 +675,7 @@ def get_student_profile(
         "academic_period": profile.academic_period,
         "current_cgpa": profile.current_cgpa,
         "career_goal": profile.career_goal,
+        "leetcode_username": profile.leetcode_username,
         "bio": profile.bio,
         "skills": [
             {
@@ -703,10 +714,53 @@ def update_student_profile(
         profile.current_cgpa = body.current_cgpa
     if body.career_goal is not None:
         profile.career_goal = body.career_goal.strip() or None
+    if body.leetcode_username is not None:
+        raw_lc = body.leetcode_username.strip()
+        if not raw_lc:
+            profile.leetcode_username = None
+        else:
+            from app.qa.leetcode_service import extract_leetcode_username
+            normalized_lc = extract_leetcode_username(raw_lc)
+            if not normalized_lc:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid LeetCode ID. Enter your username or leetcode.com/u/<username>/ URL.",
+                )
+            profile.leetcode_username = normalized_lc
     if body.bio is not None:
         profile.bio = body.bio.strip() or None
     db.commit()
+    _sync_live_student(db, student.id)
     return get_student_profile(student=student, db=db)
+
+
+@router.get("/leetcode", summary="Fetch live LeetCode stats for the signed-in student")
+def get_my_leetcode_stats(
+    refresh: bool = Query(default=False),
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, student.id)
+    if not profile.leetcode_username:
+        return {
+            "linked": False,
+            "found": False,
+            "username": None,
+            "message": "Save your LeetCode username in Student Profile to view real-time stats.",
+        }
+    from app.qa.leetcode_service import fetch_leetcode_profile
+    stats = fetch_leetcode_profile(profile.leetcode_username, force_refresh=refresh)
+    return {"linked": True, **stats}
+
+
+@router.get("/leetcode/{username}", summary="Fetch live public LeetCode stats for a given username")
+def lookup_leetcode_stats(
+    username: str,
+    refresh: bool = Query(default=False),
+    student: Operator = Depends(get_current_student),
+):
+    from app.qa.leetcode_service import fetch_leetcode_profile
+    return fetch_leetcode_profile(username, force_refresh=refresh)
 
 
 @router.post("/skills", status_code=201, summary="Add or update a student skill")
@@ -725,6 +779,7 @@ def upsert_student_skill(
         existing.updated_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(existing)
+        _sync_live_student(db, student.id)
         return {"id": existing.id, "skill_name": existing.skill_name, "proficiency": existing.proficiency, "source": existing.source}
 
     skill = StudentSkill(
@@ -736,6 +791,7 @@ def upsert_student_skill(
     db.add(skill)
     db.commit()
     db.refresh(skill)
+    _sync_live_student(db, student.id)
     return {"id": skill.id, "skill_name": skill.skill_name, "proficiency": skill.proficiency, "source": skill.source}
 
 
@@ -750,6 +806,7 @@ def delete_student_skill(
         raise HTTPException(status_code=404, detail="Skill not found.")
     db.delete(skill)
     db.commit()
+    _sync_live_student(db, student.id)
     return {"status": "deleted", "id": skill_id}
 
 
@@ -886,6 +943,7 @@ def upsert_academic_record(
         db.add(rec)
         db.commit()
         db.refresh(rec)
+    _sync_live_student(db, student.id)
     return {
         "id": rec.id,
         "semester": rec.semester,
@@ -910,6 +968,7 @@ def delete_academic_record(
         raise HTTPException(status_code=404, detail="Academic record not found.")
     db.delete(rec)
     db.commit()
+    _sync_live_student(db, student.id)
     return {"status": "deleted", "id": record_id}
 
 
@@ -1031,6 +1090,7 @@ def faculty_upsert_attendance(
         db.commit()
         db.refresh(rec)
 
+    _sync_live_student(db, target_student.id)
     return {
         "id": rec.id,
         "student_operator_id": target_student.id,
@@ -1114,6 +1174,7 @@ async def upload_resume(
     db.add(resume)
     db.commit()
     db.refresh(resume)
+    _sync_live_student(db, student.id)
 
     return {
         "id": resume.id,
@@ -1142,46 +1203,43 @@ def analyze_resume(
     if not resume.text_extracted or not resume.extracted_text:
         raise HTTPException(status_code=400, detail="Text extraction is unavailable for this PDF. Ensure it contains selectable text (not a scanned image) and pypdf is installed.")
 
-    target_label = "Custom Job Description"
+    target_label = "General Campus Placement Readiness"
     target_skills: List[str] = []
     if body.company_id:
         company = db.query(Company).filter(Company.id == body.company_id).first()
         if not company:
             raise HTTPException(status_code=404, detail="Company not found.")
         target_label = f"{company.name} — {company.target_role}"
-        target_skills = company.required_skills_list
+        target_skills = list(company.required_skills_list)
     if body.job_description and body.job_description.strip():
         jd_lower = body.job_description.lower()
         for name, pattern in SKILL_PATTERNS.items():
             if re.search(pattern, jd_lower) and name not in target_skills:
                 target_skills.append(name)
+        if not body.company_id:
+            target_label = "Custom Job Description"
 
     if not target_skills:
-        raise HTTPException(status_code=400, detail="Select a company or paste a job description containing recognizable skills.")
+        profile = _get_or_create_profile(db, student.id)
+        goal = (profile.career_goal or "Software Engineer").strip()
+        target_label = f"{goal} (General ATS Profile)"
+        gl = goal.lower()
+        if "ai" in gl or "ml" in gl or "data" in gl:
+            target_skills = ["Python", "Machine Learning", "SQL", "Pandas", "NumPy", "PyTorch", "Docker", "Git"]
+        elif "full" in gl or "web" in gl or "front" in gl:
+            target_skills = ["JavaScript", "TypeScript", "React", "Node.js", "SQL", "REST API", "Git", "Docker"]
+        elif "cloud" in gl or "devops" in gl:
+            target_skills = ["Docker", "Kubernetes", "Linux", "AWS", "CI/CD", "Git", "Python", "SQL"]
+        else:
+            target_skills = ["Python", "Java", "SQL", "DSA", "React", "REST API", "Git", "Docker"]
 
-    resume_skills_lower = {s.lower(): s for s in (resume.extracted_skills or [])}
-    matched = [s for s in target_skills if s.lower() in resume_skills_lower]
-    missing = [s for s in target_skills if s.lower() not in resume_skills_lower]
-    keyword_coverage = round((len(matched) / len(target_skills)) * 100.0, 1)
-
-    suggestions: List[str] = []
-    if missing:
-        suggestions.append(f"Incorporate genuine experience or projects covering: {', '.join(missing[:6])}.")
-    for sec in (resume.missing_sections or [])[:3]:
-        suggestions.append(f"Add a clearly labeled '{sec}' section.")
-    if keyword_coverage < 60:
-        suggestions.append("Tailor project bullet points to highlight the exact technologies used and measurable outcomes.")
-
-    analysis = {
-        "target": target_label,
-        "score_label": "Heuristic Keyword Match (Not an Official ATS Score)",
-        "keyword_coverage_pct": keyword_coverage,
-        "matched_keywords": matched,
-        "missing_keywords": missing,
-        "missing_sections": resume.missing_sections or [],
-        "suggestions": suggestions,
-        "analyzed_at": datetime.now(timezone.utc).isoformat(),
-    }
+    from app.qa.ats_analyzer import compute_ats_analysis
+    analysis = compute_ats_analysis(
+        resume_text=resume.extracted_text,
+        extracted_skills=list(resume.extracted_skills or []),
+        target_label=target_label,
+        target_skills=target_skills,
+    )
     resume.last_analysis = analysis
     db.commit()
     return analysis
@@ -1204,6 +1262,7 @@ def delete_resume(
             pass
     db.delete(resume)
     db.commit()
+    _sync_live_student(db, student.id)
     return {"status": "deleted", "id": resume_id}
 
 
@@ -1430,6 +1489,297 @@ def list_interview_attempts(
             }
             for a in rows
         ],
+    }
+
+
+# ── Dedicated Voice Interview Agent (Voice Q&A → Unique MCQs → Full Evaluation) ──
+class VoiceSessionStartRequest(BaseModel):
+    count: int = Field(default=3, ge=1, le=5)
+    category: str = Field(default="all", max_length=40)
+
+
+class VoiceTurnRequest(BaseModel):
+    question_id: str
+    answer_text: str = Field(..., min_length=3, max_length=5000)
+    is_last: bool = False
+
+
+class FinalEvaluationRequest(BaseModel):
+    voice_attempt_ids: List[str] = Field(default_factory=list)
+    mcq_attempt_ids: List[str] = Field(default_factory=list)
+
+
+@router.post("/interview-agent/start", summary="Start a guided VoiceInterviewAgent spoken placement session")
+def start_voice_interview_agent(
+    body: VoiceSessionStartRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.qa.voice_interview_agent import VOICE_AGENT_META, build_voice_session_questions
+
+    profile = _get_or_create_profile(db, student.id)
+    skills = [s.skill_name for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()]
+    questions = build_voice_session_questions(
+        INTERVIEW_QUESTION_BANK,
+        student_skills=skills,
+        career_goal=profile.career_goal,
+        count=body.count,
+        category=body.category,
+    )
+    first_name = (student.full_name or student.username or "Candidate").split()[0]
+    welcome_speech = (
+        f"Welcome {first_name}! I am your AMYPO Voice Interview Agent. "
+        f"We will complete {len(questions)} spoken questions, followed by a unique skill MCQ round "
+        f"and your complete placement evaluation. Here is Question 1."
+    )
+    return {
+        "agent": VOICE_AGENT_META,
+        "candidate_name": student.full_name or student.username,
+        "welcome_speech": welcome_speech,
+        "questions": questions,
+    }
+
+
+@router.post("/interview-agent/turn", summary="Score one spoken answer and return natural spoken agent feedback")
+def submit_voice_interview_turn(
+    body: VoiceTurnRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.qa.voice_interview_agent import build_spoken_turn_feedback
+
+    q = next((x for x in INTERVIEW_QUESTION_BANK if x["id"] == body.question_id), None)
+    if not q:
+        raise HTTPException(status_code=404, detail="Interview question not found.")
+
+    feedback = _evaluate_interview_answer(q, body.answer_text.strip())
+    attempt = MockInterviewAttempt(
+        operator_id=student.id,
+        category=q["category"],
+        question_id=q["id"],
+        question_text=q["question"],
+        answer_text=body.answer_text.strip(),
+        rubric_score=feedback["rubric_score"],
+        max_score=100.0,
+        feedback_json=feedback,
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
+
+    spoken_feedback = build_spoken_turn_feedback(
+        attempt.rubric_score,
+        feedback.get("strengths", []),
+        feedback.get("improvements", []),
+        is_last=body.is_last,
+    )
+    return {
+        "attempt_id": attempt.id,
+        "category": attempt.category,
+        "question_id": attempt.question_id,
+        "question_text": attempt.question_text,
+        "rubric_score": attempt.rubric_score,
+        "max_score": attempt.max_score,
+        "feedback": feedback,
+        "spoken_feedback": spoken_feedback,
+    }
+
+
+@router.post("/interview-agent/final-report", summary="Compute complete unified Voice + MCQ placement evaluation report")
+def get_final_placement_evaluation(
+    body: FinalEvaluationRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.qa.voice_interview_agent import compute_final_evaluation
+
+    voice_turns: List[Dict[str, Any]] = []
+    if body.voice_attempt_ids:
+        rows = db.query(MockInterviewAttempt).filter(
+            MockInterviewAttempt.operator_id == student.id,
+            MockInterviewAttempt.id.in_(body.voice_attempt_ids),
+        ).all()
+        for r in rows:
+            fb = r.feedback_json or {}
+            voice_turns.append({
+                "attempt_id": r.id,
+                "category": r.category,
+                "question_text": r.question_text,
+                "rubric_score": r.rubric_score,
+                "breakdown": fb.get("breakdown") or {},
+            })
+
+    mcq_results: List[Dict[str, Any]] = []
+    if body.mcq_attempt_ids:
+        mrows = db.query(StudentMcqHistory).filter(
+            StudentMcqHistory.operator_id == student.id,
+            StudentMcqHistory.id.in_(body.mcq_attempt_ids),
+        ).all()
+        for m in mrows:
+            mcq_results.append({
+                "attempt_id": m.id,
+                "skill": m.skill,
+                "is_correct": bool(m.is_correct),
+                "question": m.question_text,
+            })
+
+    return compute_final_evaluation(
+        student_name=student.full_name or student.username,
+        voice_turns=voice_turns,
+        mcq_results=mcq_results,
+    )
+
+
+# ── Skill-Based Adaptive Non-Repeating MCQ Engine ────────────────────────────
+class McqGenerateRequest(BaseModel):
+    count: int = Field(default=5, ge=1, le=15)
+    focus_skill: Optional[str] = Field(default=None, max_length=60)
+
+
+class McqAnswerItem(BaseModel):
+    attempt_id: str
+    selected_index: int = Field(..., ge=0, le=3)
+
+
+class McqSubmitRequest(BaseModel):
+    answers: List[McqAnswerItem] = Field(..., min_length=1)
+
+
+@router.get("/mcqs/stats", summary="Get student's unique non-repeating MCQ mastery statistics")
+def get_mcq_stats(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    rows = db.query(StudentMcqHistory).filter(StudentMcqHistory.operator_id == student.id).all()
+    answered = [r for r in rows if r.selected_index is not None]
+    correct = sum(1 for r in answered if r.is_correct)
+    by_skill: Dict[str, Dict[str, int]] = {}
+    for r in answered:
+        st = by_skill.setdefault(r.skill, {"attempted": 0, "correct": 0})
+        st["attempted"] += 1
+        if r.is_correct:
+            st["correct"] += 1
+    skills_rows = db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()
+    return {
+        "total_seen": len(rows),
+        "total_answered": len(answered),
+        "total_correct": correct,
+        "accuracy_pct": round((correct / len(answered)) * 100.0, 1) if answered else 0.0,
+        "student_skills": [s.skill_name for s in skills_rows],
+        "skill_breakdown": [
+            {
+                "skill": sk,
+                "attempted": v["attempted"],
+                "correct": v["correct"],
+                "accuracy_pct": round((v["correct"] / v["attempted"]) * 100.0, 1),
+            }
+            for sk, v in sorted(by_skill.items())
+        ],
+    }
+
+
+@router.post("/mcqs/generate", summary="Generate fresh skill-based MCQs guaranteed never to repeat for this student")
+def generate_mcq_set(
+    body: McqGenerateRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.qa.mcq_engine import generate_unique_mcqs
+
+    profile = _get_or_create_profile(db, student.id)
+    skills = [s.skill_name for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()]
+    latest_resume = db.query(StudentResume).filter(StudentResume.operator_id == student.id).order_by(StudentResume.uploaded_at.desc()).first()
+    if latest_resume and latest_resume.extracted_skills:
+        for rs in latest_resume.extracted_skills:
+            if rs not in skills:
+                skills.append(rs)
+
+    seen_keys = {
+        r.question_key
+        for r in db.query(StudentMcqHistory.question_key).filter(StudentMcqHistory.operator_id == student.id).all()
+    }
+
+    mcqs = generate_unique_mcqs(
+        student_id=student.id,
+        raw_skills=skills,
+        career_goal=profile.career_goal,
+        seen_keys=seen_keys,
+        count=body.count,
+        focus_skill=body.focus_skill,
+    )
+
+    out_items = []
+    for m in mcqs:
+        row = StudentMcqHistory(
+            operator_id=student.id,
+            question_key=m["question_key"],
+            skill=m["skill"],
+            difficulty=m["difficulty"],
+            question_text=m["question"],
+            options_json=m["options"],
+            correct_index=m["correct_index"],
+            explanation=m["explanation"],
+            source=m["source"],
+        )
+        db.add(row)
+        db.flush()
+        out_items.append({
+            "attempt_id": row.id,
+            "skill": row.skill,
+            "difficulty": row.difficulty,
+            "question": row.question_text,
+            "options": row.options_json,
+            "source": row.source,
+        })
+
+    db.commit()
+    return {
+        "count": len(out_items),
+        "focus_skill": body.focus_skill or "Auto (Your Skills)",
+        "based_on_skills": skills[:8],
+        "previously_seen_excluded": len(seen_keys),
+        "questions": out_items,
+    }
+
+
+@router.post("/mcqs/submit", summary="Grade an adaptive MCQ quiz and permanently save results")
+def submit_mcq_set(
+    body: McqSubmitRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+    results = []
+    correct_count = 0
+    for ans in body.answers:
+        row = db.query(StudentMcqHistory).filter(
+            StudentMcqHistory.id == ans.attempt_id,
+            StudentMcqHistory.operator_id == student.id,
+        ).first()
+        if not row:
+            continue
+        row.selected_index = ans.selected_index
+        row.is_correct = (ans.selected_index == row.correct_index)
+        row.answered_at = now
+        if row.is_correct:
+            correct_count += 1
+        results.append({
+            "attempt_id": row.id,
+            "skill": row.skill,
+            "question": row.question_text,
+            "options": row.options_json,
+            "selected_index": row.selected_index,
+            "correct_index": row.correct_index,
+            "is_correct": row.is_correct,
+            "explanation": row.explanation,
+        })
+    db.commit()
+    total = len(results)
+    return {
+        "total": total,
+        "correct": correct_count,
+        "accuracy_pct": round((correct_count / total) * 100.0, 1) if total else 0.0,
+        "results": results,
     }
 
 

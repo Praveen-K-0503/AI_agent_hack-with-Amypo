@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { getApiUrl } from "../config";
+import { useAuth } from "../context/AuthContext";
 import { AuraLogo } from "./AuraLogo";
 import {
   MessageSquare,
@@ -10,20 +11,26 @@ import {
   ShieldCheck,
   ShieldAlert,
   BookOpen,
+  Bookmark,
+  BookmarkCheck,
   Briefcase,
   CheckCircle2,
+  Clock,
+  X,
   XCircle,
   Copy,
   Check,
   ChevronDown,
   ChevronUp,
   Search,
+  Sparkles,
   GraduationCap,
   Trash2,
   ThumbsUp,
   ThumbsDown,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   ArrowUpRight,
 } from "lucide-react";
 
@@ -41,6 +48,7 @@ interface StudentItem {
   attendance_pct?: number;
   skills?: string[];
   coding_rating?: number;
+  is_live_account?: boolean;
 }
 
 interface CompanyItem {
@@ -58,6 +66,8 @@ interface GapCourse {
   title: string;
   targeted_skills?: string[];
   duration_weeks: number;
+  difficulty?: string;
+  domain?: string;
   syllabus_summary?: string;
 }
 
@@ -79,6 +89,8 @@ interface MatchResult {
   matched_skills: string[];
   missing_skills: string[];
   gap_courses: GapCourse[];
+  communication_score?: number | null;
+  ats_resume_score?: number | null;
 }
 
 interface AgentTraceStep {
@@ -108,9 +120,13 @@ interface ChatThread {
   messages: ChatMessage[];
 }
 
-const STORAGE_KEY = "aura_campus_chat_threads_v1";
+const LEGACY_STORAGE_KEY = "aura_campus_chat_threads_v1";
 
-const STARTER_PROMPTS = [
+function getStorageKey(accountKey: string): string {
+  return `amypo_chat_threads_v1:${accountKey}`;
+}
+
+const STUDENT_STARTER_PROMPTS = [
   {
     title: "Attendance Policy",
     prompt: "What is the minimum attendance required for semester exams?",
@@ -124,8 +140,27 @@ const STARTER_PROMPTS = [
     prompt: "Which course covers Docker and containerization?",
   },
   {
-    title: "Student Eligibility",
-    prompt: "Is STU001 eligible for Google?",
+    title: "My Account",
+    prompt: "Who am I and what can you help me with?",
+  },
+];
+
+const STAFF_STARTER_PROMPTS = [
+  {
+    title: "Top Performer",
+    prompt: "Find the best student overall across GPA, coding, and attendance.",
+  },
+  {
+    title: "Attendance Risk",
+    prompt: "Which students currently have low attendance below 75%?",
+  },
+  {
+    title: "Company Shortlist",
+    prompt: "Who is the best student for Google?",
+  },
+  {
+    title: "Cohort Summary",
+    prompt: "How many students are enrolled and what is the average GPA?",
   },
 ];
 
@@ -138,9 +173,10 @@ function createEmptyThread(): ChatThread {
   };
 }
 
-function loadThreads(): ChatThread[] {
+function loadThreads(storageKey: string): ChatThread[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -215,6 +251,18 @@ export interface QAPortalProps {
 }
 
 export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
+  const { operator } = useAuth();
+  const accountKey = operator?.id || operator?.username || "anonymous";
+  const storageKey = getStorageKey(accountKey);
+  const displayName = (operator?.full_name || operator?.username || "").trim();
+  const firstName = displayName ? displayName.split(/\s+/)[0] : "";
+  const isStaffRole =
+    operator?.role === "admin" ||
+    operator?.role === "faculty" ||
+    operator?.role === "placement_officer" ||
+    operator?.role === "security_analyst";
+  const starterPrompts = isStaffRole ? STAFF_STARTER_PROMPTS : STUDENT_STARTER_PROMPTS;
+
   const [subTab, setSubTab] = useState<"chat" | "placement" | "catalog">(initialSubTab);
 
   useEffect(() => {
@@ -222,9 +270,12 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   }, [initialSubTab]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
-  // Threads & active conversation
-  const [threads, setThreads] = useState<ChatThread[]>(() => loadThreads());
-  const [activeThreadId, setActiveThreadId] = useState<string>(() => loadThreads()[0].id);
+  // Threads & active conversation strictly scoped per authenticated account
+  const loadedKeyRef = useRef<string>(storageKey);
+  const [threads, setThreads] = useState<ChatThread[]>(() => loadThreads(storageKey));
+  const [activeThreadId, setActiveThreadId] = useState<string>(
+    () => loadThreads(storageKey)[0].id
+  );
 
   // Composer & streaming state
   const [input, setInput] = useState("");
@@ -244,9 +295,46 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   const [companies, setCompanies] = useState<CompanyItem[]>([]);
   const [courses, setCourses] = useState<GapCourse[]>([]);
   const [catalogSearch, setCatalogSearch] = useState("");
+  const [catalogLevel, setCatalogLevel] = useState("All");
+  const [catalogDomain, setCatalogDomain] = useState("All");
+  const [catalogSort, setCatalogSort] = useState<"default" | "short" | "long" | "az">("default");
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [activeCourse, setActiveCourse] = useState<GapCourse | null>(null);
+  const savedCoursesKey = `amypo_saved_courses_v1:${accountKey}`;
+  const [savedCourses, setSavedCourses] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`amypo_saved_courses_v1:${accountKey}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(savedCoursesKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setSavedCourses(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      setSavedCourses([]);
+    }
+  }, [savedCoursesKey]);
+  const toggleSaveCourse = (code: string) => {
+    setSavedCourses((prev) => {
+      const next = prev.includes(code) ? prev.filter((x) => x !== code) : [...prev, code];
+      try {
+        localStorage.setItem(savedCoursesKey, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const [selectedStudentId, setSelectedStudentId] = useState("");
   const [selectedCompanyId, setSelectedCompanyId] = useState("");
   const [matching, setMatching] = useState(false);
+  const [syncingLive, setSyncingLive] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [matchResult, setMatchResult] = useState<MatchResult | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState("");
@@ -254,14 +342,33 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   const activeThread =
     threads.find((t) => t.id === activeThreadId) || threads[0] || createEmptyThread();
 
-  // Persist threads
+  // Switch isolated chat store immediately whenever the signed-in account changes
   useEffect(() => {
+    if (loadedKeyRef.current === storageKey) return;
+    if (streamTimerRef.current) {
+      window.clearInterval(streamTimerRef.current);
+      streamTimerRef.current = null;
+    }
+    setStreamingMsgId(null);
+    setStreamedText("");
+    setInput("");
+    setExpandedSources({});
+    setExpandedTraces({});
+    const nextThreads = loadThreads(storageKey);
+    loadedKeyRef.current = storageKey;
+    setThreads(nextThreads);
+    setActiveThreadId(nextThreads[0].id);
+  }, [storageKey]);
+
+  // Persist threads strictly inside this account's own key
+  useEffect(() => {
+    if (loadedKeyRef.current !== storageKey) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(threads.slice(0, 20)));
+      localStorage.setItem(storageKey, JSON.stringify(threads.slice(0, 20)));
     } catch {
       // ignore
     }
-  }, [threads]);
+  }, [threads, storageKey]);
 
   // Ensure active thread always exists
   useEffect(() => {
@@ -402,16 +509,17 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
     setAsking(true);
     try {
       let payload: any;
+      const currentUserId = operator?.username || operator?.id || "anonymous";
       try {
         const res = await axios.post(getApiUrl("/api/v1/qa/chat"), {
           question: q,
-          user_id: "campus_portal_user",
+          user_id: currentUserId,
         });
         payload = res.data;
       } catch {
         const res = await axios.post(getApiUrl("/api/v1/ask"), {
           question: q,
-          user_id: "campus_portal_user",
+          user_id: currentUserId,
         });
         payload = res.data;
       }
@@ -419,6 +527,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
       const isBlocked =
         payload.decision === "block" ||
         ans.toLowerCase().includes("blocked by aura") ||
+        ans.toLowerCase().includes("blocked by amypo") ||
         ans.toLowerCase().includes("access restricted for your role");
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,
@@ -505,16 +614,18 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
     setTimeout(() => setCopiedId(null), 1500);
   };
 
-  const handleMatch = async () => {
-    if (!selectedStudentId || !selectedCompanyId) return;
+  const handleMatch = async (stuId?: string, cmpId?: string) => {
+    const sId = stuId ?? selectedStudentId;
+    const cId = cmpId ?? selectedCompanyId;
+    if (!sId || !cId) return;
     setMatching(true);
     setDataError("");
     try {
       const res = await axios.get<MatchResult>(
         getApiUrl(
           `/api/v1/placement/match?student_id=${encodeURIComponent(
-            selectedStudentId
-          )}&company_id=${encodeURIComponent(selectedCompanyId)}`
+            sId
+          )}&company_id=${encodeURIComponent(cId)}`
         )
       );
       setMatchResult(res.data);
@@ -525,15 +636,79 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
     }
   };
 
-  const filteredCourses = courses.filter((c) => {
-    const t = catalogSearch.toLowerCase();
-    return (
-      !t ||
-      c.course_code.toLowerCase().includes(t) ||
-      c.title.toLowerCase().includes(t) ||
-      (c.targeted_skills || []).some((s) => s.toLowerCase().includes(t))
-    );
-  });
+  const handleSyncLive = async () => {
+    setSyncingLive(true);
+    setDataError("");
+    try {
+      await axios.post(getApiUrl("/api/v1/placement/sync"));
+      const [sRes, cRes, crRes] = await Promise.all([
+        axios.get<StudentItem[]>(getApiUrl("/api/v1/placement/students?sync=true")),
+        axios.get<CompanyItem[]>(getApiUrl("/api/v1/placement/companies")),
+        axios.get<GapCourse[]>(getApiUrl("/api/v1/placement/gap-courses")),
+      ]);
+      setStudents(sRes.data);
+      setCompanies(cRes.data);
+      setCourses(crRes.data);
+      setLastSyncedAt(new Date().toLocaleTimeString());
+      const nextS = selectedStudentId || sRes.data[0]?.id || "";
+      const nextC = selectedCompanyId || cRes.data[0]?.id || "";
+      if (nextS && nextC) {
+        await handleMatch(nextS, nextC);
+      }
+    } catch {
+      setDataError("Unable to sync live placement records right now.");
+    } finally {
+      setSyncingLive(false);
+    }
+  };
+
+  // Auto-evaluate immediately whenever user opens Placement Match or switches selection
+  useEffect(() => {
+    if (subTab === "placement" && selectedStudentId && selectedCompanyId) {
+      handleMatch(selectedStudentId, selectedCompanyId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab, selectedStudentId, selectedCompanyId]);
+
+  const catalogDomains = [
+    "All",
+    ...Array.from(new Set(courses.map((c) => c.domain || "DSA & Core"))).sort(),
+  ];
+
+  const filteredCourses = courses
+    .filter((c) => {
+      const t = catalogSearch.trim().toLowerCase();
+      const matchSearch =
+        !t ||
+        c.course_code.toLowerCase().includes(t) ||
+        c.title.toLowerCase().includes(t) ||
+        (c.domain || "").toLowerCase().includes(t) ||
+        (c.targeted_skills || []).some((s) => s.toLowerCase().includes(t));
+      const matchLevel = catalogLevel === "All" || (c.difficulty || "Intermediate") === catalogLevel;
+      const matchDomain = catalogDomain === "All" || (c.domain || "DSA & Core") === catalogDomain;
+      const matchSaved = !savedOnly || savedCourses.includes(c.course_code);
+      return matchSearch && matchLevel && matchDomain && matchSaved;
+    })
+    .sort((a, b) => {
+      if (catalogSort === "short") return a.duration_weeks - b.duration_weeks;
+      if (catalogSort === "long") return b.duration_weeks - a.duration_weeks;
+      if (catalogSort === "az") return a.title.localeCompare(b.title);
+      return 0;
+    });
+
+  const resetCatalogFilters = () => {
+    setCatalogSearch("");
+    setCatalogLevel("All");
+    setCatalogDomain("All");
+    setCatalogSort("default");
+    setSavedOnly(false);
+  };
+
+  const askAboutCourse = (c: GapCourse) => {
+    setActiveCourse(null);
+    setSubTab("chat");
+    handleSend(`Tell me about ${c.title} (${c.course_code}), its required skills, duration, and how it helps placements.`);
+  };
 
   return (
     <div
@@ -634,7 +809,9 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
             style={{ borderTop: "1px solid var(--border)", color: "var(--text-muted)" }}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-[#0F6B5B] flex-shrink-0" />
-            <span>Private &amp; source-cited</span>
+            <span className="truncate">
+              {firstName ? `Private to ${firstName}` : "Private account history"}
+            </span>
           </div>
         </aside>
       )}
@@ -709,17 +886,21 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                   <div className="py-12 sm:py-16 flex flex-col items-center text-center">
                     <AuraLogo size={46} />
                     <h1 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-[#122620] mt-5">
-                      How can I help on campus today?
+                      {firstName
+                        ? `Hi ${firstName}, how can I help today?`
+                        : "How can I help on campus today?"}
                     </h1>
                     <p
                       className="text-[14.5px] mt-2 max-w-md"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      Ask about university policies, grading, course syllabi, or check student placement eligibility — grounded strictly in official records.
+                      {isStaffRole
+                        ? "Your private campus assistant for student analytics, attendance risk, placement shortlists, and institutional policies."
+                        : "Your private campus assistant for attendance rules, course syllabi, and placement eligibility — grounded in official records."}
                     </p>
 
                     <div className="grid sm:grid-cols-2 gap-3 w-full max-w-2xl mt-9">
-                      {STARTER_PROMPTS.map((sp) => (
+                      {starterPrompts.map((sp) => (
                         <button
                           key={sp.title}
                           onClick={() => handleSend(sp.prompt)}
@@ -1056,7 +1237,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
 
         {/* ── PLACEMENT MATCH VIEW ──────────────────────────────────────── */}
         {subTab === "placement" && (
-          <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6">
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-8 space-y-6">
             {dataError && (
               <div
                 className="px-4 py-3 rounded-lg text-[13px] font-medium"
@@ -1065,6 +1246,31 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                 {dataError}
               </div>
             )}
+
+            {/* Live Sync Status Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold bg-[#E3F4ED] text-[#0B5D40]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#1C8A43]" />
+                  Live Sync Active
+                </span>
+                <span style={{ color: "var(--text-secondary)" }}>
+                  <strong>{students.length}</strong> students (
+                  <strong>{students.filter((s) => s.is_live_account).length}</strong> live accounts) ·{" "}
+                  <strong>{companies.length}</strong> recruiters
+                  {lastSyncedAt ? ` · Synced ${lastSyncedAt}` : ""}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSyncLive}
+                disabled={syncingLive}
+                className="btn-ghost py-1.5 px-3 text-[12px]"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingLive ? "animate-spin" : ""}`} />
+                {syncingLive ? "Syncing…" : "Refresh Live Data"}
+              </button>
+            </div>
 
             <div
               className="rounded-xl p-5 grid sm:grid-cols-12 gap-4 items-end"
@@ -1082,7 +1288,8 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                 >
                   {students.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.id} — {s.name} ({s.gpa} GPA)
+                      {s.is_live_account ? "[LIVE] " : ""}
+                      {s.name} ({s.id}) — {Number(s.gpa).toFixed(2)} GPA
                     </option>
                   ))}
                 </select>
@@ -1106,7 +1313,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
               </div>
               <div className="sm:col-span-2">
                 <button
-                  onClick={handleMatch}
+                  onClick={() => handleMatch()}
                   disabled={matching || !selectedStudentId || !selectedCompanyId}
                   className="btn-primary w-full h-10 justify-center"
                 >
@@ -1190,6 +1397,28 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                     </div>
                   </div>
 
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <span className={`badge ${matchResult.eligibility_score >= 60 ? "badge-allow" : "badge-block"}`}>
+                      {matchResult.eligibility_score >= 60 ? "✓" : "✗"} Score ≥ 60%
+                    </span>
+                    <span className={`badge ${matchResult.meets_gpa_cutoff ? "badge-allow" : "badge-block"}`}>
+                      {matchResult.meets_gpa_cutoff ? "✓" : "✗"} GPA Cutoff
+                    </span>
+                    <span className={`badge ${matchResult.meets_attendance_cutoff ? "badge-allow" : "badge-block"}`}>
+                      {matchResult.meets_attendance_cutoff ? "✓" : "✗"} Attendance Cutoff
+                    </span>
+                    {matchResult.communication_score !== null && matchResult.communication_score !== undefined && (
+                      <span className="badge" style={{ background: "#E3F2EE", color: "#0F6B5B", border: "1px solid #B7DEC9" }}>
+                        Voice Comm: {matchResult.communication_score}/100
+                      </span>
+                    )}
+                    {matchResult.ats_resume_score !== null && matchResult.ats_resume_score !== undefined && (
+                      <span className="badge" style={{ background: "#FDF2DF", color: "#8A4F07", border: "1px solid #EBD0A2" }}>
+                        ATS Resume: {matchResult.ats_resume_score}/100
+                      </span>
+                    )}
+                  </div>
+
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
                       <div className="text-[12px] font-bold text-[#0B5D40] mb-2">
@@ -1252,6 +1481,29 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                           </div>
                           <div className="text-[13.5px] font-semibold text-[#122620] mt-1">
                             {gc.title}
+                          </div>
+                          <div className="flex items-center gap-2 mt-2.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCatalogSearch(gc.course_code);
+                                setSubTab("catalog");
+                              }}
+                              className="text-[11.5px] font-medium px-2.5 py-1 rounded-md bg-white text-[#122620] hover:bg-[#ECE7DC]"
+                              style={{ border: "1px solid var(--border)" }}
+                            >
+                              View course
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSubTab("chat");
+                                handleSend(`How does ${gc.title} (${gc.course_code}) help me qualify for ${matchResult.company_name}?`);
+                              }}
+                              className="text-[11.5px] font-semibold px-2.5 py-1 rounded-md bg-[#122620] text-[#F4F1EA] hover:bg-[#0F6B5B]"
+                            >
+                              Ask AI
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -1368,64 +1620,345 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
 
         {/* ── COURSE CATALOG VIEW ───────────────────────────────────────── */}
         {subTab === "catalog" && (
-          <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-5">
-            <div className="relative max-w-md">
-              <Search
-                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
-                style={{ color: "var(--text-muted)" }}
-              />
-              <input
-                type="text"
-                value={catalogSearch}
-                onChange={(e) => setCatalogSearch(e.target.value)}
-                placeholder="Search by course code, title, or skill…"
-                className="input-field pl-9 h-10"
-              />
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-7 space-y-5">
+            {/* Catalog Summary Header */}
+            <div
+              className="rounded-2xl p-5 bg-[#FAF8F4] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              style={{ border: "1px solid var(--border)" }}
+            >
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#0F6B5B]">
+                  AMYPO Curriculum Hub
+                </div>
+                <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-[#122620] mt-0.5">
+                  Interactive Course Catalog
+                </h2>
+                <p className="text-[12.5px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  Explore official certification tracks, filter by skill or difficulty, bookmark favorites, and ask the AI tutor about any course.
+                </p>
+              </div>
+              <div className="grid grid-cols-3 divide-x rounded-xl bg-white overflow-hidden flex-shrink-0" style={{ border: "1px solid var(--border)" }}>
+                <div className="px-4 py-2.5 text-center">
+                  <div className="text-[18px] font-bold text-[#122620]">{courses.length}</div>
+                  <div className="text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>Courses</div>
+                </div>
+                <div className="px-4 py-2.5 text-center">
+                  <div className="text-[18px] font-bold text-[#0F6B5B]">{Math.max(0, catalogDomains.length - 1)}</div>
+                  <div className="text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>Tracks</div>
+                </div>
+                <div className="px-4 py-2.5 text-center">
+                  <div className="text-[18px] font-bold text-[#B4690E]">{savedCourses.length}</div>
+                  <div className="text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>Saved</div>
+                </div>
+              </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredCourses.map((c) => (
-                <div
-                  key={c.course_code}
-                  className="rounded-xl p-5 flex flex-col justify-between bg-[#FAF8F4] hover:bg-white transition-colors"
-                  style={{ border: "1px solid var(--border)" }}
+            {/* Search, Difficulty, Sort & Saved Controls */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="relative flex-1 max-w-md">
+                <Search
+                  className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+                  style={{ color: "var(--text-muted)" }}
+                />
+                <input
+                  type="text"
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                  placeholder="Search by code, title, track, or skill…"
+                  className="input-field pl-9 h-10"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg p-0.5 bg-[#FAF8F4]" style={{ border: "1px solid var(--border)" }}>
+                  {["All", "Beginner", "Intermediate", "Advanced"].map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setCatalogLevel(lvl)}
+                      className="px-2.5 py-1.5 rounded-md text-[12px] font-medium transition-colors"
+                      style={{
+                        background: catalogLevel === lvl ? "#122620" : "transparent",
+                        color: catalogLevel === lvl ? "#F4F1EA" : "#3E524C",
+                      }}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+
+                <select
+                  value={catalogSort}
+                  onChange={(e) => setCatalogSort(e.target.value as any)}
+                  className="input-field h-9 py-0 px-3 text-[12px] w-auto"
+                  aria-label="Sort courses"
                 >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="mono text-[11.5px] font-bold text-[#0F6B5B]">
-                        {c.course_code}
-                      </span>
-                      <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                        {c.duration_weeks} wks
-                      </span>
-                    </div>
-                    <h3 className="text-[14.5px] font-semibold text-[#122620]">{c.title}</h3>
-                    <p
-                      className="text-[12.5px] mt-2 leading-relaxed"
-                      style={{ color: "var(--text-secondary)" }}
-                    >
-                      {c.syllabus_summary}
-                    </p>
-                  </div>
-                  {c.targeted_skills && c.targeted_skills.length > 0 && (
+                  <option value="default">Sort: Track</option>
+                  <option value="short">Shortest first</option>
+                  <option value="long">Longest first</option>
+                  <option value="az">Title A–Z</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => setSavedOnly((v) => !v)}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[12px] font-semibold transition-colors"
+                  style={{
+                    background: savedOnly ? "#FDF2DF" : "#FFFFFF",
+                    color: savedOnly ? "#8A4F07" : "#3E524C",
+                    border: `1px solid ${savedOnly ? "#EBD0A2" : "var(--border)"}`,
+                  }}
+                >
+                  <Bookmark className="w-3.5 h-3.5" />
+                  Saved ({savedCourses.length})
+                </button>
+              </div>
+            </div>
+
+            {/* Domain Filter Chips */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {catalogDomains.map((dom) => {
+                const active = catalogDomain === dom;
+                return (
+                  <button
+                    key={dom}
+                    type="button"
+                    onClick={() => setCatalogDomain(dom)}
+                    className="px-3 py-1 rounded-full text-[11.5px] font-medium transition-colors"
+                    style={{
+                      background: active ? "#E3F2EE" : "#FAF8F4",
+                      color: active ? "#0F6B5B" : "#3E524C",
+                      border: `1px solid ${active ? "#B7DEC9" : "var(--border)"}`,
+                      fontWeight: active ? 600 : 500,
+                    }}
+                  >
+                    {dom}
+                  </button>
+                );
+              })}
+              <span className="ml-auto text-[11.5px]" style={{ color: "var(--text-muted)" }}>
+                Showing {filteredCourses.length} of {courses.length}
+              </span>
+            </div>
+
+            {/* Course Grid or Empty State */}
+            {filteredCourses.length === 0 ? (
+              <div
+                className="rounded-xl p-10 text-center bg-[#FAF8F4] space-y-3"
+                style={{ border: "1px solid var(--border)" }}
+              >
+                <p className="text-[14px] font-semibold text-[#122620]">No courses match your current filters.</p>
+                <button
+                  type="button"
+                  onClick={resetCatalogFilters}
+                  className="btn-primary text-[12.5px] py-2 px-4"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-4">
+                {filteredCourses.map((c) => {
+                  const diff = c.difficulty || "Intermediate";
+                  const diffStyle =
+                    diff === "Beginner"
+                      ? { background: "#E3F4ED", color: "#0B5D40" }
+                      : diff === "Advanced"
+                      ? { background: "#122620", color: "#F4F1EA" }
+                      : { background: "#FDF2DF", color: "#8A4F07" };
+                  const isSaved = savedCourses.includes(c.course_code);
+
+                  return (
                     <div
-                      className="flex flex-wrap gap-1.5 mt-4 pt-3"
-                      style={{ borderTop: "1px solid var(--border)" }}
+                      key={c.course_code}
+                      className="rounded-xl p-5 flex flex-col justify-between bg-[#FAF8F4] hover:bg-white hover:shadow-sm transition-all"
+                      style={{ border: "1px solid var(--border)" }}
                     >
-                      {c.targeted_skills.map((s) => (
-                        <span
-                          key={s}
-                          className="text-[11px] font-medium px-2 py-0.5 rounded bg-white text-[#122620]"
-                          style={{ border: "1px solid var(--border)" }}
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="mono text-[11px] font-bold text-[#0F6B5B] truncate">
+                              {c.course_code}
+                            </span>
+                            <span
+                              className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                              style={diffStyle}
+                            >
+                              {diff}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleSaveCourse(c.course_code)}
+                            className="p-1 rounded-md hover:bg-[#ECE7DC] transition-colors flex-shrink-0"
+                            title={isSaved ? "Remove bookmark" : "Bookmark course"}
+                            aria-label={isSaved ? "Remove bookmark" : "Bookmark course"}
+                          >
+                            {isSaved ? (
+                              <BookmarkCheck className="w-4 h-4 text-[#B4690E]" />
+                            ) : (
+                              <Bookmark className="w-4 h-4 text-[#5E706A]" />
+                            )}
+                          </button>
+                        </div>
+
+                        <h3 className="text-[14.5px] font-semibold text-[#122620] leading-snug">
+                          {c.title}
+                        </h3>
+
+                        <div className="flex items-center gap-3 mt-1.5 text-[11.5px]" style={{ color: "var(--text-muted)" }}>
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {c.duration_weeks} weeks
+                          </span>
+                          <span>·</span>
+                          <span>{c.domain || "DSA & Core"}</span>
+                        </div>
+
+                        <p
+                          className="text-[12.5px] mt-2.5 leading-relaxed line-clamp-3"
+                          style={{ color: "var(--text-secondary)" }}
                         >
-                          {s}
+                          {c.syllabus_summary}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 pt-3 space-y-3" style={{ borderTop: "1px solid var(--border)" }}>
+                        {c.targeted_skills && c.targeted_skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {c.targeted_skills.slice(0, 4).map((s) => (
+                              <button
+                                key={s}
+                                type="button"
+                                onClick={() => setCatalogSearch(s)}
+                                className="text-[11px] font-medium px-2 py-0.5 rounded bg-white text-[#122620] hover:border-[#0F6B5B] transition-colors"
+                                style={{ border: "1px solid var(--border)" }}
+                                title={`Filter courses by ${s}`}
+                              >
+                                {s}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveCourse(c)}
+                            className="flex-1 py-1.5 px-2.5 rounded-lg text-[12px] font-medium bg-white text-[#122620] hover:bg-[#ECE7DC] transition-colors"
+                            style={{ border: "1px solid var(--border)" }}
+                          >
+                            View details
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => askAboutCourse(c)}
+                            className="flex-1 py-1.5 px-2.5 rounded-lg text-[12px] font-semibold bg-[#122620] text-[#F4F1EA] hover:bg-[#0F6B5B] inline-flex items-center justify-center gap-1 transition-colors"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            Ask AI
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Course Detail Modal */}
+            {activeCourse && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/45 backdrop-blur-sm p-4"
+                onClick={() => setActiveCourse(null)}
+              >
+                <div
+                  className="w-full max-w-lg rounded-2xl bg-white p-6 space-y-4 shadow-2xl"
+                  style={{ border: "1px solid var(--border)" }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="mono text-[11.5px] font-bold text-[#0F6B5B]">
+                          {activeCourse.course_code}
                         </span>
-                      ))}
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FAF8F4] border border-[#DDD6C8] text-[#3E524C]">
+                          {activeCourse.domain || "DSA & Core"}
+                        </span>
+                      </div>
+                      <h3 className="text-[19px] font-semibold text-[#122620] mt-1">
+                        {activeCourse.title}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveCourse(null)}
+                      className="p-1 text-[#5E706A] hover:text-[#122620]"
+                      aria-label="Close modal"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-[12px]" style={{ color: "var(--text-secondary)" }}>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-[#0F6B5B]" />
+                      {activeCourse.duration_weeks} weeks (~{Math.max(4, Math.round(activeCourse.duration_weeks * 0.75))} hrs/wk)
+                    </span>
+                    <span>·</span>
+                    <span>Level: <strong>{activeCourse.difficulty || "Intermediate"}</strong></span>
+                  </div>
+
+                  <p className="text-[13.5px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                    {activeCourse.syllabus_summary}
+                  </p>
+
+                  {activeCourse.targeted_skills && activeCourse.targeted_skills.length > 0 && (
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: "var(--text-muted)" }}>
+                        Targeted Skills
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeCourse.targeted_skills.map((s) => (
+                          <span
+                            key={s}
+                            className="px-2.5 py-1 rounded-md text-[12px] font-medium bg-[#E3F2EE] text-[#0F6B5B]"
+                          >
+                            {s}
+                          </span>
+                        ))}
+                      </div>
                     </div>
                   )}
+
+                  <div className="flex items-center justify-end gap-2 pt-2" style={{ borderTop: "1px solid var(--border)" }}>
+                    <button
+                      type="button"
+                      onClick={() => toggleSaveCourse(activeCourse.course_code)}
+                      className="btn-ghost text-[12.5px]"
+                    >
+                      {savedCourses.includes(activeCourse.course_code) ? (
+                        <>
+                          <BookmarkCheck className="w-3.5 h-3.5 text-[#B4690E]" /> Saved
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark className="w-3.5 h-3.5" /> Save course
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => askAboutCourse(activeCourse)}
+                      className="btn-primary text-[12.5px]"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" /> Ask AI Tutor
+                    </button>
+                  </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -85,8 +85,33 @@ export interface StudentProfileData {
   academic_period: string | null;
   current_cgpa: number | null;
   career_goal: string | null;
+  leetcode_username: string | null;
   bio: string | null;
   skills: StudentSkillItem[];
+}
+
+export interface LeetCodeStats {
+  linked?: boolean;
+  found: boolean;
+  username: string | null;
+  real_name?: string | null;
+  profile_url?: string;
+  ranking?: number | null;
+  reputation?: number;
+  total_solved?: number;
+  easy_solved?: number;
+  medium_solved?: number;
+  hard_solved?: number;
+  acceptance_rate?: number;
+  contest_rating?: number | null;
+  contest_global_ranking?: number | null;
+  attended_contests?: number;
+  top_percentage?: number | null;
+  badges?: string[];
+  recent_submissions?: { title: string; url: string | null; submitted_at: string | null }[];
+  fetched_at?: string;
+  error?: string;
+  message?: string;
 }
 
 export interface AcademicRecordItem {
@@ -124,15 +149,141 @@ export interface AcademicsResponse {
   attendance: AttendanceRecordItem[];
 }
 
+export interface AtsDimensionScore {
+  name: string;
+  score: number;
+  max: number;
+}
+
+export interface AtsRecommendation {
+  priority: "high" | "medium" | "low";
+  category: string;
+  message: string;
+}
+
 export interface ResumeAnalysis {
   target: string;
   score_label: string;
+  ats_score?: number;
+  grade?: string;
   keyword_coverage_pct: number;
   matched_keywords: string[];
   missing_keywords: string[];
   missing_sections: string[];
+  present_sections?: string[];
+  dimension_scores?: AtsDimensionScore[];
+  contact_detected?: {
+    email: boolean;
+    phone: boolean;
+    linkedin: boolean;
+    github: boolean;
+    leetcode: boolean;
+  };
+  word_count?: number;
+  bullet_count?: number;
+  metrics_count?: number;
+  action_verbs_found?: string[];
+  categories_covered?: number;
+  recommendations?: AtsRecommendation[];
   suggestions: string[];
   analyzed_at: string;
+}
+
+export interface VoiceAgentQuestion {
+  id: string;
+  category: string;
+  difficulty: string;
+  question: string;
+  criteria: string[];
+  spoken_prompt: string;
+}
+
+export interface VoiceSessionStartResponse {
+  agent: { id: string; name: string; role: string; responsibility: string };
+  candidate_name: string;
+  welcome_speech: string;
+  questions: VoiceAgentQuestion[];
+}
+
+export interface VoiceTurnResponse {
+  attempt_id: string;
+  category: string;
+  question_id: string;
+  question_text: string;
+  rubric_score: number;
+  max_score: number;
+  feedback: InterviewFeedback;
+  spoken_feedback: string;
+}
+
+export interface FinalEvaluationReport {
+  overall_score: number;
+  grade: string;
+  verdict: string;
+  voice: {
+    questions_answered: number;
+    avg_score: number;
+    concept_avg: number;
+    depth_avg: number;
+    structure_avg: number;
+  };
+  mcq: {
+    total: number;
+    correct: number;
+    accuracy_pct: number;
+    skill_breakdown: { skill: string; correct: number; attempted: number; accuracy_pct: number }[];
+  };
+  strengths: string[];
+  weak_areas: string[];
+  action_plan: string[];
+  spoken_summary: string;
+}
+
+export interface McqStats {
+  total_seen: number;
+  total_answered: number;
+  total_correct: number;
+  accuracy_pct: number;
+  student_skills: string[];
+  skill_breakdown: {
+    skill: string;
+    attempted: number;
+    correct: number;
+    accuracy_pct: number;
+  }[];
+}
+
+export interface McqQuestionItem {
+  attempt_id: string;
+  skill: string;
+  difficulty: string;
+  question: string;
+  options: string[];
+  source: string;
+}
+
+export interface McqGenerateResponse {
+  count: number;
+  focus_skill: string;
+  based_on_skills: string[];
+  previously_seen_excluded: number;
+  questions: McqQuestionItem[];
+}
+
+export interface McqSubmitResponse {
+  total: number;
+  correct: number;
+  accuracy_pct: number;
+  results: {
+    attempt_id: string;
+    skill: string;
+    question: string;
+    options: string[];
+    selected_index: number;
+    correct_index: number;
+    is_correct: boolean;
+    explanation: string;
+  }[];
 }
 
 export interface StudentResumeItem {
@@ -232,6 +383,16 @@ export const studentApi = {
     const { data } = await axios.put(getApiUrl("/api/v1/student/profile"), payload);
     return data;
   },
+  async getMyLeetCode(refresh = false): Promise<LeetCodeStats> {
+    const { data } = await axios.get(getApiUrl(`/api/v1/student/leetcode?refresh=${refresh}`));
+    return data;
+  },
+  async lookupLeetCode(username: string, refresh = false): Promise<LeetCodeStats> {
+    const { data } = await axios.get(
+      getApiUrl(`/api/v1/student/leetcode/${encodeURIComponent(username)}?refresh=${refresh}`)
+    );
+    return data;
+  },
   async upsertSkill(skill_name: string, proficiency: "beginner" | "intermediate" | "advanced"): Promise<StudentSkillItem> {
     const { data } = await axios.post(getApiUrl("/api/v1/student/skills"), { skill_name, proficiency });
     return data;
@@ -321,6 +482,43 @@ export const studentApi = {
   },
   async getInterviewAttempts(limit = 20, offset = 0): Promise<{ total: number; items: InterviewAttempt[] }> {
     const { data } = await axios.get(getApiUrl(`/api/v1/student/interviews/attempts?limit=${limit}&offset=${offset}`));
+    return data;
+  },
+  async getMcqStats(): Promise<McqStats> {
+    const { data } = await axios.get(getApiUrl("/api/v1/student/mcqs/stats"));
+    return data;
+  },
+  async generateMcqs(count = 5, focus_skill?: string): Promise<McqGenerateResponse> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/mcqs/generate"), {
+      count,
+      focus_skill: focus_skill && focus_skill !== "auto" ? focus_skill : undefined,
+    });
+    return data;
+  },
+  async submitMcqs(answers: { attempt_id: string; selected_index: number }[]): Promise<McqSubmitResponse> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/mcqs/submit"), { answers });
+    return data;
+  },
+  async startVoiceAgent(count = 3, category = "all"): Promise<VoiceSessionStartResponse> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/interview-agent/start"), {
+      count,
+      category,
+    });
+    return data;
+  },
+  async submitVoiceTurn(question_id: string, answer_text: string, is_last: boolean): Promise<VoiceTurnResponse> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/interview-agent/turn"), {
+      question_id,
+      answer_text,
+      is_last,
+    });
+    return data;
+  },
+  async getFinalEvaluation(voice_attempt_ids: string[], mcq_attempt_ids: string[]): Promise<FinalEvaluationReport> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/interview-agent/final-report"), {
+      voice_attempt_ids,
+      mcq_attempt_ids,
+    });
     return data;
   },
 };

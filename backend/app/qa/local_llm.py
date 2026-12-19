@@ -52,12 +52,13 @@ class LocalLLMEngine:
                 import torch
                 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-                logger.info("Loading local open-weight LLM '%s'...", self.model_id)
-                self._tokenizer = AutoTokenizer.from_pretrained(self.model_id)
+                logger.info("Loading cached local open-weight LLM '%s'...", self.model_id)
+                self._tokenizer = AutoTokenizer.from_pretrained(self.model_id, local_files_only=True)
                 self._model = AutoModelForCausalLM.from_pretrained(
                     self.model_id,
                     torch_dtype=torch.float32,
                     low_cpu_mem_usage=True,
+                    local_files_only=True,
                 )
                 self._model.eval()
                 logger.info("Local LLM '%s' ready on CPU.", self.model_id)

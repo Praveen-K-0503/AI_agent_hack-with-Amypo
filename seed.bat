@@ -1,23 +1,30 @@
 @echo off
 setlocal
 
-title AURA - Multi-Agent Traffic Simulator
+title AMYPO Campus - Multi-Agent & Portal Data Seeder
 
 echo =====================================================================
-echo   AURA: Multi-Agent Traffic Simulator & Seeder
+echo   AMYPO Campus: Multi-Agent Traffic & Portal Data Seeder
 echo =====================================================================
 echo.
 
 set ROOT_DIR=%~dp0
 set VENV_PY=%ROOT_DIR%.venv\Scripts\python.exe
 
-if not exist "%VENV_PY%" (
-    echo [ERROR] Virtual environment python not found at: %VENV_PY%
-    pause
-    exit /b 1
+if exist "%VENV_PY%" (
+    set "PY_CMD=%VENV_PY%"
+) else (
+    where py >nul 2>nul
+    if %errorlevel% equ 0 (
+        set "PY_CMD=py -3.11"
+    ) else (
+        set "PY_CMD=python"
+    )
 )
 
-echo Streaming simulated traffic from ResearchAgent, DeveloperAgent, and OperationsAgent...
 cd /d "%ROOT_DIR%backend"
-"%VENV_PY%" scripts\seed_data.py
+echo [1/2] Seeding Student & Faculty Portal demo records...
+%PY_CMD% scripts\seed_portal_demo.py
+echo [2/2] Streaming simulated multi-agent traffic...
+%PY_CMD% scripts\seed_data.py
 pause

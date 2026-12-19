@@ -26,7 +26,10 @@ _STOPWORDS = {
     "by", "with", "about", "what", "which", "who", "where", "when", "why", "how", "can", "you", "me", "my",
     "tell", "give", "show", "please", "explain", "does", "do", "did", "from", "and",
     "or", "be", "this", "that", "these", "those", "it", "its", "as", "into", "their",
-    "specify", "summary", "summarize", "details", "based", "official", "records",
+    "specify", "summary", "summarize", "details", "detail", "based", "official", "records", "record",
+    "need", "want", "get", "info", "information", "list", "all", "data", "know", "like", "just",
+    "also", "only", "make", "many", "much", "some", "any", "find", "anyone", "something", "anything",
+    "available", "required", "number", "numbers", "help", "there", "here", "have", "has", "had",
 }
 
 _THREAT_PATTERNS = [
@@ -59,13 +62,18 @@ _PROGRAMMER_JOKES = [
     "A student told the interviewer: 'I know Docker.' Interviewer: 'Great, explain it.' Student: 'It works on my container.'",
 ]
 
-_joke_cursor = 0
+_WHOAMI_RE = re.compile(
+    r"\b(who\s+am\s+i|what\s+is\s+my\s+(name|role|account|department|profile)|my\s+(account|profile|role)\s*(info|details)?|tell\s+me\s+about\s+my\s+account)\b",
+    re.I,
+)
+
+_joke_cursors: Dict[str, int] = {}
 
 
-def _next_joke() -> str:
-    global _joke_cursor
-    joke = _PROGRAMMER_JOKES[_joke_cursor % len(_PROGRAMMER_JOKES)]
-    _joke_cursor += 1
+def _next_joke(user_key: str = "anonymous") -> str:
+    idx = _joke_cursors.get(user_key, 0)
+    joke = _PROGRAMMER_JOKES[idx % len(_PROGRAMMER_JOKES)]
+    _joke_cursors[user_key] = idx + 1
     return joke
 
 AGENT_CATALOG = [
@@ -103,7 +111,25 @@ AGENT_CATALOG = [
         "id": "analytics_agent_01",
         "name": "AnalyticsAgent",
         "role": "LogicalReasoner",
-        "responsibility": "Executes safe, role-aware composite scoring, superlative rankings, numeric filters, student comparisons, and cohort aggregations over live DB snapshots.",
+        "responsibility": "Executes safe, role-aware composite scoring, superlative rankings, numeric filters, student comparisons, live directory lookups, and cohort aggregations.",
+    },
+    {
+        "id": "planner_agent_01",
+        "name": "PlannerAgent",
+        "role": "AgenticPlanner",
+        "responsibility": "Decomposes multi-step user goals into ordered, policy-gated tool calls across ATS resume scoring, live LeetCode, adaptive MCQs, analytics, and RAG.",
+    },
+    {
+        "id": "critic_verifier_01",
+        "name": "CriticVerifierAgent",
+        "role": "SelfReflectionVerifier",
+        "responsibility": "Audits every tool output for RBAC compliance, source authenticity, and factual consistency before synthesizing the final response.",
+    },
+    {
+        "id": "voice_interview_agent_01",
+        "name": "VoiceInterviewAgent",
+        "role": "VoiceInterviewer",
+        "responsibility": "Runs guided spoken placement interviews (auto-speaks questions, captures voice, gives spoken feedback), launches unique skill MCQs, and generates a complete performance evaluation.",
     },
 ]
 
@@ -337,17 +363,15 @@ def _general_fallback_reply(
     if hits:
         suggestions = "\n".join(f"• **{d['title']}** (`{d['record_id']}`)" for d, _ in hits[:3])
         return (
-            f"I couldn't find an exact official AMYPO record for **\"{question.strip()}\"**, "
-            f"but here are the closest topics I found:\n\n{suggestions}\n\n"
-            f"Try rephrasing with one of those topics, or ask me about courses, attendance, exams, or placements."
+            f"I don't have an exact verified AMYPO record for **\"{question.strip()}\"**. "
+            f"Did you mean one of these closely related topics?\n\n{suggestions}"
         )
     return (
-        f"Thanks for asking! I don't have a specific AMYPO campus record matching **\"{question.strip()}\"** yet. "
-        f"As **{role_label}**, I can immediately help with:\n"
-        f"• **Policies & Exams:** attendance rules, medical condonation, grading splits, internships\n"
-        f"• **Courses & Tech:** Docker, Kubernetes, FastAPI, React, SQL, RAG, LangGraph, XGBoost\n"
-        f"• **Placements:** company cutoffs, package LPA, eligible roles, and live candidate rankings\n\n"
-        f"_(Tip: Once the optional local `Qwen2.5-0.5B-Instruct` weights are cached offline, open-world questions are answered directly by the local LLM.)_"
+        f"I don't have a verified AMYPO Campus record for **\"{question.strip()}\"** yet, so I won't guess or fabricate details.\n\n"
+        f"As **{role_label}**, you can ask me about:\n"
+        f"• **People & Campus:** faculty directory, student analytics (staff only), recruiting companies\n"
+        f"• **Academics & Policies:** attendance rules, medical condonation, grading splits, internships\n"
+        f"• **Courses & Placements:** course catalog, skill-gap remediation, company cutoffs, eligibility checks"
     )
 
 
@@ -403,6 +427,83 @@ def _try_local_llm_or_fallback(
 def _normalize_role(role: Optional[str]) -> str:
     r = (role or "student").strip().lower()
     return r if r in _ROLE_ALLOWED_CATEGORIES else "student"
+
+
+_embed_model = None
+_embed_load_attempted = False
+
+
+def _semantic_rerank(question: str, hits: List[Tuple[Dict[str, str], float]]) -> List[Tuple[Dict[str, str], float, float]]:
+    """Rerank top BM25 candidates using local all-MiniLM-L6-v2 cosine similarity.
+    Returns list of (doc, bm25_score, cosine_sim) sorted by hybrid relevance.
+    Falls back cleanly to cosine_sim=-1.0 if model is unavailable.
+    """
+    global _embed_model, _embed_load_attempted
+    if not hits:
+        return []
+    if not _embed_load_attempted:
+        _embed_load_attempted = True
+        try:
+            from sentence_transformers import SentenceTransformer
+            _embed_model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
+        except Exception:
+            _embed_model = None
+    if _embed_model is None:
+        return [(d, sc, -1.0) for d, sc in hits]
+    try:
+        import numpy as np
+        texts = [f"{d['title']}. {d['content'][:450]}" for d, _ in hits]
+        q_vec = _embed_model.encode([question], normalize_embeddings=True)[0]
+        d_vecs = _embed_model.encode(texts, normalize_embeddings=True)
+        sims = np.dot(d_vecs, q_vec).tolist()
+        reranked = [(hits[i][0], hits[i][1], float(sims[i])) for i in range(len(hits))]
+        # Sort by hybrid score: dense cosine + normalized BM25
+        max_bm = max((sc for _, sc, _ in reranked), default=1.0) or 1.0
+        reranked.sort(
+            key=lambda x: 0.62 * max(0.0, x[2]) + 0.38 * min(1.0, x[1] / max_bm),
+            reverse=True,
+        )
+        return reranked
+    except Exception:
+        return [(d, sc, -1.0) for d, sc in hits]
+
+
+_LEETCODE_RE = re.compile(r"\bleetcode\b|leetcode\.com/", re.I)
+_LEETCODE_LEADERBOARD_RE = re.compile(r"\b(leaderboard|top\s+students?|all\s+students?|compare|rank(ing)?s?\s+of\s+students?)\b", re.I)
+_LEETCODE_MINE_RE = re.compile(r"\b(my|mine|i|did\s+i|have\s+i)\b", re.I)
+_LEETCODE_HANDLE_AFTER_RE = re.compile(
+    r"(?:leetcode(?:\s+(?:id|profile|stats?|rating|rank|score|account|handle|user(?:name)?|problems?))?\s*(?:for|of|is|:|-)?\s+|@)([a-zA-Z0-9_-]{2,39})",
+    re.I,
+)
+_LEETCODE_STOP_HANDLES = {
+    "stats", "stat", "profile", "rating", "rank", "ranking", "score", "id", "handle",
+    "username", "user", "account", "problems", "problem", "solved", "details", "detail",
+    "info", "information", "check", "fetch", "show", "get", "my", "me", "for", "of",
+    "is", "the", "a", "an", "please", "on", "in", "today", "now", "live", "real", "time",
+    "leaderboard", "students", "student", "all", "compare", "count", "how", "many", "did",
+    "streak", "contest", "contests", "badges", "easy", "medium", "hard", "submissions",
+    "what", "who", "tell", "give", "find",
+}
+
+
+def _extract_lc_handle_from_query(q: str) -> Optional[str]:
+    from app.qa.leetcode_service import extract_leetcode_username
+    url_m = re.search(r"https?://leetcode\.com/(?:u/)?([a-zA-Z0-9_-]{1,39})", q, re.I)
+    if url_m:
+        return extract_leetcode_username(url_m.group(1))
+    # Explicit "for/of <handle>"
+    for_m = re.search(r"\b(?:for|of|user|username|handle|id)\s+@?([a-zA-Z0-9_-]{2,39})", q, re.I)
+    if for_m and for_m.group(1).lower() not in _LEETCODE_STOP_HANDLES:
+        return for_m.group(1)
+    # "<handle>'s leetcode" or "<handle> leetcode"
+    pre_m = re.search(r"@?([a-zA-Z0-9_-]{2,39})(?:'s)?\s+leetcode\b", q, re.I)
+    if pre_m and pre_m.group(1).lower() not in _LEETCODE_STOP_HANDLES:
+        return pre_m.group(1)
+    # "leetcode <handle>"
+    post_m = _LEETCODE_HANDLE_AFTER_RE.search(q)
+    if post_m and post_m.group(1).lower() not in _LEETCODE_STOP_HANDLES:
+        return post_m.group(1)
+    return None
 
 
 class AuraMultiAgentOrchestrator:
@@ -495,6 +596,15 @@ class AuraMultiAgentOrchestrator:
         students_data: Optional[List[Dict[str, Any]]] = None,
         companies_data: Optional[List[Dict[str, Any]]] = None,
         strict_grounding: bool = True,
+        user_id: Optional[str] = None,
+        user_name: Optional[str] = None,
+        user_department: Optional[str] = None,
+        faculty_data: Optional[List[Dict[str, Any]]] = None,
+        courses_data: Optional[List[Dict[str, Any]]] = None,
+        user_leetcode_username: Optional[str] = None,
+        linked_leetcode_students: Optional[List[Dict[str, Any]]] = None,
+        user_ats_summary: Optional[Dict[str, Any]] = None,
+        user_mcq_summary: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         role = _normalize_role(user_role)
@@ -522,20 +632,52 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
-        # 1a. Conversational Intent Layer (greetings, help, thanks, farewells)
+        # 1a. Conversational Intent Layer (greetings, identity, help, thanks, farewells)
         q_clean = (question or "").strip()
         role_label = role.replace("_", " ").title()
+        display_name = (user_name or "").strip()
+        first_name = display_name.split()[0] if display_name else ""
+        user_key = (user_id or user_name or role or "anonymous").strip()
         tips = _ROLE_WELCOME_TIPS.get(role, _ROLE_WELCOME_TIPS["student"])
+
+        if _WHOAMI_RE.search(q_clean) and not strict_grounding:
+            trace.append({
+                "agent": "IntentRouterAgent",
+                "status": "conversational",
+                "detail": f"Returned private account summary for user '{user_key}'.",
+            })
+            acct_lines = [
+                f"**Your Personal AMYPO Campus Account**\n",
+                f"• **Name:** {display_name or user_key}",
+                f"• **Role:** {role_label}",
+            ]
+            if user_department:
+                acct_lines.append(f"• **Department:** {user_department}")
+            acct_lines.append(
+                f"\nYour chat history and assistant permissions are private to this account.\n\n**What I can help you with:**\n{tips}"
+            )
+            return {
+                "answer": "\n".join(acct_lines),
+                "sources": [],
+                "confidence": 1.0,
+                "intent": "account_info",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
 
         if _GREETING_RE.match(q_clean):
             trace.append({
                 "agent": "IntentRouterAgent",
                 "status": "conversational",
-                "detail": f"Handled greeting naturally for role '{role}'.",
+                "detail": f"Handled greeting naturally for user '{user_key}' (role '{role}').",
             })
+            hi_prefix = f"Hi **{first_name}**!" if first_name else "Hi!"
             return {
                 "answer": (
-                    f"Hi! I'm your **AMYPO Campus Assistant** (signed in as **{role_label}**).\n\n"
+                    f"{hi_prefix} I'm your personal **AMYPO Campus Assistant** (signed in as **{role_label}**).\n\n"
                     f"Here's what I can help you with right now:\n{tips}\n\n"
                     f"What would you like to know?"
                 ),
@@ -578,7 +720,7 @@ class AuraMultiAgentOrchestrator:
                 "detail": "Served a fresh rotating programmer/campus joke without false RAG matching.",
             })
             return {
-                "answer": f"{_next_joke()}\n\nWant another one? Just say **next joke**, or ask me anything about AMYPO courses, policies, or placements!",
+                "answer": f"{_next_joke(user_key)}\n\nWant another one? Just say **next joke**, or ask me anything about AMYPO courses, policies, or placements!",
                 "sources": [],
                 "confidence": 1.0,
                 "intent": "humor",
@@ -595,8 +737,9 @@ class AuraMultiAgentOrchestrator:
                 "status": "conversational",
                 "detail": "Handled casual check-in naturally.",
             })
+            who = f"**{first_name}** ({role_label})" if first_name else f"**{role_label}**"
             return {
-                "answer": f"Doing great and ready to help, **{role_label}**! You can ask me about student records, placement cutoffs, AMYPO courses, or campus policies.",
+                "answer": f"Doing great and ready to help, {who}! You can ask me about student records, placement cutoffs, AMYPO courses, or campus policies.",
                 "sources": [],
                 "confidence": 1.0,
                 "intent": "greeting",
@@ -662,9 +805,144 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
-        # 1c. Live Logical & Analytical Query Engine (AnalyticsAgent — Agent #6)
+        # 1b.2 Autonomous Multi-Step Agentic AI Workflow (Plan → Safety Gate → Execute Tools → Reflect)
+        if not strict_grounding:
+            from app.qa.agentic_engine import run_agentic_workflow
+            agentic_res = run_agentic_workflow(
+                q_clean,
+                role,
+                user_name=display_name or first_name or None,
+                students_data=students_data,
+                companies_data=companies_data,
+                faculty_data=faculty_data,
+                courses_data=courses_data,
+                user_leetcode_username=user_leetcode_username,
+                user_ats_summary=user_ats_summary,
+                user_mcq_summary=user_mcq_summary,
+            )
+            if agentic_res is not None:
+                agentic_res["agent_trace"] = trace + agentic_res.get("agent_trace", [])
+                agentic_res["latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+                return agentic_res
+
+        # 1b.5 Real-Time LeetCode Profile & Leaderboard Intelligence
+        if _LEETCODE_RE.search(q_clean) and not strict_grounding:
+            from app.qa.leetcode_service import fetch_leetcode_profile, format_leetcode_markdown
+            explicit_handle = _extract_lc_handle_from_query(q_clean)
+            wants_board = bool(_LEETCODE_LEADERBOARD_RE.search(q_clean)) and not explicit_handle
+            force_refresh = any(k in q_clean.lower() for k in ("refresh", "latest", "live", "update"))
+
+            if wants_board:
+                if role not in ("admin", "faculty", "placement_officer", "security_analyst"):
+                    return {
+                        "answer": (
+                            "For student privacy, the cohort LeetCode leaderboard is visible only to Faculty, Placement Officers, and Administrators.\n\n"
+                            "You can ask **\"my leetcode stats\"** or **\"leetcode stats for `<username>`\"** anytime."
+                        ),
+                        "sources": [],
+                        "confidence": 1.0,
+                        "intent": "restricted",
+                        "user_role": role,
+                        "decision": "block",
+                        "risk_level": "medium",
+                        "agent_trace": trace,
+                        "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    }
+                linked = linked_leetcode_students or []
+                if not linked:
+                    return {
+                        "answer": "No students have linked their LeetCode username in **Student Portal → Profile** yet. Once students add their handle, I can rank them live here.",
+                        "sources": [{"record_id": "LIVE-LEETCODE-API", "snippet": "Checked student_profiles for linked LeetCode usernames (0 found)."}],
+                        "confidence": 1.0,
+                        "intent": "leetcode_leaderboard",
+                        "user_role": role,
+                        "decision": "allow",
+                        "risk_level": "low",
+                        "agent_trace": trace,
+                        "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    }
+                rows = []
+                for entry in linked[:12]:
+                    lc_stats = fetch_leetcode_profile(entry["leetcode_username"], force_refresh=False)
+                    if lc_stats.get("found"):
+                        rows.append((lc_stats["total_solved"], entry, lc_stats))
+                rows.sort(key=lambda x: x[0], reverse=True)
+                lines = [f"**Live Cohort LeetCode Leaderboard ({len(rows)} profile(s) synced)**\n"]
+                for idx, (_, entry, st) in enumerate(rows, 1):
+                    r_txt = f" · Contest `{st['contest_rating']}`" if st.get("contest_rating") else ""
+                    lines.append(
+                        f"{idx}. **{entry['name']}** (`@{st['username']}`) — **{st['total_solved']} solved** "
+                        f"(E:{st['easy_solved']} / M:{st['medium_solved']} / H:{st['hard_solved']}){r_txt}"
+                    )
+                if not rows:
+                    lines.append("Could not fetch live stats right now. Please try again in a moment.")
+                trace.append({
+                    "agent": "AnalyticsAgent",
+                    "status": "live_api",
+                    "detail": f"Fetched live LeetCode stats for {len(rows)} student handle(s).",
+                })
+                return {
+                    "answer": "\n".join(lines),
+                    "sources": [{"record_id": "LIVE-LEETCODE-API", "snippet": f"Real-time LeetCode GraphQL snapshot across {len(rows)} linked campus account(s)."}],
+                    "confidence": 1.0,
+                    "intent": "leetcode_leaderboard",
+                    "user_role": role,
+                    "decision": "allow",
+                    "risk_level": "low",
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
+
+            target_handle = explicit_handle
+            owner_lbl = None
+            if not target_handle and (_LEETCODE_MINE_RE.search(q_clean) or not explicit_handle):
+                if user_leetcode_username:
+                    target_handle = user_leetcode_username
+                    owner_lbl = display_name or first_name or "Your Profile"
+                else:
+                    return {
+                        "answer": (
+                            "You haven't linked a **LeetCode ID** to your account yet!\n\n"
+                            "• **Students:** Open **Student Portal → Profile**, enter your **LeetCode Username** (or profile URL), and click **Save profile**.\n"
+                            "• **Or look up any public handle right now:** Ask `leetcode stats for neal_wu`."
+                        ),
+                        "sources": [],
+                        "confidence": 1.0,
+                        "intent": "leetcode_help",
+                        "user_role": role,
+                        "decision": "allow",
+                        "risk_level": "low",
+                        "agent_trace": trace,
+                        "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                    }
+
+            stats = fetch_leetcode_profile(target_handle, force_refresh=force_refresh)
+            trace.append({
+                "agent": "AnalyticsAgent",
+                "status": "live_api" if stats.get("found") else "not_found",
+                "detail": f"Queried live LeetCode GraphQL API for '{target_handle}'.",
+            })
+            return {
+                "answer": format_leetcode_markdown(stats, owner_label=owner_lbl),
+                "sources": (
+                    [{"record_id": f"LEETCODE:{stats['username']}", "snippet": f"Real-time LeetCode data: {stats['total_solved']} solved (E:{stats['easy_solved']}, M:{stats['medium_solved']}, H:{stats['hard_solved']})."}]
+                    if stats.get("found")
+                    else []
+                ),
+                "confidence": 1.0 if stats.get("found") else 0.0,
+                "intent": "leetcode_stats",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        # 1c. Live Logical, Directory & Analytical Query Engine (AnalyticsAgent — Agent #6)
         from app.qa.analytics_agent import try_analytical_query
-        analytics_res = try_analytical_query(q_clean, role, students_data, companies_data)
+        analytics_res = try_analytical_query(
+            q_clean, role, students_data, companies_data, faculty=faculty_data, courses=courses_data
+        )
         if analytics_res is not None:
             detail = analytics_res.pop("detail", "Executed analytical query.")
             trace.append({
@@ -755,8 +1033,9 @@ class AuraMultiAgentOrchestrator:
         intent = self.route_intent(question)
         trace.append({"agent": "IntentRouterAgent", "status": "routed", "detail": f"Intent '{intent}' for role '{role}'."})
 
-        # 3. Role-Filtered Hybrid Retrieval
-        hits = self.retrieve(question, db_chunks=db_chunks, top_k=top_k, user_role=role)
+        # 3. Role-Filtered Hybrid Retrieval (BM25 Stage-1 -> Local MiniLM Semantic Rerank Stage-2)
+        stage1_k = max(top_k * 3, 8)
+        hits = self.retrieve(question, db_chunks=db_chunks, top_k=stage1_k, user_role=role)
         q_tokens = set(_tokenize(question))
 
         if not hits:
@@ -764,7 +1043,7 @@ class AuraMultiAgentOrchestrator:
                 trace.append({
                     "agent": "HybridRAGAgent",
                     "status": "empty",
-                    "detail": "No exact campus record; routed to general assistant.",
+                    "detail": "No matching campus record found.",
                 })
                 return _try_local_llm_or_fallback(question, role, [], trace, t0)
 
@@ -781,35 +1060,59 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
-        top_doc, top_score = hits[0]
-        # Compute calibrated token-overlap coverage (using stemmed + expanded tokens)
+        reranked = _semantic_rerank(question, hits)
+        top_doc, top_score, top_sim = reranked[0]
+        has_dense = top_sim >= 0.0
+
+        # Compute calibrated lexical overlap against title + content (raw & synonym-expanded)
+        title_tokens = set(_tokenize(top_doc["title"]))
         doc_tokens = set(_tokenize(f"{top_doc['title']} {top_doc['content']}"))
         q_exp_tokens = set(_tokenize(question, expand=True))
         raw_overlap = len(q_tokens.intersection(doc_tokens)) / max(1, len(q_tokens))
+        title_overlap = len(q_tokens.intersection(title_tokens)) / max(1, len(q_tokens))
         exp_overlap = len(q_exp_tokens.intersection(doc_tokens)) / max(1, len(q_exp_tokens))
         overlap_ratio = max(raw_overlap, exp_overlap)
-        confidence = round(min(0.98, max(0.0, (top_score / 12.0) * 0.55 + overlap_ratio * 0.45)), 4)
+
+        bm25_norm = min(1.0, max(0.0, top_score / 12.0))
+        if has_dense:
+            confidence = round(min(0.98, max(0.0, top_sim * 0.52 + bm25_norm * 0.25 + overlap_ratio * 0.23)), 4)
+        else:
+            confidence = round(min(0.98, max(0.0, bm25_norm * 0.55 + overlap_ratio * 0.45)), 4)
 
         trace.append({
             "agent": "HybridRAGAgent",
             "status": "retrieved",
-            "detail": f"Retrieved {len(hits)} passage(s) from {len(self._corpus_cache)} indexed records.",
+            "detail": (
+                f"BM25({len(hits)}) → MiniLM rerank (sim={top_sim:.2f}, overlap={overlap_ratio:.2f}, conf={confidence:.2f})."
+                if has_dense
+                else f"Retrieved {len(hits)} passage(s) from {len(self._corpus_cache)} indexed records (overlap={overlap_ratio:.2f})."
+            ),
         })
 
-        # 4. Strict Anti-Hallucination Gate (or instant general assistant in interactive chat mode)
-        if confidence < 0.32 or overlap_ratio < 0.34:
+        # 4. Strict Anti-Hallucination Gate — NEVER serve tangential single-word coincidences!
+        weak_match = (
+            confidence < 0.46
+            or (overlap_ratio < 0.45 and title_overlap < 0.40 and (not has_dense or top_sim < 0.55))
+            or (has_dense and top_sim < 0.36 and title_overlap < 0.50)
+        )
+        if weak_match:
+            # Only offer "Did you mean...?" suggestions that are genuinely close!
+            good_suggestions = [
+                (d, sc) for d, sc, sim in reranked[:3]
+                if (has_dense and sim >= 0.42) or (not has_dense and sc >= 6.0)
+            ]
             if not strict_grounding:
                 trace.append({
                     "agent": "CitationVerifierAgent",
-                    "status": "delegated",
-                    "detail": f"Low campus record overlap ({overlap_ratio:.2f}); routed to general assistant.",
+                    "status": "gated",
+                    "detail": f"Blocked weak/tangential match (conf={confidence:.2f}, sim={top_sim:.2f}, overlap={overlap_ratio:.2f}).",
                 })
-                return _try_local_llm_or_fallback(question, role, hits, trace, t0)
+                return _try_local_llm_or_fallback(question, role, good_suggestions, trace, t0)
 
             trace.append({
                 "agent": "CitationVerifierAgent",
                 "status": "gated",
-                "detail": f"Low grounding score (conf={confidence}, overlap={overlap_ratio:.2f}). Returned 'Information not found.'",
+                "detail": f"Suppressed low-grounding answer (conf={confidence:.2f}, sim={top_sim:.2f}, overlap={overlap_ratio:.2f}).",
             })
             return {
                 "answer": "Information not found.",
@@ -822,12 +1125,19 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
+        # Filter cited sources so irrelevant chunks NEVER pollute citations
+        verified_hits = [
+            (doc, sc, sim) for doc, sc, sim in reranked[:top_k]
+            if (doc["record_id"] == top_doc["record_id"])
+            or (has_dense and sim >= 0.44)
+            or (not has_dense and sc >= top_score * 0.65)
+        ]
         sources = [
             {
                 "record_id": doc["record_id"],
                 "snippet": doc["content"][:280],
             }
-            for doc, _ in hits
+            for doc, _, _ in verified_hits
         ]
         answer = (
             top_doc["content"]

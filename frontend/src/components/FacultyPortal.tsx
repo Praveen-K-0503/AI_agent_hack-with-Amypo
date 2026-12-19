@@ -254,7 +254,7 @@ export function FacultyPortal() {
             </button>
             <div className="min-w-0">
               <h1 className="text-[16px] font-semibold text-[#122620] truncate">{pageTitle}</h1>
-              <p className="text-[11px] text-[#5C6E68] hidden sm:block">AURA Faculty Intelligence & Student Development</p>
+              <p className="text-[11px] text-[#5C6E68] hidden sm:block">Faculty Portal</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -1003,7 +1003,7 @@ function AssistantView() {
   };
 
   return (
-    <Card title="AI Faculty Assistant" subtitle="PS3 firewall-protected, scoped strictly to your assigned students (never exposes private mentorship notes)">
+    <Card title="AI Faculty Assistant" subtitle="Safety-checked assistant scoped strictly to your assigned students (private mentorship notes stay hidden).">
       <div className="flex flex-wrap gap-1.5 mb-3">
         {starterPrompts.map((p) => (
           <button key={p} type="button" onClick={() => runAsk(p)} className="px-2.5 py-1 rounded-md border border-[#DDD6C8] bg-[#FAF8F4] hover:border-[#0F6B5B] text-[11.5px] text-[#3E524C]">

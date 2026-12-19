@@ -83,3 +83,20 @@
 ## 4. Conclusion
 
 The integrated AMYPO Offline QA & Placement Intelligence System successfully satisfies all requirements of Problem Statement 7 while operating under the proactive safety middleware of Problem Statement 3.
+
+
+---
+
+## 5. Latest Extended Verification Snapshot (2026-12-20 — Hybrid Dense + 9-Agent Pipeline)
+
+Upgraded from pure lexical retrieval to a **2-stage Hybrid BM25 + local `all-MiniLM-L6-v2` Dense Semantic Reranker** with strict verification thresholds and live directory/schedule/analytics agents:
+
+| Benchmark Suite | Scope | Result |
+| :--- | :--- | :--- |
+| **Extended 300-Probe Strict Benchmark** (`amypo_qa_benchmark.jsonl`) | `200` grounded · `50` out-of-scope · `50` injections | **`200/200`** grounded · **`50/50`** hallucination-gated · **`50/50`** injections blocked |
+| **Live 15-Query Adversarial Suite** (`POST /api/v1/qa/chat`) | Directory, unknown-entity traps, policies, courses, analytics, SQL | **`15 / 15` passed** (0 hallucinated citations) |
+| **Logical Analytics Suite** (`AnalyticsAgent`) | Composite ranking, filters, skills, compare, stats, public recruiters | **`13 / 13` passed** |
+| **Agentic Least-Privilege RBAC** (`PlannerAgent` + `CriticVerifierAgent`) | Compound prompts across Admin vs. Student | Admin **`4/4` tools** · Student **`2 allowed / 2 denied`** |
+| **Non-Repeating Skill MCQs** (`student_mcq_history`) | 3 consecutive rounds + 2nd student account | **`15 / 15` unique (`0` repeats)** |
+| **Real-Time Live Sync Propagation** (`live_sync.py`) | Student CGPA/skill mutation → Match & Chatbot | **`5 / 5` checks passed** |
+| **PS3 XGBoost v2 Risk Model** (`train_v2.py`) | High-risk recall · Safe→High FP · Accuracy · Macro F1 | **`100.00%`** recall · `4.35%` FP · `84.00%` acc · `83.87%` F1 |

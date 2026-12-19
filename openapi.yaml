@@ -5,6 +5,30 @@ info:
     and enforcing policy.
   version: 1.0.0
 paths:
+  /api/v1/operator/register:
+    post:
+      tags:
+      - Operator
+      summary: Register Operator
+      operationId: register_operator_api_v1_operator_register_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/operator/login:
     post:
       tags:
@@ -30,6 +54,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/operator/refresh:
+    post:
+      tags:
+      - Operator
+      summary: Refresh Operator Token
+      operationId: refresh_operator_token_api_v1_operator_refresh_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorLoginResponse'
   /api/v1/operator/logout:
     post:
       tags:
@@ -44,6 +81,54 @@ paths:
               schema: {}
       security:
       - OAuth2PasswordBearer: []
+  /api/v1/operator/forgot-password:
+    post:
+      tags:
+      - Operator
+      summary: Forgot Password
+      operationId: forgot_password_api_v1_operator_forgot_password_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/operator/reset-password:
+    post:
+      tags:
+      - Operator
+      summary: Reset Password
+      operationId: reset_password_api_v1_operator_reset_password_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/operator/me:
     get:
       tags:
@@ -58,6 +143,165 @@ paths:
               schema: {}
       security:
       - OAuth2PasswordBearer: []
+    patch:
+      tags:
+      - Operator
+      summary: Update Operator Me
+      operationId: update_operator_me_api_v1_operator_me_patch
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/operator/change-password:
+    post:
+      tags:
+      - Operator
+      summary: Change Password
+      operationId: change_password_api_v1_operator_change_password_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/operator/sessions:
+    get:
+      tags:
+      - Operator
+      summary: List My Sessions
+      operationId: list_my_sessions_api_v1_operator_sessions_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/operator/sessions/revoke-all:
+    post:
+      tags:
+      - Operator
+      summary: Revoke All My Sessions
+      operationId: revoke_all_my_sessions_api_v1_operator_sessions_revoke_all_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/operator/list:
+    get:
+      tags:
+      - Operator
+      summary: List Operators
+      operationId: list_operators_api_v1_operator_list_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/operator/{operator_id}/status:
+    patch:
+      tags:
+      - Operator
+      summary: Update Operator Status
+      operationId: update_operator_status_api_v1_operator__operator_id__status_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: operator_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Operator Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorStatusUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/operator/{operator_id}/role:
+    patch:
+      tags:
+      - Operator
+      summary: Update Operator Role
+      operationId: update_operator_role_api_v1_operator__operator_id__role_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: operator_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Operator Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorRoleUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/agents/:
     get:
       tags:
@@ -187,6 +431,7 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: true
               title: Payload
       responses:
         '200':
@@ -214,6 +459,7 @@ paths:
             application/json:
               schema:
                 items:
+                  additionalProperties: true
                   type: object
                 type: array
                 title: Response List Models Api V1 Models Get
@@ -232,6 +478,7 @@ paths:
           content:
             application/json:
               schema:
+                additionalProperties: true
                 type: object
                 title: Response Get Model Health Api V1 Models Health Get
       security:
@@ -259,6 +506,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: true
                 title: Response Get Model Details Api V1 Models  Model Version  Get
         '422':
           description: Validation Error
@@ -289,6 +537,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: true
                 title: Response Activate Model Api V1 Models  Model Version  Activate
                   Post
         '422':
@@ -310,6 +559,7 @@ paths:
           content:
             application/json:
               schema:
+                additionalProperties: true
                 type: object
                 title: Response Rollback Model Api V1 Models Rollback Post
       security:
@@ -328,6 +578,7 @@ paths:
           content:
             application/json:
               schema:
+                additionalProperties: true
                 type: object
                 title: Response Emergency Retire Api V1 Models Emergency Retire Post
       security:
@@ -346,6 +597,7 @@ paths:
           content:
             application/json:
               schema:
+                additionalProperties: true
                 type: object
                 title: Response Trigger Lockdown Api V1 Security Lockdown Post
       security:
@@ -363,6 +615,7 @@ paths:
           content:
             application/json:
               schema:
+                additionalProperties: true
                 type: object
                 title: Response Release Lockdown Api V1 Security Unlock Post
       security:
@@ -380,6 +633,7 @@ paths:
           content:
             application/json:
               schema:
+                additionalProperties: true
                 type: object
                 title: Response Get Lockdown Status Api V1 Security Status Get
       security:
@@ -397,6 +651,7 @@ paths:
           content:
             application/json:
               schema:
+                additionalProperties: true
                 type: object
                 title: Response Verify Audit Logs Api V1 Security Audit Verify Get
       security:
@@ -499,6 +754,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: true
                 title: Response Export Audit Logs Api V1 Security Audit Export Get
         '422':
           description: Validation Error
@@ -636,6 +892,7 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: true
               title: Notes
       responses:
         '200':
@@ -729,6 +986,8 @@ paths:
     get:
       summary: Get Audit Log
       operationId: get_audit_log_api_v1_audit_log_get
+      security:
+      - OAuth2PasswordBearer: []
       parameters:
       - name: agent_id
         in: query
@@ -760,7 +1019,7 @@ paths:
     post:
       summary: Evaluate Action
       description: "Core firewall evaluation endpoint.\n\nPipeline order (Phase 2):\n\
-        \    1. Authentication (X-Agent-Key validation) \u2190 NEW\n    2. Rate limiting\
+        \    1. Authentication (X-Agent-Key validation) ← NEW\n    2. Rate limiting\
         \ (Redis counter)\n    3. Agent DB get-or-create\n    4. ML Risk Engine (SentenceTransformer\
         \ + XGBoost)\n    5. Policy Engine (RBAC)\n    6. PostgreSQL persistence\n\
         \    7. WebSocket broadcast (if human approval required)\n\nAUTH_ENABLED=true:\n\
@@ -798,6 +1057,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/approvals/pending:
+    get:
+      summary: Get Pending Approvals
+      description: Fetch all currently pending approvals joined with their action
+        log details.
+      operationId: get_pending_approvals_api_v1_approvals_pending_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/actions/simulate:
+    post:
+      summary: Simulate Action
+      description: 'Simulates an agent action from the interactive sandbox.
+
+        Runs the real RiskEngine and RBAC PolicyEngine, saves the evaluation into
+        ActionLog,
+
+        creates a PendingApproval if high risk, and broadcasts to WebSocket in real
+        time.'
+      operationId: simulate_action_api_v1_actions_simulate_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActionEvaluationRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionEvaluationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/approve-action:
     post:
       summary: Approve Action
@@ -850,14 +1155,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/placement/students:
     get:
       tags:
       - Question Answering & Placement
-      summary: Get all 30 AMYPO students
-      description: Returns directory of students with GPA, attendance, verified skills,
-        and coding scores.
+      summary: Get all AMYPO students (real live accounts + cohort records)
+      description: Returns unified directory of students with GPA, attendance, verified
+        skills, and coding scores. Real student edits propagate automatically.
       operationId: get_students_api_v1_placement_students_get
+      parameters:
+      - name: sync
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Force immediate re-sync of all real student accounts
+          default: false
+          title: Sync
+        description: Force immediate re-sync of all real student accounts
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/placement/sync:
+    post:
+      tags:
+      - Question Answering & Placement
+      summary: Force live synchronization of all real student records across Placement
+        Match, Analytics, and AI Chatbot
+      operationId: force_placement_sync_api_v1_placement_sync_post
       responses:
         '200':
           description: Successful Response
@@ -920,9 +1256,1760 @@ paths:
     get:
       tags:
       - Question Answering & Placement
-      summary: Get all available skill gap remediation courses
-      description: Lists the hypothetical course catalog used for student skill remediation.
+      summary: Get all available AMYPO courses with difficulty, domain, and targeted
+        skills
+      description: Merges live database catalog entries with the official 40-course
+        AMYPO curriculum catalog.
       operationId: get_gap_courses_api_v1_placement_gap_courses_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/v1/placement/company/{company_id}/recommendations:
+    get:
+      tags:
+      - Question Answering & Placement
+      summary: Rank top suitable students for a company role
+      operationId: recommend_students_for_company_api_v1_placement_company__company_id__recommendations_get
+      parameters:
+      - name: company_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Company Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 10
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qa/documents:
+    get:
+      tags:
+      - Question Answering & Placement
+      summary: List indexed AMYPO knowledge documents
+      operationId: list_knowledge_documents_api_v1_qa_documents_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/v1/qa/ingest:
+    post:
+      tags:
+      - Question Answering & Placement
+      summary: Ingest a new AMYPO document into the local knowledge index
+      operationId: ingest_knowledge_document_api_v1_qa_ingest_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeIngestRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qa/documents/{record_id}:
+    delete:
+      tags:
+      - Question Answering & Placement
+      summary: Remove an indexed document from the knowledge base
+      operationId: delete_knowledge_document_api_v1_qa_documents__record_id__delete
+      parameters:
+      - name: record_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Record Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qa/agents:
+    get:
+      tags:
+      - Question Answering & Placement
+      summary: List the 5 specialized multi-agent orchestrator nodes
+      operationId: list_qa_agents_api_v1_qa_agents_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/v1/qa/chat:
+    post:
+      tags:
+      - Question Answering & Placement
+      summary: Run the role-aware 5-agent Hybrid RAG pipeline with full agent trace
+      operationId: multi_agent_chat_api_v1_qa_chat_post
+      parameters:
+      - name: authorization
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qa/history:
+    get:
+      tags:
+      - Question Answering & Placement
+      summary: Retrieve previously logged student & operator Q&A queries (privacy-scoped)
+      operationId: get_qa_query_history_api_v1_qa_history_get
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 25
+          title: Limit
+      - name: authorization
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorization
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qa/llm/status:
+    get:
+      tags:
+      - Question Answering & Placement
+      summary: Check offline local LLM status (Qwen2.5-0.5B-Instruct)
+      operationId: local_llm_status_api_v1_qa_llm_status_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/v1/policies/:
+    get:
+      tags:
+      - Policies
+      summary: List Policies
+      operationId: list_policies_api_v1_policies__get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - Policies
+      summary: Create Policy
+      operationId: create_policy_api_v1_policies__post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyCreateRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/policies/{policy_id}:
+    patch:
+      tags:
+      - Policies
+      summary: Update Policy
+      operationId: update_policy_api_v1_policies__policy_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: policy_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Policy Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - Policies
+      summary: Delete Policy
+      operationId: delete_policy_api_v1_policies__policy_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: policy_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Policy Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/dashboard:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Authenticated student dashboard overview
+      operationId: get_student_dashboard_api_v1_student_dashboard_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/profile:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Get authenticated student profile and skills
+      operationId: get_student_profile_api_v1_student_profile_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+    put:
+      tags:
+      - Student Intelligence Portal
+      summary: Update authenticated student profile
+      operationId: update_student_profile_api_v1_student_profile_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentProfileUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/leetcode:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Fetch live LeetCode stats for the signed-in student
+      operationId: get_my_leetcode_stats_api_v1_student_leetcode_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: refresh
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Refresh
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/leetcode/{username}:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Fetch live public LeetCode stats for a given username
+      operationId: lookup_leetcode_stats_api_v1_student_leetcode__username__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Username
+      - name: refresh
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Refresh
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/skills:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Add or update a student skill
+      operationId: upsert_student_skill_api_v1_student_skills_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillCreateRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/skills/{skill_id}:
+    delete:
+      tags:
+      - Student Intelligence Portal
+      summary: Remove a student skill
+      operationId: delete_student_skill_api_v1_student_skills__skill_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: skill_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Skill Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/notifications:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: List authenticated student notifications
+      operationId: list_student_notifications_api_v1_student_notifications_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/notifications/{notification_id}/read:
+    patch:
+      tags:
+      - Student Intelligence Portal
+      summary: Mark a student notification as read
+      operationId: mark_notification_read_api_v1_student_notifications__notification_id__read_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Notification Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/academics:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Get student academic records and attendance analytics
+      operationId: get_student_academics_api_v1_student_academics_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Add or update a student-entered academic record
+      operationId: upsert_academic_record_api_v1_student_academics_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcademicRecordCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/academics/{record_id}:
+    delete:
+      tags:
+      - Student Intelligence Portal
+      summary: Delete a student academic record
+      operationId: delete_academic_record_api_v1_student_academics__record_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: record_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Record Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/attendance:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: 'Blocked: attendance can only be marked by faculty'
+      operationId: upsert_attendance_record_api_v1_student_attendance_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceRecordCreate'
+        required: true
+      responses:
+        '403':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/resumes:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: List authenticated student resumes
+      operationId: list_resumes_api_v1_student_resumes_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/resumes/upload:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Upload and locally parse a PDF resume
+      operationId: upload_resume_api_v1_student_resumes_upload_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_resume_api_v1_student_resumes_upload_post'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/resumes/{resume_id}/analyze:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Analyze resume alignment against a company or job description
+      operationId: analyze_resume_api_v1_student_resumes__resume_id__analyze_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: resume_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Resume Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeAnalyzeRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/resumes/{resume_id}:
+    delete:
+      tags:
+      - Student Intelligence Portal
+      summary: Delete an uploaded student resume
+      operationId: delete_resume_api_v1_student_resumes__resume_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: resume_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Resume Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/roadmap:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Get student's active learning roadmap
+      operationId: get_roadmap_api_v1_student_roadmap_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/roadmap/generate:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Generate a personalized learning roadmap from student skills
+      operationId: generate_roadmap_api_v1_student_roadmap_generate_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoadmapGenerateRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/roadmap/items/{item_id}:
+    patch:
+      tags:
+      - Student Intelligence Portal
+      summary: Update a learning roadmap milestone status
+      operationId: update_roadmap_item_api_v1_student_roadmap_items__item_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Item Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoadmapItemUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/interviews/questions:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: List mock interview practice questions
+      operationId: list_interview_questions_api_v1_student_interviews_questions_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Category
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/interviews/attempts:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Submit a mock interview answer for transparent rubric feedback
+      operationId: submit_interview_attempt_api_v1_student_interviews_attempts_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterviewAttemptCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Get authenticated student's mock interview attempt history
+      operationId: list_interview_attempts_api_v1_student_interviews_attempts_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/interview-agent/start:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Start a guided VoiceInterviewAgent spoken placement session
+      operationId: start_voice_interview_agent_api_v1_student_interview_agent_start_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoiceSessionStartRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/interview-agent/turn:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Score one spoken answer and return natural spoken agent feedback
+      operationId: submit_voice_interview_turn_api_v1_student_interview_agent_turn_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoiceTurnRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/interview-agent/final-report:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Compute complete unified Voice + MCQ placement evaluation report
+      operationId: get_final_placement_evaluation_api_v1_student_interview_agent_final_report_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinalEvaluationRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/mcqs/stats:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: Get student's unique non-repeating MCQ mastery statistics
+      operationId: get_mcq_stats_api_v1_student_mcqs_stats_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/mcqs/generate:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Generate fresh skill-based MCQs guaranteed never to repeat for this
+        student
+      operationId: generate_mcq_set_api_v1_student_mcqs_generate_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McqGenerateRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/mcqs/submit:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Grade an adaptive MCQ quiz and permanently save results
+      operationId: submit_mcq_set_api_v1_student_mcqs_submit_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McqSubmitRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/goals:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: List authenticated student's own goals with shared faculty feedback
+      operationId: list_my_goals_api_v1_student_goals_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Create a new personal development goal
+      operationId: create_my_goal_api_v1_student_goals_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentGoalCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/goals/{goal_id}:
+    patch:
+      tags:
+      - Student Intelligence Portal
+      summary: Update progress or submit evidence for student's own goal
+      operationId: update_my_goal_api_v1_student_goals__goal_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentGoalUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students:
+    get:
+      tags:
+      - Faculty Attendance
+      summary: List registered student accounts for faculty attendance
+      operationId: faculty_list_students_api_v1_faculty_students_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/attendance:
+    get:
+      tags:
+      - Faculty Attendance
+      summary: List attendance records marked for students
+      operationId: faculty_list_attendance_api_v1_faculty_attendance_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_operator_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Student Operator Id
+      - name: semester
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 12
+            minimum: 1
+          - type: 'null'
+          title: Semester
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Faculty Attendance
+      summary: Faculty marks or updates attendance for a student
+      operationId: faculty_upsert_attendance_api_v1_faculty_attendance_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacultyAttendanceUpsert'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/roster:
+    get:
+      tags:
+      - Faculty Portal
+      summary: List all student accounts with assignment status for this faculty
+      operationId: get_roster_api_v1_faculty_roster_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/assignments:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Assign a student to this faculty member
+      operationId: create_assignment_api_v1_faculty_assignments_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/assignments/{assignment_id}:
+    delete:
+      tags:
+      - Faculty Portal
+      summary: End a faculty-student assignment
+      operationId: end_assignment_api_v1_faculty_assignments__assignment_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Assignment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/dashboard:
+    get:
+      tags:
+      - Faculty Portal
+      summary: Faculty Portal overview dashboard using real database records
+      operationId: get_faculty_dashboard_api_v1_faculty_dashboard_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/notifications:
+    get:
+      tags:
+      - Faculty Portal
+      summary: Dynamic faculty notifications from real pending items
+      operationId: get_faculty_notifications_api_v1_faculty_notifications_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/students/{student_id}/360:
+    get:
+      tags:
+      - Faculty Portal
+      summary: Unified Student 360° intelligence profile (assigned students only)
+      operationId: get_student_360_api_v1_faculty_students__student_id__360_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/analytics/academics:
+    get:
+      tags:
+      - Faculty Portal
+      summary: Class and subject-wise academic analytics for assigned students
+      operationId: get_academic_analytics_api_v1_faculty_analytics_academics_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: semester
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 12
+            minimum: 1
+          - type: 'null'
+          title: Semester
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/placement/overview:
+    get:
+      tags:
+      - Faculty Portal
+      summary: Placement readiness criteria overview (no arbitrary AI scores)
+      operationId: get_placement_overview_api_v1_faculty_placement_overview_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/resumes:
+    get:
+      tags:
+      - Faculty Portal
+      summary: List submitted resumes from assigned students
+      operationId: list_assigned_resumes_api_v1_faculty_resumes_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/resumes/{resume_id}/review:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Submit faculty resume review (distinct from AI suggestions)
+      operationId: submit_resume_review_api_v1_faculty_resumes__resume_id__review_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: resume_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Resume Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeReviewCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/interviews:
+    get:
+      tags:
+      - Faculty Portal
+      summary: List mock interview attempts from assigned students
+      operationId: list_assigned_interviews_api_v1_faculty_interviews_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/interviews/{attempt_id}/evaluate:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Submit faculty evaluation for a mock interview attempt
+      operationId: evaluate_interview_api_v1_faculty_interviews__attempt_id__evaluate_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: attempt_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Attempt Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterviewEvalCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/learning:
+    get:
+      tags:
+      - Faculty Portal
+      summary: View learning roadmaps and progress of assigned students
+      operationId: get_learning_overview_api_v1_faculty_learning_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/learning/guidance:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Add faculty learning guidance note for an assigned student
+      operationId: add_learning_guidance_api_v1_faculty_learning_guidance_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuidanceCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/warnings:
+    get:
+      tags:
+      - Faculty Portal
+      summary: List early warnings for assigned students
+      operationId: list_warnings_api_v1_faculty_warnings_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/warnings/evaluate:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Run explainable early-warning checks strictly from actual records
+      operationId: evaluate_early_warnings_api_v1_faculty_warnings_evaluate_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/warnings/{warning_id}/review:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Review, resolve, or dismiss an early warning
+      operationId: review_warning_api_v1_faculty_warnings__warning_id__review_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: warning_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Warning Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarningReviewCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/interventions:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Create a student intervention record
+      operationId: create_intervention_api_v1_faculty_interventions_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterventionCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/mentorship/sessions:
+    get:
+      tags:
+      - Faculty Portal
+      summary: List mentorship sessions (includes private faculty notes)
+      operationId: list_mentorship_sessions_api_v1_faculty_mentorship_sessions_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - Faculty Portal
+      summary: Schedule a mentorship session with an assigned student
+      operationId: create_mentorship_session_api_v1_faculty_mentorship_sessions_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MentorshipSessionCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/mentorship/sessions/{session_id}:
+    patch:
+      tags:
+      - Faculty Portal
+      summary: Update mentorship session summary, status, or private notes
+      operationId: update_mentorship_session_api_v1_faculty_mentorship_sessions__session_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MentorshipSessionUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/mentorship/sessions/{session_id}/actions:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Add an action item to a mentorship session
+      operationId: add_mentorship_action_api_v1_faculty_mentorship_sessions__session_id__actions_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MentorshipActionCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/goals:
+    get:
+      tags:
+      - Faculty Portal
+      summary: List goals of assigned students
+      operationId: list_assigned_goals_api_v1_faculty_goals_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/goals/{goal_id}/feedback:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Provide faculty feedback / verification on a student goal
+      operationId: add_goal_feedback_api_v1_faculty_goals__goal_id__feedback_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoalFeedbackCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/assistant:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Scoped AI Faculty Assistant screened by PS3 SafetyGuard
+      operationId: faculty_assistant_api_v1_faculty_assistant_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacultyAssistantRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /:
+    get:
+      tags:
+      - Root
+      summary: Root
+      operationId: root__get
       responses:
         '200':
           description: Successful Response
@@ -931,6 +3018,56 @@ paths:
               schema: {}
 components:
   schemas:
+    AcademicRecordCreate:
+      properties:
+        semester:
+          type: integer
+          maximum: 12.0
+          minimum: 1.0
+          title: Semester
+        subject_code:
+          type: string
+          maxLength: 40
+          minLength: 2
+          title: Subject Code
+        subject_name:
+          type: string
+          maxLength: 150
+          minLength: 2
+          title: Subject Name
+        credits:
+          type: number
+          maximum: 20.0
+          exclusiveMinimum: 0.0
+          title: Credits
+          default: 3.0
+        internal_marks:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Internal Marks
+        external_marks:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: External Marks
+        grade_point:
+          anyOf:
+          - type: number
+            maximum: 10.0
+            minimum: 0.0
+          - type: 'null'
+          title: Grade Point
+      type: object
+      required:
+      - semester
+      - subject_code
+      - subject_name
+      title: AcademicRecordCreate
     ActionEvaluationRequest:
       properties:
         agent_id:
@@ -942,6 +3079,7 @@ components:
           title: Action
           description: Action name or type being attempted
         parameters:
+          additionalProperties: true
           type: object
           title: Parameters
           description: Parameters associated with the action
@@ -1010,8 +3148,10 @@ components:
           type: boolean
           title: Is Active
         created_at:
-          type: string
-          format: date-time
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
           title: Created At
         active_credential_id:
           anyOf:
@@ -1024,7 +3164,6 @@ components:
       - name
       - role
       - is_active
-      - created_at
       title: AgentInfo
     AgentRegisterRequest:
       properties:
@@ -1057,8 +3196,8 @@ components:
         api_key:
           type: string
           title: Api Key
-          description: "Plaintext API key \u2014 shown ONCE. Store it securely. Pass\
-            \ it in X-Agent-Key header."
+          description: Plaintext API key — shown ONCE. Store it securely. Pass it
+            in X-Agent-Key header.
         message:
           type: string
           title: Message
@@ -1148,6 +3287,57 @@ components:
       - sources
       - confidence
       title: AskResponse
+    AssignmentCreate:
+      properties:
+        student_id:
+          type: string
+          title: Student Id
+        course_name:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Course Name
+        semester:
+          anyOf:
+          - type: integer
+            maximum: 12.0
+            minimum: 1.0
+          - type: 'null'
+          title: Semester
+      type: object
+      required:
+      - student_id
+      title: AssignmentCreate
+    AttendanceRecordCreate:
+      properties:
+        semester:
+          type: integer
+          maximum: 12.0
+          minimum: 1.0
+          title: Semester
+        subject_name:
+          type: string
+          maxLength: 150
+          minLength: 2
+          title: Subject Name
+        classes_held:
+          type: integer
+          maximum: 1000.0
+          minimum: 0.0
+          title: Classes Held
+        classes_attended:
+          type: integer
+          maximum: 1000.0
+          minimum: 0.0
+          title: Classes Attended
+      type: object
+      required:
+      - semester
+      - subject_name
+      - classes_held
+      - classes_attended
+      title: AttendanceRecordCreate
     AuditLogItem:
       properties:
         id:
@@ -1160,6 +3350,7 @@ components:
           type: string
           title: Action
         parameters:
+          additionalProperties: true
           type: object
           title: Parameters
         requested_at:
@@ -1219,7 +3410,7 @@ components:
         grant_type:
           anyOf:
           - type: string
-            pattern: password
+            pattern: ^password$
           - type: 'null'
           title: Grant Type
         username:
@@ -1247,6 +3438,156 @@ components:
       - username
       - password
       title: Body_login_operator_api_v1_operator_login_post
+    Body_upload_resume_api_v1_student_resumes_upload_post:
+      properties:
+        file:
+          type: string
+          format: binary
+          title: File
+      type: object
+      required:
+      - file
+      title: Body_upload_resume_api_v1_student_resumes_upload_post
+    ChangePasswordRequest:
+      properties:
+        current_password:
+          type: string
+          title: Current Password
+        new_password:
+          type: string
+          title: New Password
+      type: object
+      required:
+      - current_password
+      - new_password
+      title: ChangePasswordRequest
+    FacultyAssistantRequest:
+      properties:
+        question:
+          type: string
+          maxLength: 1000
+          minLength: 2
+          title: Question
+        student_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Student Id
+      type: object
+      required:
+      - question
+      title: FacultyAssistantRequest
+    FacultyAttendanceUpsert:
+      properties:
+        student_operator_id:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Student Operator Id
+        semester:
+          type: integer
+          maximum: 12.0
+          minimum: 1.0
+          title: Semester
+        subject_name:
+          type: string
+          maxLength: 150
+          minLength: 2
+          title: Subject Name
+        classes_held:
+          type: integer
+          maximum: 1000.0
+          minimum: 0.0
+          title: Classes Held
+        classes_attended:
+          type: integer
+          maximum: 1000.0
+          minimum: 0.0
+          title: Classes Attended
+      type: object
+      required:
+      - student_operator_id
+      - semester
+      - subject_name
+      - classes_held
+      - classes_attended
+      title: FacultyAttendanceUpsert
+    FinalEvaluationRequest:
+      properties:
+        voice_attempt_ids:
+          items:
+            type: string
+          type: array
+          title: Voice Attempt Ids
+        mcq_attempt_ids:
+          items:
+            type: string
+          type: array
+          title: Mcq Attempt Ids
+      type: object
+      title: FinalEvaluationRequest
+    ForgotPasswordRequest:
+      properties:
+        identifier:
+          type: string
+          title: Identifier
+      type: object
+      required:
+      - identifier
+      title: ForgotPasswordRequest
+    GoalFeedbackCreate:
+      properties:
+        comment:
+          type: string
+          maxLength: 2000
+          minLength: 2
+          title: Comment
+        status_after:
+          anyOf:
+          - type: string
+            pattern: ^(not_started|in_progress|awaiting_review|completed|delayed|needs_revision)$
+          - type: 'null'
+          title: Status After
+        verified:
+          type: boolean
+          title: Verified
+          default: false
+      type: object
+      required:
+      - comment
+      title: GoalFeedbackCreate
+    GuidanceCreate:
+      properties:
+        student_id:
+          type: string
+          title: Student Id
+        roadmap_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Roadmap Id
+        recommendation:
+          type: string
+          maxLength: 2000
+          minLength: 3
+          title: Recommendation
+        resource_title:
+          anyOf:
+          - type: string
+            maxLength: 160
+          - type: 'null'
+          title: Resource Title
+        resource_url:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Resource Url
+      type: object
+      required:
+      - student_id
+      - recommendation
+      title: GuidanceCreate
     HTTPValidationError:
       properties:
         detail:
@@ -1418,6 +3759,257 @@ components:
           title: Resolution Notes
       type: object
       title: IncidentUpdate
+    InterventionCreate:
+      properties:
+        student_id:
+          type: string
+          title: Student Id
+        warning_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warning Id
+        title:
+          type: string
+          maxLength: 160
+          minLength: 2
+          title: Title
+        description:
+          type: string
+          maxLength: 2000
+          title: Description
+          default: ''
+        follow_up_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Follow Up Date
+      type: object
+      required:
+      - student_id
+      - title
+      title: InterventionCreate
+    InterviewAttemptCreate:
+      properties:
+        question_id:
+          type: string
+          maxLength: 64
+          minLength: 2
+          title: Question Id
+        answer_text:
+          type: string
+          maxLength: 6000
+          minLength: 5
+          title: Answer Text
+      type: object
+      required:
+      - question_id
+      - answer_text
+      title: InterviewAttemptCreate
+    InterviewEvalCreate:
+      properties:
+        technical_score:
+          type: number
+          maximum: 10.0
+          minimum: 0.0
+          title: Technical Score
+        problem_solving_score:
+          type: number
+          maximum: 10.0
+          minimum: 0.0
+          title: Problem Solving Score
+        communication_score:
+          type: number
+          maximum: 10.0
+          minimum: 0.0
+          title: Communication Score
+        logical_thinking_score:
+          type: number
+          maximum: 10.0
+          minimum: 0.0
+          title: Logical Thinking Score
+        confidence_score:
+          type: number
+          maximum: 10.0
+          minimum: 0.0
+          title: Confidence Score
+        feedback:
+          type: string
+          maxLength: 4000
+          minLength: 2
+          title: Feedback
+        recommended_topics:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Recommended Topics
+      type: object
+      required:
+      - technical_score
+      - problem_solving_score
+      - communication_score
+      - logical_thinking_score
+      - confidence_score
+      - feedback
+      title: InterviewEvalCreate
+    KnowledgeIngestRequest:
+      properties:
+        record_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Record Id
+        title:
+          type: string
+          maxLength: 200
+          minLength: 2
+          title: Title
+        category:
+          type: string
+          maxLength: 50
+          title: Category
+          default: course
+        content:
+          type: string
+          minLength: 10
+          title: Content
+      type: object
+      required:
+      - title
+      - content
+      title: KnowledgeIngestRequest
+    McqAnswerItem:
+      properties:
+        attempt_id:
+          type: string
+          title: Attempt Id
+        selected_index:
+          type: integer
+          maximum: 3.0
+          minimum: 0.0
+          title: Selected Index
+      type: object
+      required:
+      - attempt_id
+      - selected_index
+      title: McqAnswerItem
+    McqGenerateRequest:
+      properties:
+        count:
+          type: integer
+          maximum: 15.0
+          minimum: 1.0
+          title: Count
+          default: 5
+        focus_skill:
+          anyOf:
+          - type: string
+            maxLength: 60
+          - type: 'null'
+          title: Focus Skill
+      type: object
+      title: McqGenerateRequest
+    McqSubmitRequest:
+      properties:
+        answers:
+          items:
+            $ref: '#/components/schemas/McqAnswerItem'
+          type: array
+          minItems: 1
+          title: Answers
+      type: object
+      required:
+      - answers
+      title: McqSubmitRequest
+    MentorshipActionCreate:
+      properties:
+        action_item:
+          type: string
+          maxLength: 250
+          minLength: 2
+          title: Action Item
+        due_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Due Date
+        shared_with_student:
+          type: boolean
+          title: Shared With Student
+          default: true
+      type: object
+      required:
+      - action_item
+      title: MentorshipActionCreate
+    MentorshipSessionCreate:
+      properties:
+        student_id:
+          type: string
+          title: Student Id
+        scheduled_at:
+          type: string
+          format: date-time
+          title: Scheduled At
+        agenda:
+          type: string
+          maxLength: 250
+          minLength: 2
+          title: Agenda
+        summary:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Summary
+        private_notes:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Private Notes
+        next_follow_up_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Next Follow Up At
+      type: object
+      required:
+      - student_id
+      - scheduled_at
+      - agenda
+      title: MentorshipSessionCreate
+    MentorshipSessionUpdate:
+      properties:
+        status:
+          anyOf:
+          - type: string
+            pattern: ^(scheduled|completed|cancelled)$
+          - type: 'null'
+          title: Status
+        summary:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Summary
+        private_notes:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Private Notes
+        next_follow_up_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Next Follow Up At
+      type: object
+      title: MentorshipSessionUpdate
     OperatorLoginResponse:
       properties:
         access_token:
@@ -1430,11 +4022,45 @@ components:
         role:
           type: string
           title: Role
+        expires_in:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Expires In
+        permissions:
+          items:
+            type: string
+          type: array
+          title: Permissions
+        operator:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Operator
       type: object
       required:
       - access_token
       - role
       title: OperatorLoginResponse
+    OperatorRoleUpdate:
+      properties:
+        role:
+          type: string
+          title: Role
+      type: object
+      required:
+      - role
+      title: OperatorRoleUpdate
+    OperatorStatusUpdate:
+      properties:
+        is_active:
+          type: boolean
+          title: Is Active
+      type: object
+      required:
+      - is_active
+      title: OperatorStatusUpdate
     PlacementMatchResponse:
       properties:
         student_id:
@@ -1491,9 +4117,20 @@ components:
           title: Missing Skills
         gap_courses:
           items:
+            additionalProperties: true
             type: object
           type: array
           title: Gap Courses
+        communication_score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Communication Score
+        ats_resume_score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ats Resume Score
       type: object
       required:
       - student_id
@@ -1514,6 +4151,212 @@ components:
       - missing_skills
       - gap_courses
       title: PlacementMatchResponse
+    PolicyCreateRequest:
+      properties:
+        rule_name:
+          type: string
+          maxLength: 120
+          minLength: 2
+          title: Rule Name
+        agent_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Agent Id
+        action_pattern:
+          type: string
+          maxLength: 160
+          minLength: 1
+          title: Action Pattern
+        decision:
+          type: string
+          title: Decision
+          description: allow | require_human_approval | block
+        risk_level:
+          type: string
+          title: Risk Level
+          description: low | medium | high
+          default: medium
+        enabled:
+          type: boolean
+          title: Enabled
+          default: true
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+          default: ''
+      type: object
+      required:
+      - rule_name
+      - action_pattern
+      - decision
+      title: PolicyCreateRequest
+    PolicyUpdateRequest:
+      properties:
+        rule_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Rule Name
+        agent_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Agent Id
+        action_pattern:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Action Pattern
+        decision:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Decision
+        risk_level:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Risk Level
+        enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Enabled
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+      type: object
+      title: PolicyUpdateRequest
+    RegisterRequest:
+      properties:
+        username:
+          type: string
+          title: Username
+        password:
+          type: string
+          title: Password
+        full_name:
+          type: string
+          title: Full Name
+          default: ''
+        email:
+          type: string
+          title: Email
+          default: ''
+        department:
+          type: string
+          title: Department
+          default: ''
+        phone:
+          type: string
+          title: Phone
+          default: ''
+        account_type:
+          type: string
+          title: Account Type
+          default: student
+      type: object
+      required:
+      - username
+      - password
+      title: RegisterRequest
+    ResetPasswordRequest:
+      properties:
+        token:
+          type: string
+          title: Token
+        new_password:
+          type: string
+          title: New Password
+      type: object
+      required:
+      - token
+      - new_password
+      title: ResetPasswordRequest
+    ResumeAnalyzeRequest:
+      properties:
+        company_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Company Id
+        job_description:
+          anyOf:
+          - type: string
+            maxLength: 8000
+          - type: 'null'
+          title: Job Description
+      type: object
+      title: ResumeAnalyzeRequest
+    ResumeReviewCreate:
+      properties:
+        status:
+          type: string
+          pattern: ^(pending_review|under_review|feedback_provided|revision_requested|approved)$
+          title: Status
+        comments:
+          type: string
+          maxLength: 4000
+          minLength: 2
+          title: Comments
+        suggestions:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Suggestions
+      type: object
+      required:
+      - status
+      - comments
+      title: ResumeReviewCreate
+    RoadmapGenerateRequest:
+      properties:
+        career_goal:
+          type: string
+          maxLength: 120
+          minLength: 2
+          title: Career Goal
+        target_company_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Target Company Id
+      type: object
+      required:
+      - career_goal
+      title: RoadmapGenerateRequest
+    RoadmapItemUpdate:
+      properties:
+        status:
+          type: string
+          pattern: ^(pending|in_progress|completed)$
+          title: Status
+      type: object
+      required:
+      - status
+      title: RoadmapItemUpdate
+    SkillCreateRequest:
+      properties:
+        skill_name:
+          type: string
+          maxLength: 80
+          minLength: 1
+          title: Skill Name
+        proficiency:
+          type: string
+          pattern: ^(beginner|intermediate|advanced)$
+          title: Proficiency
+          default: intermediate
+      type: object
+      required:
+      - skill_name
+      title: SkillCreateRequest
     SourceItem:
       properties:
         record_id:
@@ -1529,6 +4372,156 @@ components:
       - record_id
       - snippet
       title: SourceItem
+    StudentGoalCreate:
+      properties:
+        title:
+          type: string
+          maxLength: 180
+          minLength: 2
+          title: Title
+        description:
+          anyOf:
+          - type: string
+            maxLength: 1500
+          - type: 'null'
+          title: Description
+        category:
+          type: string
+          maxLength: 40
+          title: Category
+          default: skill
+        target_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Target Date
+        target_value:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Target Value
+      type: object
+      required:
+      - title
+      title: StudentGoalCreate
+    StudentGoalUpdate:
+      properties:
+        progress_pct:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            minimum: 0.0
+          - type: 'null'
+          title: Progress Pct
+        status:
+          anyOf:
+          - type: string
+            pattern: ^(not_started|in_progress|awaiting_review|delayed)$
+          - type: 'null'
+          title: Status
+        evidence_text:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Evidence Text
+      type: object
+      title: StudentGoalUpdate
+    StudentProfileUpdate:
+      properties:
+        full_name:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Full Name
+        department:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Department
+        phone:
+          anyOf:
+          - type: string
+            maxLength: 40
+          - type: 'null'
+          title: Phone
+        roll_number:
+          anyOf:
+          - type: string
+            maxLength: 50
+          - type: 'null'
+          title: Roll Number
+        year:
+          anyOf:
+          - type: integer
+            maximum: 6.0
+            minimum: 1.0
+          - type: 'null'
+          title: Year
+        semester:
+          anyOf:
+          - type: integer
+            maximum: 12.0
+            minimum: 1.0
+          - type: 'null'
+          title: Semester
+        academic_period:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Academic Period
+        current_cgpa:
+          anyOf:
+          - type: number
+            maximum: 10.0
+            minimum: 0.0
+          - type: 'null'
+          title: Current Cgpa
+        career_goal:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Career Goal
+        leetcode_username:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Leetcode Username
+        bio:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Bio
+      type: object
+      title: StudentProfileUpdate
+    UpdateProfileRequest:
+      properties:
+        full_name:
+          type: string
+          title: Full Name
+          default: ''
+        email:
+          type: string
+          title: Email
+          default: ''
+        department:
+          type: string
+          title: Department
+          default: ''
+        phone:
+          type: string
+          title: Phone
+          default: ''
+      type: object
+      title: UpdateProfileRequest
     ValidationError:
       properties:
         loc:
@@ -1550,6 +4543,62 @@ components:
       - msg
       - type
       title: ValidationError
+    VoiceSessionStartRequest:
+      properties:
+        count:
+          type: integer
+          maximum: 5.0
+          minimum: 1.0
+          title: Count
+          default: 3
+        category:
+          type: string
+          maxLength: 40
+          title: Category
+          default: all
+      type: object
+      title: VoiceSessionStartRequest
+    VoiceTurnRequest:
+      properties:
+        question_id:
+          type: string
+          title: Question Id
+        answer_text:
+          type: string
+          maxLength: 5000
+          minLength: 3
+          title: Answer Text
+        is_last:
+          type: boolean
+          title: Is Last
+          default: false
+      type: object
+      required:
+      - question_id
+      - answer_text
+      title: VoiceTurnRequest
+    WarningReviewCreate:
+      properties:
+        action:
+          type: string
+          pattern: ^(reviewed|intervened|resolved|dismissed)$
+          title: Action
+        comment:
+          type: string
+          maxLength: 2000
+          minLength: 2
+          title: Comment
+        follow_up_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Follow Up Date
+      type: object
+      required:
+      - action
+      - comment
+      title: WarningReviewCreate
   securitySchemes:
     OAuth2PasswordBearer:
       type: oauth2

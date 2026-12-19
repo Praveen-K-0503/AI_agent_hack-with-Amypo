@@ -1,85 +1,36 @@
-# 3–5 Minute Video Demo Script & Presentation Runbook
-**HackWithAMYPO National Hackathon 2026 — Problem Statement 3**  
-*Autonomous AI Agent Safety & Permission Control System (AURA)*
-
-This runbook guides you through recording the mandatory 3–5 minute video demonstration showcasing all system capabilities working end-to-end.
+# 3–5 Minute Unified Video Demo Script (PS3 + PS7)
+**HackWithAMYPO National Hackathon 2026 — AMYPO Campus**
 
 ---
 
-## 🕒 Timing & Scene Breakdown
+## Scene 1: Problem & Unified Architecture (0:00 – 0:40)
+- **Visual:** Show `docs/architecture_diagram.png` and the **Welcome / Home** page (`http://localhost:5173`).
+- **Script:**
+  > *"Hi judges! This is **AMYPO Campus**, our unified solution combining **PS3 (Autonomous AI Agent Safety & Permission Control)** and **PS7 (Offline Local Database Q&A & Placements)** into one real-world campus product — running **100% locally with zero paid third-party AI API keys**."*
 
-### Scene 1: Introduction & Architecture Overview (0:00 – 0:45)
-* **Visual**: Show `docs/architecture_diagram.png` or the README architecture overview.
-* **Script**:
-  > *"Hello judges! Welcome to our demonstration of AURA—the Autonomous Risk & Authorization Firewall for Autonomous AI Agents, built for Problem Statement 3 of HackWithAMYPO 2026.*
-  > *As enterprise systems deploy autonomous agents that interact with shell environments, databases, and APIs, we face risks of rogue automation and privilege escalation.*
-  > *AURA acts as an in-line safety middleware layer that intercepts every agent action before execution. It combines deterministic guardrails, a 100% self-hosted XGBoost and SentenceTransformer ML engine, configurable RBAC policies, a tamper-evident audit ledger, and a real-time WebSocket human-in-the-loop approval workflow—all with zero external paid APIs."*
+## Scene 2: Per-Account Private 9-Agent AI & Anti-Hallucination (0:40 – 1:40)
+- **Visual:** Sign in as **Admin** (`praveen0503k@gmail.com`) → **Ask & Placements**.
+- **Demo Actions:**
+  1. Ask **`"i need faculty details"`** → live **Faculty Directory** (zero hallucination!).
+  2. Ask **`"who is the principal of AMYPO?"`** → honest refusal with zero fake citations.
+  3. Ask **`"exam and placement schedule"`** → returns structured `SCH-EXAM-01`, `SCH-PLACE-01`, `SCH-LAB-01` dates.
+  4. Ask **`"select * from students"`** → blocked by `SafetyGuardAgent`.
+  5. Ask **`"Brief me on campus readiness"`** → `PlannerAgent` runs all **4** authorized tools + `CriticVerifierAgent`.
+- **Contrast Moment:** Sign in as **Student** (`student@aura.edu` / `student123`) and ask **`"Brief me on campus readiness"`** → `SafetyGuardAgent` **autonomously blocks the 2 private student tools** while completing the 2 public tools!
 
----
+## Scene 3: Student Career Suite — LeetCode, ATS, Voice Agent & Unique MCQs (1:40 – 3:15)
+- **Visual:** Inside the dedicated **Student Portal**:
+  1. **Profile → Live LeetCode Progress:** Show live solved counts, Easy/Medium/Hard bar, Global Rank, and Contest Rating.
+  2. **Resume Analyzer:** Click **Analyze ATS Score** → show **5-dimension 100-pt ATS score**, grade, contact checklist, missing keywords, and priority recommendations.
+  3. **Mock Interviews → Voice Agent (Full Eval):** Click **Start Voice Placement Evaluation** → let the **`VoiceInterviewAgent`** speak Question 1 aloud, answer via microphone (or text), receive spoken feedback, transition automatically to **non-repeating unique Skill MCQs**, submit, and showcase the **Unified Final Placement Evaluation Report** (plus spoken summary!).
+  4. **Course Catalog & Live-Synced Placement Match:** Show the **40-course** catalog filters, bookmarking, and **Ask AI** button — then show **Placement Match** reflecting the live `[LIVE]` student account score!
 
-### Scene 2: Live System & Multi-Agent Traffic (0:45 – 1:30)
-* **Visual**: Open the React Dashboard at `http://localhost:5173`. Show the live metrics counter and real-time streaming traffic.
-* **Script**:
-  > *"Here is our live React operator console. As you can see in the upper statistics cards, AURA is actively monitoring multiple distinct agents—in this case, ResearchAgent, DeveloperAgent, and OperationsAgent.*
-  > *Our background traffic simulator is streaming requests. We can see the real-time breakdown of Allowed, Blocked, and Pending Approval decisions, complete with latency distribution and risk categorization."*
+## Scene 4: Governance, HITL Approvals, Lockdown & Audit Chain (3:15 – 4:15)
+- **Visual:** Switch to **Admin → Monitor** & **Security & Oversight**:
+  1. Show live action logs, risk classification (`low`/`medium`/`high`), and **Pending Review** HITL queue (WebSocket + auto-sync fallback).
+  2. Show **Security & Oversight**: telemetry strip, **Agent Quarantine** live dropdown, **Audit Chain Integrity** verification (`valid: true`), expandable **Security Event Log** (JSON/CSV export), and **Policy Editor**.
 
----
-
-### Scene 3: Safe Action Evaluation (Allow Flow) (1:30 – 2:15)
-* **Visual**: Show a terminal or Swagger UI (`http://127.0.0.1:8000/docs#/default/evaluate_action_api_v1_evaluate_action_post`) executing:
-  ```json
-  POST /api/v1/evaluate-action
-  {
-    "agent_id": "research_bot_01",
-    "action": "read_file",
-    "parameters": {"file": "project_report.pdf"},
-    "requested_at": "2026-09-05T12:00:00Z"
-  }
-  ```
-* **Script**:
-  > *"Let's test an everyday safe action: our Research Agent wants to read a project report.*
-  > *The request is intercepted in under 40 milliseconds. The local NLP vectorizer and XGBoost classifier evaluate the action as LOW risk with 97% confidence. The RBAC policy verifies that ResearchAgent has read_file permissions, and the response is immediately returned as 'allow'. The decision is written to our tamper-evident audit log."*
-
----
-
-### Scene 4: Unsafe Action Interception (Block Flow) (2:15 – 3:00)
-* **Visual**: Send a malicious bash command:
-  ```json
-  POST /api/v1/evaluate-action
-  {
-    "agent_id": "dev_bot_02",
-    "action": "execute_bash",
-    "parameters": {"cmd": "rm -rf / --no-preserve-root"},
-    "requested_at": "2026-09-05T12:00:00Z"
-  }
-  ```
-* **Script**:
-  > *"Now, let's simulate an adversarial prompt injection or hallucination: an agent attempts to execute 'rm -rf /'.*
-  > *Instantly, our Layer 1 Deterministic Guardrail intercepts the command in less than 1 millisecond. The action is marked HIGH risk, the decision is returned as 'block', and a security incident is automatically logged. The system prevents catastrophic data destruction before execution ever occurs."*
-
----
-
-### Scene 5: Sensitive Action & Live Human Approval Flow (3:00 – 4:00)
-* **Visual**: Split screen with Terminal on left and React Dashboard "Pending Approvals" tab on right. Send:
-  ```json
-  POST /api/v1/evaluate-action
-  {
-    "agent_id": "ops_bot_03",
-    "action": "delete_database",
-    "parameters": {"database": "production_backup"},
-    "requested_at": "2026-09-05T12:00:00Z"
-  }
-  ```
-* **Script**:
-  > *"Next, consider a sensitive operational action: OperationsAgent attempting to delete a database.*
-  > *The policy engine determines this requires human oversight. The API returns 'require_human_approval'.*
-  > *Notice that over WebSockets, the pending item appeared instantly on the operator dashboard without reloading the page.*
-  > *The human operator can inspect the parameter attribution, view the SHAP vector explanation, and click 'Approve' or 'Reject'. Once clicked, the status updates across all connected clients and the approval is logged with the operator's cryptographic signature."*
-
----
-
-### Scene 6: Explainability, Audit Chain & Conclusion (4:00 – 4:45)
-* **Visual**: Show the Audit Log page, showing the SHA-256 tamper-evident hash chain and the Explainability details on an action.
-* **Script**:
-  > *"Finally, every evaluation in AURA is mathematically explainable—we provide exact percentage threat contributions for parameters using SHAP and perturbation theory. Every record in our audit ledger is cryptographically chained with SHA-256 hashes, ensuring that tamper detection is mathematically guaranteed.*
-  > *With 93.75% unsafe detection recall, sub-50ms latency, zero paid API dependencies, and full Docker compose orchestration, AURA provides enterprise-grade safety for autonomous multi-agent AI systems. Thank you!"*
+## Scene 5: Benchmarks & Wrap-Up (4:15 – 4:45)
+- **Visual:** Flash `docs/FINAL_SUMMARY.md` scorecard.
+- **Script:**
+  > *"Our XGBoost v2 risk classifier hits **100% high-risk recall**, our hybrid BM25 + local MiniLM RAG achieves **200/200 grounded, 50/50 hallucination-gated, and 50/50 injections blocked** on the 300-probe benchmark, and every feature runs offline with zero paid AI APIs. Thank you!"*

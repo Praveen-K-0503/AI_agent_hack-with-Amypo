@@ -314,6 +314,9 @@ def _migrate_security_upgrade_tables():
             ("reviewed_by_id", "VARCHAR", "VARCHAR"),
             ("reviewed_at", "DATETIME", "TIMESTAMP"),
         ],
+        "student_profiles": [
+            ("leetcode_username", "VARCHAR(64)", "VARCHAR(64)"),
+        ],
     }
 
     with engine.connect() as conn:

@@ -39,6 +39,22 @@ _LOW_GPA_RE = re.compile(r"\b(lowest\s+gpa|worst\s+gpa|weak(est)?\s+students?|ne
 _STATS_RE = re.compile(r"\b(how\s+many\s+students|total\s+students|student\s+count|average\s+gpa|avg\s+gpa|cohort\s+stats?|department\s+(summary|stats?|breakdown|wise))\b", re.I)
 _BEST_COMPANY_RE = re.compile(r"\b(highest\s+pay(ing)?|best\s+package|top\s+package|best\s+company|highest\s+lpa|most\s+paying|top\s+recruiter)\b", re.I)
 _COMPANY_MATCH_RE = re.compile(r"\b(best\s+student|top\s+candidates?|who\s+is\s+eligible|who\s+can\s+apply|recommend.*students?|eligible\s+students?)\s+(?:for|to|at)\s+([a-zA-Z0-9 .+-]+)", re.I)
+_FACULTY_DIR_RE = re.compile(
+    r"\b(faculty|faculties|professors?|lecturers?|teachers?|staff|mentors?|advisors?|hods?)\b",
+    re.I,
+)
+_FACULTY_POLICY_EXCLUDE_RE = re.compile(
+    r"\b(hackathon|waiver|bonus|credit|medical|leave|attendance|condonation|plagiarism|exam|grading|policy)\b",
+    re.I,
+)
+_COURSES_LIST_RE = re.compile(
+    r"\b((list|show|all|available|what\s+are\s+the)\s+(amypo\s+)?courses?|course\s+(list|catalog|catalogue)|courses?\s+(offered|available))\b",
+    re.I,
+)
+_SCHEDULE_RE = re.compile(
+    r"\b(exam\s+schedule|examination\s+schedule|timetable|placement\s+(drive\s+)?schedule|lab\s+schedule|academic\s+calendar|upcoming\s+drives?|when\s+are\s+(the\s+)?exams?|when\s+is\s+(the\s+)?placement)\b",
+    re.I,
+)
 
 
 def _composite_score(s: Dict[str, Any], max_rating: float) -> float:
@@ -91,12 +107,128 @@ def try_analytical_query(
     role: str,
     students: Optional[List[Dict[str, Any]]],
     companies: Optional[List[Dict[str, Any]]],
+    faculty: Optional[List[Dict[str, Any]]] = None,
+    courses: Optional[List[Dict[str, Any]]] = None,
 ) -> Optional[Dict[str, Any]]:
     q = (question or "").strip()
     if not q:
         return None
     students = students or []
     companies = companies or []
+    faculty = faculty or []
+    courses = courses or []
+
+    # ── 0a. Live Faculty Directory (safe public fields; never leaks password hashes) ──
+    if _FACULTY_DIR_RE.search(q) and not _FACULTY_POLICY_EXCLUDE_RE.search(q):
+        # Check if user asked for a specific named person (e.g. "Dr. John Doe")
+        named_match = re.search(r"\b(?:dr\.?|prof\.?|mr\.?|ms\.?|mrs\.?)\s+([a-z]+(?:\s+[a-z]+)?)", q, re.I)
+        if named_match:
+            needle = named_match.group(1).strip().lower()
+            exact = [f for f in faculty if needle in (f.get("full_name") or "").lower() or needle in (f.get("username") or "").lower()]
+            if not exact:
+                return {
+                    "answer": (
+                        f"I couldn't find **{named_match.group(0).strip()}** in the live AMYPO Campus faculty directory.\n\n"
+                        + (
+                            "**Currently registered faculty:**\n"
+                            + "\n".join(
+                                f"• **{f.get('full_name') or f.get('username')}** — {f.get('department') or 'Department pending'} (`{f.get('email') or 'Email not listed'}`)"
+                                for f in faculty
+                            )
+                            if faculty
+                            else "No faculty profiles are currently listed in the directory."
+                        )
+                    ),
+                    "sources": [{"record_id": "DB-FACULTY-DIR", "snippet": f"Checked {len(faculty)} registered faculty directory record(s)."}],
+                    "confidence": 1.0,
+                    "intent": "faculty_directory",
+                    "decision": "allow",
+                    "risk_level": "low",
+                    "detail": f"Named faculty '{named_match.group(0).strip()}' not found in live directory ({len(faculty)} checked).",
+                }
+            faculty_to_show = exact
+        else:
+            faculty_to_show = faculty
+
+        if not faculty_to_show:
+            return {
+                "answer": "No faculty profiles are currently registered in the AMYPO Campus directory. Contact your administrator to add faculty accounts.",
+                "sources": [{"record_id": "DB-FACULTY-DIR", "snippet": "Live faculty directory query returned 0 active records."}],
+                "confidence": 1.0,
+                "intent": "faculty_directory",
+                "decision": "allow",
+                "risk_level": "low",
+                "detail": "Live faculty directory returned 0 active records.",
+            }
+
+        is_staff = role in _PRIVILEGED_ROLES
+        lines = [f"**AMYPO Campus Faculty Directory ({len(faculty_to_show)} active record(s))**\n"]
+        for i, f in enumerate(faculty_to_show, 1):
+            name = f.get("full_name") or f.get("username") or "Faculty"
+            dept = f.get("department") or "Department not specified"
+            email = f.get("email") or "Email not listed"
+            phone_part = f" · Phone: `{f['phone']}`" if (is_staff and f.get("phone")) else ""
+            lines.append(f"{i}. **{name}** — {dept}\n   Email: `{email}`{phone_part}")
+        if not is_staff:
+            lines.append("\n*Note: For privacy, personal phone numbers are hidden for student accounts.*")
+        return {
+            "answer": "\n".join(lines),
+            "sources": [{"record_id": "DB-FACULTY-DIR", "snippet": f"Live directory snapshot of {len(faculty_to_show)} active faculty account(s) (privacy-filtered for role '{role}')."}],
+            "confidence": 1.0,
+            "intent": "faculty_directory",
+            "decision": "allow",
+            "risk_level": "low",
+            "detail": f"Returned {len(faculty_to_show)} live faculty directory record(s).",
+        }
+
+    # ── 0b. Live Course Catalog listing ───────────────────────────────────────
+    if _COURSES_LIST_RE.search(q) and courses:
+        lines = [f"**AMYPO Campus Course Catalog ({len(courses)} active courses)**\n"]
+        for i, c in enumerate(courses, 1):
+            skills = ", ".join((c.get("targeted_skills") or [])[:5])
+            dur = f"{c.get('duration_weeks', '—')} weeks"
+            lines.append(f"{i}. **`{c['course_code']}` — {c['title']}** ({dur})\n   Skills: {skills or '—'}")
+        return {
+            "answer": "\n".join(lines),
+            "sources": [{"record_id": "DB-QA-COURSES", "snippet": f"Live snapshot of {len(courses)} course catalog entries."}],
+            "confidence": 1.0,
+            "intent": "course_catalog",
+            "decision": "allow",
+            "risk_level": "low",
+            "detail": f"Listed {len(courses)} live course catalog entries.",
+        }
+
+    # ── 0c. Structured Academic, Exam & Placement Schedules (PS7) ─────────────
+    if _SCHEDULE_RE.search(q):
+        lines = [
+            "**AMYPO Campus Schedules & Key Dates (2026–27)**\n",
+            "**1. Odd Semester Examination Schedule (`SCH-EXAM-01`)**",
+            "• **CIA-1:** Sept 14–18, 2026 · **CIA-2:** Oct 26–30, 2026",
+            "• **Practical Labs:** Nov 16–24, 2026 · **End-Semester Exams:** Dec 1–18, 2026",
+            "• *Hall tickets require minimum 75% attendance.*\n",
+            "**2. Campus Placement Drive Schedule (`SCH-PLACE-01`)**",
+            "• **Pre-Placement & ATS Audit:** Jan 5, 2027",
+            "• **Voice & MCQ Readiness Sprint:** Jan 15–25, 2027",
+            "• **Tier-1 Drives (Google, Amazon, Microsoft, Nvidia):** Feb 2, 2027",
+            "• **Product & Consulting Drives:** Feb 20–Mar 15, 2027\n",
+            "**3. Weekly Lab & Coding Timetable (`SCH-LAB-01`)**",
+            "• **AI & GPU Labs:** Mon / Wed / Fri, 9:30 AM – 12:30 PM",
+            "• **Full-Stack & DevOps Labs:** Tue / Thu, 1:30 PM – 4:30 PM",
+            "• **Competitive Coding & LeetCode Hour:** Daily, 4:30 PM – 5:30 PM (Lab 2)",
+        ]
+        return {
+            "answer": "\n".join(lines),
+            "sources": [
+                {"record_id": "SCH-EXAM-01", "snippet": "Odd Semester 2026-27 examination dates (CIA-1, CIA-2, Practicals, Theory)."},
+                {"record_id": "SCH-PLACE-01", "snippet": "Campus Placement Drive Schedule 2026-27 and Tier-1 drive timeline."},
+                {"record_id": "SCH-LAB-01", "snippet": "Weekly AI/GPU, Full-Stack/DevOps, and Coding lab timetable."},
+            ],
+            "confidence": 1.0,
+            "intent": "campus_schedule",
+            "decision": "allow",
+            "risk_level": "low",
+            "detail": "Returned structured academic, exam, lab, and placement schedules.",
+        }
 
     # ── 1. Highest paying / best company (public for all roles!) ──────────────
     if _BEST_COMPANY_RE.search(q) and companies:

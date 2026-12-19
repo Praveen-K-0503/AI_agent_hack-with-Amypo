@@ -249,7 +249,7 @@ export function MonitorView({
         <div>
           <div className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.1em] text-[#0F6B5B]">
             <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? "bg-[#0F6B5B]" : "bg-[#B4690E]"}`} />
-            <span>{wsConnected ? "Live stream connected" : "Auto-sync active"}</span>
+            <span>{wsConnected ? "Real-time sync" : "Auto-sync active"}</span>
           </div>
           <h1 className="text-3xl font-semibold tracking-[-0.028em] text-[#122620] mt-1.5">
             Operations Monitor

@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { useModels } from "../hooks/useModels";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -166,7 +166,7 @@ export function ModelGovernance() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span style={{ color: "var(--text-muted)" }}>SHA-256 check</span>
+                <span style={{ color: "var(--text-muted)" }}>Integrity check</span>
                 <span className={health.checksum_valid ? "text-[#0B5D40] font-semibold" : "text-[#962626] font-semibold"}>
                   {health.checksum_valid ? "Valid" : "Mismatch"}
                 </span>
@@ -369,7 +369,7 @@ export function ModelGovernance() {
             </h4>
             <p className="text-[13px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
               {confirmType === "activate"
-                ? "This validates the SHA-256 checksum and atomically hot-swaps the active classifier across all running instances."
+                ? "This validates model integrity and atomically swaps the active classifier across all running instances."
                 : "This restores the most recently retired compatible model version."}
             </p>
             <div className="flex justify-end gap-2 pt-2">
