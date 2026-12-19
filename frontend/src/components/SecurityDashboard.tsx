@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
+import { TeamAccessPanel } from "./TeamAccessPanel";
+import { PolicyEditor } from "./PolicyEditor";
 import { useSecurity } from "../hooks/useSecurity";
 import type { VerifyReport } from "../hooks/useSecurity";
 import { useIncidents } from "../hooks/useIncidents";
@@ -300,7 +302,7 @@ export function SecurityDashboard() {
                 type="text"
                 value={qAgentId}
                 onChange={(e) => setQAgentId(e.target.value)}
-                placeholder="e.g. ops_bot"
+                placeholder="Enter agent ID"
                 className="input-field h-10"
               />
             </div>
@@ -708,7 +710,7 @@ export function SecurityDashboard() {
                   <input
                     value={newIncAgent}
                     onChange={(e) => setNewIncAgent(e.target.value)}
-                    placeholder="e.g. ops_bot"
+                    placeholder="Enter agent ID"
                     className="input-field h-10"
                   />
                 </div>
@@ -769,7 +771,7 @@ export function SecurityDashboard() {
                 required
                 value={assignVal}
                 onChange={(e) => setAssignVal(e.target.value)}
-                placeholder="Operator username (e.g. admin)"
+                placeholder="Enter username"
                 className="input-field h-10"
               />
               <div className="flex justify-end gap-2">
@@ -784,6 +786,12 @@ export function SecurityDashboard() {
           </div>
         </div>
       )}
+
+      {/* Configurable Permission Policy Editor (PS3) */}
+      <PolicyEditor />
+
+      {/* Admin-only Team & Role Management */}
+      <TeamAccessPanel />
     </div>
   );
 }

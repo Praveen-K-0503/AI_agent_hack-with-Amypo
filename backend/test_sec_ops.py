@@ -124,16 +124,20 @@ def teardown_module():
             pass
 
 
+def _token_for(username: str) -> str:
+    with next(get_db()) as db:
+        op = db.query(Operator).filter(Operator.username == username).first()
+        return create_access_token({"sub": op.id if op else username})
+
+
 @pytest.fixture
 def admin_headers():
-    token = create_access_token({"sub": "admin_secops"})
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {_token_for('admin_secops')}"}
 
 
 @pytest.fixture
 def reviewer_headers():
-    token = create_access_token({"sub": "reviewer_secops"})
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {_token_for('reviewer_secops')}"}
 
 
 def test_unauthorized_endpoints():
@@ -143,8 +147,7 @@ def test_unauthorized_endpoints():
     assert r.status_code == 401
 
     # Lockdown requires admin
-    token = create_access_token({"sub": "reviewer_secops"})
-    rev_headers = {"Authorization": f"Bearer {token}"}
+    rev_headers = {"Authorization": f"Bearer {_token_for('reviewer_secops')}"}
     
     r = client.post("/api/v1/security/lockdown", headers=rev_headers)
     assert r.status_code == 403

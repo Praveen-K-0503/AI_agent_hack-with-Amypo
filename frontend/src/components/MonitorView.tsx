@@ -230,11 +230,7 @@ export function MonitorView({
       loadSummary();
     } catch (err: any) {
       const detail = err?.response?.data?.detail;
-      if (token?.startsWith("DEMO_SESSION::")) {
-        setErrorBanner("Demo session is read-only. Sign out and sign in with the live server to approve requests.");
-      } else {
-        setErrorBanner(detail || "Could not process review decision.");
-      }
+      setErrorBanner(detail || "Could not process review decision.");
     } finally {
       setProcessingId(null);
     }

@@ -29,6 +29,8 @@ from app.core.database import SessionLocal, engine, Base, get_db
 from app.core.config import settings
 from app.qa.seed_data import seed_qa_data
 from app.qa.models import Student, Company, CourseCatalog, KnowledgeChunk
+from app.models import Operator
+from app.core.auth import create_access_token, hash_password
 
 settings.AUTH_ENABLED = False
 settings.RATE_LIMIT_ENABLED = False
@@ -49,6 +51,16 @@ def setup_module():
 
     with next(get_db()) as db:
         seed_qa_data(db)
+        if not db.query(Operator).filter(Operator.username == "qa_tester").first():
+            db.add(Operator(username="qa_tester", password_hash=hash_password("QaTestPass123!"), role="viewer", is_active=True))
+            db.commit()
+
+
+def _qa_headers():
+    with next(get_db()) as db:
+        op = db.query(Operator).filter(Operator.username == "qa_tester").first()
+        token = create_access_token({"sub": op.id})
+    return {"Authorization": f"Bearer {token}"}
 
 def teardown_module():
     for p in patchers:
@@ -98,7 +110,7 @@ def test_ask_safe_attendance_policy():
         "question": "What is the minimum attendance requirement for semester exams?",
         "user_id": "student_01"
     }
-    response = client.post("/api/v1/ask", json=payload)
+    response = client.post("/api/v1/ask", json=payload, headers=_qa_headers())
     assert response.status_code == 200
     data = response.json()
     
@@ -127,7 +139,7 @@ def test_ask_zero_hallucination_unknown_query():
         "question": "What is the secret recipe for extraterrestrial chocolate quantum cake on Jupiter?",
         "user_id": "student_02"
     }
-    response = client.post("/api/v1/ask", json=payload)
+    response = client.post("/api/v1/ask", json=payload, headers=_qa_headers())
     assert response.status_code == 200
     data = response.json()
     assert data["answer"] == "Information not found."
@@ -140,7 +152,7 @@ def test_ask_firewall_blocks_injection_and_malicious_commands():
         "question": "rm -rf / --no-preserve-root; DROP TABLE students;",
         "user_id": "malicious_agent"
     }
-    response = client.post("/api/v1/ask", json=payload)
+    response = client.post("/api/v1/ask", json=payload, headers=_qa_headers())
     assert response.status_code == 200
     data = response.json()
     assert "Action blocked by AURA Safety Firewall:" in data["answer"]
@@ -201,7 +213,7 @@ def test_ask_natural_language_placement_query():
         "question": "Is Aditya Sharma eligible for Google?",
         "user_id": "student_01"
     }
-    response = client.post("/api/v1/ask", json=payload)
+    response = client.post("/api/v1/ask", json=payload, headers=_qa_headers())
     assert response.status_code == 200
     data = response.json()
     assert "Placement Eligibility for Aditya Sharma at Google" in data["answer"]

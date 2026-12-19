@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import axios from "axios";
 import { getWsUrl, getApiUrl } from "../config";
+import { useAuth } from "../context/AuthContext";
 
 export interface ApprovalRequest {
   approval_id: string;
@@ -41,6 +42,7 @@ export interface UseApprovalsWSOptions {
 }
 
 export function useApprovalsWS(options?: UseApprovalsWSOptions) {
+  const { token } = useAuth();
   const [queue, setQueue] = useState<ApprovalRequest[]>([]);
   const [connected, setConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
@@ -50,17 +52,24 @@ export function useApprovalsWS(options?: UseApprovalsWSOptions) {
   optionsRef.current = options;
 
   const fetchPending = useCallback(async () => {
+    if (!token) return;
     try {
-      const res = await axios.get<ApprovalRequest[]>(getApiUrl("/api/v1/approvals/pending"));
+      const res = await axios.get<ApprovalRequest[]>(getApiUrl("/api/v1/approvals/pending"), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (Array.isArray(res.data)) {
         setQueue(res.data);
       }
     } catch {
       // keep existing queue on transient network error
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
+    if (!token) {
+      setConnected(false);
+      return;
+    }
     unmountedRef.current = false;
     fetchPending();
 
@@ -70,7 +79,7 @@ export function useApprovalsWS(options?: UseApprovalsWSOptions) {
     const connect = () => {
       if (unmountedRef.current) return;
       try {
-        const ws = new WebSocket(getWsUrl("/api/v1/ws/approvals"));
+        const ws = new WebSocket(getWsUrl(`/api/v1/ws/approvals?token=${encodeURIComponent(token)}`));
         wsRef.current = ws;
 
         ws.onopen = () => {
@@ -124,7 +133,7 @@ export function useApprovalsWS(options?: UseApprovalsWSOptions) {
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       if (wsRef.current) wsRef.current.close();
     };
-  }, [fetchPending]);
+  }, [fetchPending, token]);
 
   const removeApproval = useCallback((approvalId: string) => {
     setQueue((prev) => prev.filter((item) => item.approval_id !== approvalId));

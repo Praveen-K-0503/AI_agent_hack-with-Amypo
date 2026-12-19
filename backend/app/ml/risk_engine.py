@@ -140,7 +140,13 @@ class RiskEngine:
                     active_model = db.query(ModelRegistry).filter(ModelRegistry.status == "active").first()
                     if active_model:
                         target_version = active_model.model_version
-                        target_ubj = active_model.artifact_path
+                        raw_path = active_model.artifact_path or ""
+                        if raw_path and os.path.exists(raw_path):
+                            target_ubj = raw_path
+                        else:
+                            # Handle cross-machine absolute paths (e.g., Windows D:\... vs E:\... or Linux)
+                            fname = raw_path.replace("\\", "/").split("/")[-1] if raw_path else os.path.basename(default_ubj)
+                            target_ubj = os.path.join(os.path.dirname(default_ubj), fname)
                         expected_sha = active_model.sha256
                         expected_schema = active_model.feature_schema_version
                 except Exception as db_err:

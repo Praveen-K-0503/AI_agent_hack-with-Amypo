@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
 from app.core.database import get_db
-from app.core.auth import get_current_operator, require_admin_operator as check_admin
+from app.core.auth import require_permission
 from app.models import Operator, Incident, SecurityEvent
 from app.core.audit_chain import append_security_event
 from app.core.metrics import incidents_counter, incident_resolution_seconds
@@ -57,7 +57,7 @@ class IncidentResponse(BaseModel):
 @router.get("", response_model=List[IncidentResponse])
 def list_incidents(
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(get_current_operator)
+    current_operator: Operator = Depends(require_permission("incidents:read"))
 ):
     """Retrieve all logged security incidents."""
     incidents = db.query(Incident).order_by(Incident.created_at.desc()).all()
@@ -86,7 +86,7 @@ def list_incidents(
 def get_incident(
     incident_id: str,
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(get_current_operator)
+    current_operator: Operator = Depends(require_permission("incidents:read"))
 ):
     """Get detail specifications of a single security incident."""
     inc = db.query(Incident).filter(Incident.incident_id == incident_id).first()
@@ -115,7 +115,7 @@ def create_incident(
     body: IncidentCreate,
     request: Request,
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(get_current_operator)
+    current_operator: Operator = Depends(require_permission("incidents:write"))
 ):
     """Declare a new security operational incident."""
     req_id = request.headers.get("X-Request-ID")
@@ -175,7 +175,7 @@ def update_incident(
     body: IncidentUpdate,
     request: Request,
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(get_current_operator)
+    current_operator: Operator = Depends(require_permission("incidents:write"))
 ):
     """Modify details, ownership, or status of an incident."""
     req_id = request.headers.get("X-Request-ID")
@@ -252,7 +252,7 @@ def resolve_incident(
     request: Request,
     notes: dict = None,
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(get_current_operator)
+    current_operator: Operator = Depends(require_permission("incidents:write"))
 ):
     """Transition an incident state to resolved."""
     req_id = request.headers.get("X-Request-ID")

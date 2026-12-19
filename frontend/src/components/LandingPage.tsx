@@ -769,7 +769,7 @@ export function LandingPage({
                 One boundary protecting every student query and automated action.
               </h2>
               <p className="text-[15px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                Unlike bolted-on chat widgets, AURA reviews every request before it accesses institutional records — uniting intelligent guidance, permission control, and verifiable oversight inside a single private platform.
+                Unlike bolted-on chat widgets, AMYPO Campus reviews every request before it accesses institutional records — uniting intelligent guidance, permission control, and verifiable oversight inside a single private platform.
               </p>
               <div className="grid grid-cols-3 gap-4 pt-4" style={{ borderTop: "1px solid var(--border)" }}>
                 <div>

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import {
   Users,
@@ -379,7 +379,7 @@ export function AgentManagement() {
                   required
                   value={regId}
                   onChange={(e) => setRegId(e.target.value)}
-                  placeholder="e.g. campus_assistant_01"
+                  placeholder="Enter unique agent ID"
                   className="input-field h-10"
                 />
               </div>
@@ -393,7 +393,7 @@ export function AgentManagement() {
                   required
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
-                  placeholder="e.g. Campus Assistant"
+                  placeholder="Enter agent display name"
                   className="input-field h-10"
                 />
               </div>

@@ -31,7 +31,7 @@ export function WelcomePage({ onOpenAuth }: WelcomePageProps) {
         }}
       >
         <div className="max-w-7xl mx-auto h-full px-5 sm:px-8 lg:px-10 flex items-center justify-between gap-4">
-          <AuraLogo size={30} withWordmark subtitle="Campus Platform" />
+          <AuraLogo size={30} withWordmark subtitle="Smart Learning & Placement" />
 
           <nav className="hidden md:flex items-center gap-7 text-[13.5px] font-medium" style={{ color: "var(--text-secondary)" }}>
             <a href="#how-it-works" className="hover:text-[#0F6B5B] transition-colors">
@@ -343,7 +343,7 @@ export function WelcomePage({ onOpenAuth }: WelcomePageProps) {
             <a href="#outcomes" className="hover:text-[#0F6B5B] transition-colors">
               Outcomes
             </a>
-            <span style={{ color: "var(--text-muted)" }}>© {new Date().getFullYear()} AURA</span>
+            <span style={{ color: "var(--text-muted)" }}>© {new Date().getFullYear()} AMYPO Campus</span>
           </div>
         </div>
       </footer>

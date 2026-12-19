@@ -15,8 +15,10 @@ htmlcov/
 
 # Local databases and logs
 *.db
+*.db.backup
 *.log
 backend/app.db
+backend/app.db.backup
 backend/app/app.db
 
 # Node / Frontend
@@ -46,3 +48,4 @@ Thumbs.db
 hf_*/
 xet/
 xet_*/
+.neon

@@ -39,12 +39,51 @@ class Operator(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     username = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
-    role = Column(String, nullable=False)  # "admin", "reviewer", "analyst", or "viewer"
+    full_name = Column(String, nullable=True)
+    email = Column(String, unique=True, index=True, nullable=True)
+    department = Column(String, nullable=True)
+    phone = Column(String, nullable=True)
+    role = Column(String, nullable=False)  # "admin", "placement_officer", "security_analyst", "faculty", or "student"
+    is_active = Column(Boolean, default=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    refresh_sessions = relationship("RefreshSession", back_populates="operator", cascade="all, delete-orphan")
+
     __table_args__ = (
-        CheckConstraint("role IN ('admin', 'reviewer', 'analyst', 'viewer')", name="ck_operators_role"),
+        CheckConstraint(
+            "role IN ('admin', 'placement_officer', 'security_analyst', 'faculty', 'student')",
+            name="ck_operators_role",
+        ),
     )
+
+
+class RefreshSession(Base):
+    __tablename__ = "refresh_sessions"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    operator_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    family_id = Column(String, nullable=False, index=True)
+    jti = Column(String, unique=True, nullable=False, index=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+    replaced_by = Column(String, nullable=True)
+    user_agent = Column(String, nullable=True)
+    ip_address = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    operator = relationship("Operator", back_populates="refresh_sessions")
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    operator_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 
 class ActionLog(Base):
@@ -67,6 +106,7 @@ class ActionLog(Base):
     feature_schema_version = Column(Integer, nullable=True)
     policy_version = Column(String, nullable=True)
     request_id = Column(String, nullable=True)
+    requested_by_operator_id = Column(String, nullable=True, index=True)
     evaluation_timestamp = Column(DateTime, nullable=True, default=datetime.utcnow)
     
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -95,6 +135,9 @@ class PendingApproval(Base):
     action_log_id = Column(String, ForeignKey("action_logs.id", ondelete="CASCADE"), nullable=False, index=True)
     # Constrained to known valid approval lifecycle states
     status = Column(String, default="pending", nullable=False)
+    reviewed_by = Column(String, nullable=True)
+    reviewed_by_id = Column(String, nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (

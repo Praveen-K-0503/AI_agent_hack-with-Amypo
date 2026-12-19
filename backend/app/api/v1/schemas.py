@@ -78,6 +78,17 @@ class OperatorLoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     role: str
+    expires_in: Optional[int] = None
+    permissions: list[str] = Field(default_factory=list)
+    operator: Optional[dict] = None
+
+
+class OperatorRoleUpdate(BaseModel):
+    role: str
+
+
+class OperatorStatusUpdate(BaseModel):
+    is_active: bool
 
 class AgentStatusUpdate(BaseModel):
     is_active: bool
@@ -87,5 +98,5 @@ class AgentInfo(BaseModel):
     name: str
     role: str
     is_active: bool
-    created_at: datetime
+    created_at: Optional[datetime] = None
     active_credential_id: Optional[str] = None

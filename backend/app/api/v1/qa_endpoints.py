@@ -2,7 +2,7 @@ import logging
 import re
 from typing import List, Optional
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -11,7 +11,8 @@ from app.qa.answering import get_answering_engine, QAAnsweringEngine
 from app.qa.placement import evaluate_placement_eligibility
 from app.ml.risk_engine import RiskEngine
 from app.policy.engine import PolicyEngine
-from app.models import ActionLog, SecurityEvent
+from app.core.auth import require_permission
+from app.models import ActionLog, Agent, Operator, SecurityEvent
 from app.core.audit_chain import append_security_event
 
 logger = logging.getLogger("aura.api.qa")
@@ -61,9 +62,10 @@ class PlacementMatchResponse(BaseModel):
 def ask_question(
     request: AskRequest,
     db: Session = Depends(get_db),
-    answering_engine: QAAnsweringEngine = Depends(get_answering_engine)
+    answering_engine: QAAnsweringEngine = Depends(get_answering_engine),
+    operator: Operator = Depends(require_permission("qa:ask")),
 ):
-    user_id = request.user_id or "student_web_user"
+    user_id = operator.username
     question = request.question.strip()
 
     if not question:
@@ -101,6 +103,12 @@ def ask_question(
 
         final_decision = "block" if (raw_decision == "block" or policy_decision == "block") else "allow"
 
+        # Ensure FK-referenced Agent record exists in PostgreSQL (SQLite does not enforce FKs by default)
+        agent_row = db.query(Agent).filter(Agent.id == user_id).first()
+        if not agent_row:
+            db.add(Agent(id=user_id, name=f"QA User {user_id}", role="StudentAgent", is_active=True))
+            db.flush()
+
         # Log to ActionLog for auditability
         action_log = ActionLog(
             agent_id=user_id,
@@ -109,6 +117,7 @@ def ask_question(
             decision=final_decision,
             risk_level=risk_level,
             reason=f"{risk_reason} | {policy_reason}",
+            requested_by_operator_id=operator.id,
             requested_at=datetime.now(timezone.utc)
         )
         db.add(action_log)
@@ -183,8 +192,12 @@ def ask_question(
     description="Returns directory of students with GPA, attendance, verified skills, and coding scores."
 )
 def get_students(db: Session = Depends(get_db)):
+    from app.core.cache import app_cache
+    hit, cached = app_cache.get("placement:students")
+    if hit:
+        return cached
     students = db.query(Student).all()
-    return [
+    data = [
         {
             "id": s.id,
             "name": s.name,
@@ -197,6 +210,8 @@ def get_students(db: Session = Depends(get_db)):
         }
         for s in students
     ]
+    app_cache.set("placement:students", data, ttl_seconds=120.0)
+    return data
 
 @router.get(
     "/placement/companies",
@@ -204,8 +219,12 @@ def get_students(db: Session = Depends(get_db)):
     description="Returns company hiring criteria, min GPA, min attendance, and required tech stacks."
 )
 def get_companies(db: Session = Depends(get_db)):
+    from app.core.cache import app_cache
+    hit, cached = app_cache.get("placement:companies")
+    if hit:
+        return cached
     companies = db.query(Company).all()
-    return [
+    data = [
         {
             "id": c.id,
             "name": c.name,
@@ -217,6 +236,8 @@ def get_companies(db: Session = Depends(get_db)):
         }
         for c in companies
     ]
+    app_cache.set("placement:companies", data, ttl_seconds=120.0)
+    return data
 
 @router.get(
     "/placement/match",
@@ -246,8 +267,12 @@ def match_placement(
     description="Lists the hypothetical course catalog used for student skill remediation."
 )
 def get_gap_courses(db: Session = Depends(get_db)):
+    from app.core.cache import app_cache
+    hit, cached = app_cache.get("placement:gap_courses")
+    if hit:
+        return cached
     courses = db.query(CourseCatalog).all()
-    return [
+    data = [
         {
             "course_code": c.course_code,
             "title": c.title,
@@ -257,3 +282,186 @@ def get_gap_courses(db: Session = Depends(get_db)):
         }
         for c in courses
     ]
+    app_cache.set("placement:gap_courses", data, ttl_seconds=120.0)
+    return data
+
+
+@router.get(
+    "/placement/company/{company_id}/recommendations",
+    summary="Rank top suitable students for a company role",
+)
+def recommend_students_for_company(
+    company_id: str,
+    limit: int = Query(10, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    from app.core.cache import app_cache
+    cache_key = f"placement:rec:{company_id}:{limit}"
+    hit, cached = app_cache.get(cache_key)
+    if hit:
+        return cached
+
+    company = db.query(Company).filter(Company.id == company_id).first()
+    if not company:
+        raise HTTPException(status_code=404, detail=f"Company '{company_id}' not found.")
+
+    students = db.query(Student).all()
+    evaluated = [evaluate_placement_eligibility(s, company, db=db) for s in students]
+    evaluated.sort(key=lambda r: (r["eligibility_score"], r["student_gpa"]), reverse=True)
+
+    eligible_count = sum(1 for r in evaluated if r["is_eligible"])
+    avg_score = round(sum(r["eligibility_score"] for r in evaluated) / len(evaluated), 2) if evaluated else 0.0
+    missing_freq: dict[str, int] = {}
+    for r in evaluated:
+        for sk in r["missing_skills"]:
+            missing_freq[sk] = missing_freq.get(sk, 0) + 1
+    top_missing = sorted(missing_freq.items(), key=lambda x: x[1], reverse=True)[:6]
+
+    data = {
+        "company_id": company.id,
+        "company_name": company.name,
+        "target_role": company.target_role,
+        "package_lpa": float(company.package_lpa),
+        "total_students": len(evaluated),
+        "eligible_count": eligible_count,
+        "avg_score": avg_score,
+        "top_missing_skills": [{"skill": k, "students_missing": v} for k, v in top_missing],
+        "recommendations": evaluated[:limit],
+    }
+    app_cache.set(cache_key, data, ttl_seconds=60.0)
+    return data
+
+
+class KnowledgeIngestRequest(BaseModel):
+    record_id: Optional[str] = None
+    title: str = Field(..., min_length=2, max_length=200)
+    category: str = Field(default="course", max_length=50)
+    content: str = Field(..., min_length=10)
+
+
+@router.get("/qa/documents", summary="List indexed AMYPO knowledge documents")
+def list_knowledge_documents(db: Session = Depends(get_db)):
+    from app.core.cache import app_cache
+    from app.qa.models import KnowledgeChunk
+
+    hit, cached = app_cache.get("qa:docs")
+    if hit:
+        return cached
+    rows = db.query(KnowledgeChunk).order_by(KnowledgeChunk.category.asc(), KnowledgeChunk.record_id.asc()).all()
+    data = [
+        {
+            "record_id": r.record_id,
+            "title": r.title,
+            "category": r.category,
+            "snippet": r.content[:180] + ("…" if len(r.content) > 180 else ""),
+            "char_count": len(r.content),
+        }
+        for r in rows
+    ]
+    app_cache.set("qa:docs", data, ttl_seconds=60.0)
+    return data
+
+
+@router.post("/qa/ingest", status_code=201, summary="Ingest a new AMYPO document into the local knowledge index")
+def ingest_knowledge_document(body: KnowledgeIngestRequest, db: Session = Depends(get_db)):
+    import re
+    from app.qa.models import KnowledgeChunk
+
+    if body.record_id and body.record_id.strip():
+        rec_id = body.record_id.strip().upper()[:50]
+    else:
+        slug = re.sub(r"[^A-Z0-9]+", "-", body.title.upper()).strip("-")[:24] or "DOC"
+        cat = re.sub(r"[^A-Z0-9]+", "", body.category.upper())[:8] or "DOC"
+        base_id = f"{cat}-{slug}"
+        rec_id = base_id
+        counter = 1
+        while db.query(KnowledgeChunk).filter(KnowledgeChunk.record_id == rec_id).first():
+            counter += 1
+            rec_id = f"{base_id}-{counter:02d}"
+
+    existing = db.query(KnowledgeChunk).filter(KnowledgeChunk.record_id == rec_id).first()
+    if existing:
+        existing.title = body.title.strip()
+        existing.category = body.category.strip().lower()
+        existing.content = body.content.strip()
+        existing.embedding_json = None
+        db.commit()
+        return {"status": "updated", "record_id": rec_id, "title": existing.title, "category": existing.category}
+
+    chunk = KnowledgeChunk(
+        record_id=rec_id,
+        title=body.title.strip(),
+        category=body.category.strip().lower(),
+        content=body.content.strip(),
+        embedding_json=None,
+    )
+    db.add(chunk)
+    db.commit()
+    try:
+        from app.core.cache import app_cache
+        from app.qa.orchestrator import get_orchestrator
+        app_cache.invalidate("qa:")
+        get_orchestrator().invalidate_cache()
+    except Exception:
+        pass
+    return {"status": "created", "record_id": rec_id, "title": chunk.title, "category": chunk.category}
+
+
+@router.delete("/qa/documents/{record_id}", summary="Remove an indexed document from the knowledge base")
+def delete_knowledge_document(record_id: str, db: Session = Depends(get_db)):
+    from app.qa.models import KnowledgeChunk
+    chunk = db.query(KnowledgeChunk).filter(KnowledgeChunk.record_id == record_id).first()
+    if not chunk:
+        raise HTTPException(status_code=404, detail=f"Document '{record_id}' not found.")
+    db.delete(chunk)
+    db.commit()
+    try:
+        from app.core.cache import app_cache
+        from app.qa.orchestrator import get_orchestrator
+        app_cache.invalidate("qa:")
+        get_orchestrator().invalidate_cache()
+    except Exception:
+        pass
+    return {"status": "deleted", "record_id": record_id}
+
+
+@router.get("/qa/agents", summary="List the 5 specialized multi-agent orchestrator nodes")
+def list_qa_agents():
+    from app.qa.orchestrator import AGENT_CATALOG
+    return AGENT_CATALOG
+
+
+@router.post("/qa/chat", summary="Run the role-aware 5-agent Hybrid RAG pipeline with full agent trace")
+def multi_agent_chat(
+    body: AskRequest,
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    from app.core.auth import decode_and_verify_token
+    from app.qa.models import KnowledgeChunk
+    from app.qa.orchestrator import get_orchestrator
+
+    # Extract authenticated user role from JWT; default to least-privilege 'student'
+    user_role = "student"
+    if authorization and authorization.lower().startswith("bearer "):
+        tok = authorization.split(" ", 1)[1].strip()
+        try:
+            payload = decode_and_verify_token(tok, expected_type="access")
+            user_role = str(payload.get("role") or "student")
+        except Exception:
+            user_role = "student"
+
+    from app.core.cache import app_cache
+    hit, db_chunks = app_cache.get("qa:db_chunks")
+    if not hit:
+        db_chunks = [
+            {
+                "record_id": c.record_id,
+                "title": c.title,
+                "category": c.category,
+                "content": c.content,
+            }
+            for c in db.query(KnowledgeChunk).all()
+        ]
+        app_cache.set("qa:db_chunks", db_chunks, ttl_seconds=60.0)
+    return get_orchestrator().run(body.question, db_chunks=db_chunks, top_k=3, user_role=user_role)

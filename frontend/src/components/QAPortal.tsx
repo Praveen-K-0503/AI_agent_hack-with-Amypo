@@ -81,6 +81,12 @@ interface MatchResult {
   gap_courses: GapCourse[];
 }
 
+interface AgentTraceStep {
+  agent: string;
+  status: string;
+  detail: string;
+}
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -88,6 +94,9 @@ interface ChatMessage {
   sources?: SourceCitation[];
   confidence?: number;
   blocked?: boolean;
+  intent?: string;
+  latency_ms?: number;
+  agent_trace?: AgentTraceStep[];
   feedback?: "up" | "down" | null;
   timestamp: string;
 }
@@ -157,6 +166,7 @@ export function QAPortal() {
   const [streamedText, setStreamedText] = useState("");
   const streamTimerRef = useRef<number | null>(null);
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+  const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -321,19 +331,35 @@ export function QAPortal() {
 
     setAsking(true);
     try {
-      const res = await axios.post(getApiUrl("/api/v1/ask"), {
-        question: q,
-        user_id: "campus_portal_user",
-      });
-      const ans: string = res.data.answer || "Information not found.";
-      const isBlocked = ans.toLowerCase().includes("blocked by aura");
+      let payload: any;
+      try {
+        const res = await axios.post(getApiUrl("/api/v1/qa/chat"), {
+          question: q,
+          user_id: "campus_portal_user",
+        });
+        payload = res.data;
+      } catch {
+        const res = await axios.post(getApiUrl("/api/v1/ask"), {
+          question: q,
+          user_id: "campus_portal_user",
+        });
+        payload = res.data;
+      }
+      const ans: string = payload.answer || "Information not found.";
+      const isBlocked =
+        payload.decision === "block" ||
+        ans.toLowerCase().includes("blocked by aura") ||
+        ans.toLowerCase().includes("access restricted for your role");
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: "assistant",
         content: ans,
-        sources: res.data.sources || [],
-        confidence: res.data.confidence ?? 0,
+        sources: payload.sources || [],
+        confidence: payload.confidence ?? 0,
         blocked: isBlocked,
+        intent: payload.intent,
+        latency_ms: payload.latency_ms,
+        agent_trace: Array.isArray(payload.agent_trace) ? payload.agent_trace : undefined,
         feedback: null,
         timestamp: new Date().toLocaleTimeString([], {
           hour: "2-digit",
@@ -351,12 +377,26 @@ export function QAPortal() {
       if (!isBlocked) {
         startStreamingReveal(assistantMsg.id, ans);
       }
-    } catch {
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const detail = err?.response?.data?.detail;
+      let errText =
+        "Unable to reach the campus assistant service right now. Please ensure the backend server is running and try again.";
+      if (status === 401) {
+        errText = "Your session has expired or you are not signed in. Please sign in again and retry.";
+      } else if (status === 403) {
+        errText = typeof detail === "string"
+          ? `Access denied: ${detail}`
+          : "You do not have permission to ask questions with this account.";
+      } else if (status) {
+        errText = typeof detail === "string"
+          ? `Assistant error (${status}): ${detail}`
+          : `The campus assistant service returned an error (HTTP ${status}). Please try again.`;
+      }
       const errMsg: ChatMessage = {
         id: `e-${Date.now()}`,
         role: "assistant",
-        content:
-          "Unable to reach the campus assistant service right now. Please ensure the backend server is running and try again.",
+        content: errText,
         sources: [],
         confidence: 0,
         timestamp: new Date().toLocaleTimeString([], {
@@ -712,6 +752,32 @@ export function QAPortal() {
                                   </button>
                                 )}
 
+                                {m.agent_trace && m.agent_trace.length > 0 && (
+                                  <button
+                                    onClick={() =>
+                                      setExpandedTraces((prev) => ({
+                                        ...prev,
+                                        [m.id]: !prev[m.id],
+                                      }))
+                                    }
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition-colors"
+                                    style={{
+                                      background: "#F1ECE3",
+                                      color: "#3E524C",
+                                    }}
+                                  >
+                                    <span>
+                                      Thought process
+                                      {typeof m.latency_ms === "number" ? ` · ${m.latency_ms.toFixed(0)}ms` : ""}
+                                    </span>
+                                    {expandedTraces[m.id] ? (
+                                      <ChevronUp className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronDown className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                )}
+
                                 {typeof m.confidence === "number" && m.confidence > 0 && !m.blocked && (
                                   <span
                                     className="text-[11px] mono px-2 py-0.5 rounded-full"
@@ -755,6 +821,45 @@ export function QAPortal() {
                                     <ThumbsDown className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
+                              </div>
+                            )}
+
+                            {/* Expanded Gemini/Claude-style multi-agent thought trace */}
+                            {expandedTraces[m.id] && m.agent_trace && m.agent_trace.length > 0 && (
+                              <div
+                                className="rounded-xl p-3 space-y-2 pt-2 animate-fade-in"
+                                style={{
+                                  background: "#FAF8F4",
+                                  border: "1px solid var(--border)",
+                                }}
+                              >
+                                {m.agent_trace.map((step, i) => (
+                                  <div key={i} className="flex items-start gap-2.5 text-[11.5px]">
+                                    <span
+                                      className="mt-1 w-1.5 h-1.5 rounded-full flex-shrink-0"
+                                      style={{
+                                        background:
+                                          step.status === "block" || step.status === "rbac_denied"
+                                            ? "#962626"
+                                            : step.status === "gated"
+                                            ? "#B4690E"
+                                            : "#0F6B5B",
+                                      }}
+                                    />
+                                    <div className="min-w-0">
+                                      <span className="font-semibold text-[#122620]">{step.agent}</span>
+                                      <span
+                                        className="ml-1.5 mono text-[10px] px-1.5 py-0.5 rounded bg-white"
+                                        style={{ color: "var(--text-muted)", border: "1px solid var(--border)" }}
+                                      >
+                                        {step.status}
+                                      </span>
+                                      <p className="mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                                        {step.detail}
+                                      </p>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
                             )}
 
@@ -839,7 +944,7 @@ export function QAPortal() {
                         handleSend();
                       }
                     }}
-                    placeholder="Message AURA Campus Assistant…"
+                    placeholder="Message AMYPO Campus Assistant…"
                     className="flex-1 bg-transparent resize-none outline-none text-[14px] text-[#122620] placeholder:text-[#7C8B86] py-2 max-h-[140px]"
                   />
 
@@ -1084,31 +1189,110 @@ export function QAPortal() {
                   )}
                 </div>
               </div>
-            ) : (
-              <div
-                className="rounded-xl overflow-hidden grid md:grid-cols-12 items-center bg-[#FAF8F4]"
-                style={{ border: "1px solid var(--border)" }}
-              >
-                <div className="md:col-span-5 h-52 overflow-hidden">
-                  <img
-                    src="/placement-editorial.jpg"
-                    alt="Placement readiness overview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="md:col-span-7 p-8">
-                  <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#0F6B5B]">
-                    Placement Evaluator
+            ) : (() => {
+              const selStudent = students.find((s) => s.id === selectedStudentId);
+              const selCompany = companies.find((c) => c.id === selectedCompanyId);
+              return (
+                <div className="space-y-6">
+                  {/* Live cohort summary hairline strip — no stock image */}
+                  <div
+                    className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rounded-xl bg-white"
+                    style={{ border: "1px solid var(--border)", borderColor: "var(--border)" }}
+                  >
+                    <div className="p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                        Students
+                      </div>
+                      <div className="text-2xl font-bold text-[#122620] mt-1">{students.length}</div>
+                    </div>
+                    <div className="p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                        Recruiters
+                      </div>
+                      <div className="text-2xl font-bold text-[#122620] mt-1">{companies.length}</div>
+                    </div>
+                    <div className="p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                        Scoring Weight
+                      </div>
+                      <div className="text-lg font-bold text-[#0F6B5B] mt-1.5">40% GPA · 60% Skills</div>
+                    </div>
+                    <div className="p-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                        Eligibility Cutoff
+                      </div>
+                      <div className="text-2xl font-bold text-[#122620] mt-1">60%</div>
+                    </div>
                   </div>
-                  <p className="text-[16px] font-semibold text-[#122620] mt-1.5">
-                    Select a student and company above, then click Evaluate.
-                  </p>
-                  <p className="text-[13px] mt-1.5" style={{ color: "var(--text-muted)" }}>
-                    Weighs normalized GPA (40%) and verified skill match (60%) and maps gaps to campus courses.
-                  </p>
+
+                  {/* Live side-by-side preview before running match */}
+                  <div className="grid md:grid-cols-2 gap-5">
+                    <div className="rounded-xl p-5 bg-[#FAF8F4] space-y-3" style={{ border: "1px solid var(--border)" }}>
+                      <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#0F6B5B]">
+                        Selected Candidate
+                      </div>
+                      {selStudent ? (
+                        <>
+                          <div>
+                            <div className="text-[16px] font-semibold text-[#122620]">{selStudent.name}</div>
+                            <div className="text-[12.5px]" style={{ color: "var(--text-secondary)" }}>
+                              {selStudent.department} · Year {selStudent.year} · GPA <strong className="text-[#122620]">{selStudent.gpa}</strong> · Attendance <strong className="text-[#122620]">{selStudent.attendance_pct}%</strong>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {(selStudent.skills ?? []).slice(0, 8).map((sk) => (
+                              <span
+                                key={sk}
+                                className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-white text-[#122620]"
+                                style={{ border: "1px solid var(--border)" }}
+                              >
+                                {sk}
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
+                          Choose a student above to inspect profile skills.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl p-5 bg-[#FAF8F4] space-y-3" style={{ border: "1px solid var(--border)" }}>
+                      <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#0F6B5B]">
+                        Target Company Role
+                      </div>
+                      {selCompany ? (
+                        <>
+                          <div>
+                            <div className="text-[16px] font-semibold text-[#122620]">
+                              {selCompany.name} — {selCompany.target_role}
+                            </div>
+                            <div className="text-[12.5px]" style={{ color: "var(--text-secondary)" }}>
+                              {selCompany.package_lpa} LPA · Min GPA <strong className="text-[#122620]">{selCompany.min_gpa}</strong> · Min Attendance <strong className="text-[#122620]">{selCompany.min_attendance}%</strong>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {(selCompany.required_skills ?? []).map((sk) => (
+                              <span
+                                key={sk}
+                                className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#E3F2EE] text-[#0F6B5B]"
+                              >
+                                {sk}
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-[13px]" style={{ color: "var(--text-muted)" }}>
+                          Choose a company role above to view hiring requirements.
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 

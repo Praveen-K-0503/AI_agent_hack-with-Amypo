@@ -20,7 +20,17 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis import get_redis
 from app.core.rate_limiter import check_rate_limit, RateLimitRedisError
-from app.core.auth import get_authenticated_agent, generate_api_key, hash_api_key, get_current_operator, require_admin_operator
+from app.core.auth import (
+    authenticate_websocket,
+    generate_api_key,
+    get_authenticated_agent,
+    get_current_operator,
+    hash_api_key,
+    require_admin_operator,
+    require_permission,
+)
+from app.core.audit_chain import append_security_event
+from app.core.database import SessionLocal
 from app.models import Agent, ActionLog, PendingApproval, AgentCredential, Operator, SecurityEvent
 from app.ml.risk_engine import RiskEngine, RiskEngineError
 from app.policy.engine import PolicyEngine
@@ -54,8 +64,8 @@ router.include_router(management_router, prefix="/agents", tags=["Agent Manageme
 router.include_router(models_router, prefix="/models", tags=["Model Governance"])
 router.include_router(sec_ops_router, prefix="/security", tags=["Security Operations"])
 router.include_router(incidents_router, prefix="/incidents", tags=["Incident Response"])
-# Valid RBAC roles that can be assigned at registration
-_VALID_ROLES = {"ResearchAgent", "DeveloperAgent", "OperationsAgent"}
+# Valid RBAC roles that can be assigned at registration (synced with policy/rules.yaml)
+_VALID_ROLES = {"ResearchAgent", "DeveloperAgent", "OperationsAgent", "StudentAgent"}
 
 
 # ConnectionManager moved to app.core.websockets
@@ -98,6 +108,16 @@ def resolve_role(agent_id: str) -> str:
 # ── WebSocket ─────────────────────────────────────────────────────────────────
 @router.websocket("/ws/approvals")
 async def websocket_endpoint(websocket: WebSocket):
+    db = SessionLocal()
+    try:
+        operator = authenticate_websocket(websocket, db, permission="approvals:read")
+    finally:
+        db.close()
+
+    if operator is None:
+        await websocket.close(code=4401)
+        return
+
     await manager.connect(websocket)
     try:
         while True:
@@ -111,6 +131,13 @@ async def websocket_endpoint(websocket: WebSocket):
 # ── Health & Readiness ────────────────────────────────────────────────────────
 @router.get("/health", response_model=HealthResponse)
 async def get_health(db: Session = Depends(get_db)):
+    from app.core.cache import app_cache
+    from app.core.redis import mark_redis_offline
+
+    hit, cached = app_cache.get("health:status")
+    if hit:
+        return cached
+
     db_status = "healthy"
     redis_status = "healthy"
 
@@ -123,6 +150,7 @@ async def get_health(db: Session = Depends(get_db)):
         rc = get_redis()
         rc.ping()
     except Exception:
+        mark_redis_offline()
         redis_status = "disconnected"
 
     auth_status = "enabled" if settings.AUTH_ENABLED else "disabled"
@@ -133,7 +161,7 @@ async def get_health(db: Session = Depends(get_db)):
     except Exception:
         model_ready = False
 
-    return {
+    payload = {
         "status": "ok",
         "model_ready": model_ready,
         "timestamp": datetime.now(timezone.utc),
@@ -143,6 +171,8 @@ async def get_health(db: Session = Depends(get_db)):
             "authentication": auth_status,
         }
     }
+    app_cache.set("health:status", payload, ttl_seconds=10.0)
+    return payload
 
 @router.get("/readiness", response_model=HealthResponse)
 async def get_readiness(db: Session = Depends(get_db)):
@@ -259,8 +289,16 @@ async def register_agent(
             db.add(cred)
             db.commit()
             
-            evt = SecurityEvent(actor_id=admin.username, event_type="agent_register", status="success", details=f"Upgraded {request.agent_id}")
-            db.add(evt)
+            append_security_event(
+                event_type="agent_register",
+                severity="info",
+                source="operator_api",
+                description=f"Registered new agent '{request.agent_id}' (role={request.role}) by '{admin.username}'.",
+                db=db,
+                operator_id=admin.username,
+                agent_id=request.agent_id,
+                request_id=request_id_ctx_var.get(),
+            )
             db.commit()
         except IntegrityError:
             db.rollback()
@@ -285,7 +323,8 @@ async def register_agent(
 @router.get("/audit-log", response_model=List[AuditLogItem])
 async def get_audit_log(
     agent_id: Optional[str] = Query(None, description="Filter logs by Agent ID"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("audit:read")),
 ):
     query = db.query(ActionLog)
     if agent_id:
@@ -440,7 +479,6 @@ async def evaluate_action(
 
     # ── Quarantine Check ──────────────────────────────────────────────────────
     if not agent.is_active:
-        from app.core.audit_chain import append_security_event
         from app.core.metrics import authorization_failures_counter
         append_security_event(
             event_type="quarantined_agent_action_blocked",
@@ -553,6 +591,21 @@ async def evaluate_action(
     db.commit()
     db.refresh(action_log)
 
+    append_security_event(
+        event_type=f"firewall_{final_decision}",
+        severity="high" if final_decision == "block" else ("medium" if final_decision == "require_human_approval" else "info"),
+        source="firewall",
+        description=f"Evaluated action '{request.action}' for agent '{agent.id}' -> {final_decision}.",
+        db=db,
+        agent_id=agent.id,
+        action_log_id=action_log.id,
+        request_id=request_id_ctx_var.get(),
+        model_version=risk_engine.model_version,
+        policy_version=policy_engine.version,
+        metadata_json={"risk_level": risk_level, "decision": final_decision, "simulated": False},
+    )
+    db.commit()
+
     # Increment decision metrics
     decisions_counter.labels(
         risk_level=risk_level,
@@ -613,7 +666,10 @@ async def evaluate_action(
 
 # ── Pending Approvals Query (Populates live queue on mount) ───────────────────
 @router.get("/approvals/pending")
-def get_pending_approvals(db: Session = Depends(get_db)):
+def get_pending_approvals(
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("approvals:read")),
+):
     """Fetch all currently pending approvals joined with their action log details."""
     pending_list = db.query(PendingApproval).filter(PendingApproval.status == "pending").order_by(PendingApproval.created_at.desc()).all()
     results = []
@@ -638,6 +694,7 @@ async def simulate_action(
     db: Session = Depends(get_db),
     risk_engine: RiskEngine = Depends(get_risk_engine),
     policy_engine: PolicyEngine = Depends(get_policy_engine),
+    operator: Operator = Depends(require_permission("actions:simulate")),
 ):
     """
     Simulates an agent action from the interactive sandbox.
@@ -697,11 +754,28 @@ async def simulate_action(
         feature_schema_version=1,
         policy_version=policy_engine.version,
         request_id=request_id_ctx_var.get(),
+        requested_by_operator_id=operator.id,
         evaluation_timestamp=datetime.now(timezone.utc)
     )
     db.add(action_log)
     db.commit()
     db.refresh(action_log)
+
+    append_security_event(
+        event_type=f"firewall_{final_decision}",
+        severity="high" if final_decision == "block" else ("medium" if final_decision == "require_human_approval" else "info"),
+        source="firewall",
+        description=f"Simulated action '{request.action}' for agent '{effective_agent_id}' -> {final_decision}.",
+        db=db,
+        operator_id=operator.username,
+        agent_id=effective_agent_id,
+        action_log_id=action_log.id,
+        request_id=request_id_ctx_var.get(),
+        model_version=risk_engine.model_version,
+        policy_version=policy_engine.version,
+        metadata_json={"risk_level": risk_level, "decision": final_decision, "simulated": True},
+    )
+    db.commit()
 
     # 6. Broadcast evaluated action to WebSocket
     ws_log_payload = {
@@ -759,25 +833,75 @@ async def simulate_action(
 async def approve_action(
     request: ApprovalResolutionRequest,
     db: Session = Depends(get_db),
-    operator: Operator = Depends(get_current_operator)
+    operator: Operator = Depends(require_permission("approvals:decide")),
 ):
+    if request.status not in {"approved", "rejected"}:
+        raise HTTPException(status_code=422, detail="Status must be 'approved' or 'rejected'.")
+
     pending = db.query(PendingApproval).filter(PendingApproval.id == request.approval_id).first()
     if not pending:
         raise HTTPException(status_code=404, detail="Pending approval record not found.")
 
-    pending.status = request.status
+    # Prevent duplicate resolution or state flipping
+    if pending.status != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Approval '{request.approval_id}' is already finalized with status '{pending.status}'.",
+        )
 
     action_log = db.query(ActionLog).filter(ActionLog.id == pending.action_log_id).first()
+
+    # Explicitly blocked actions can never be approved through normal workflow
+    if request.status == "approved" and action_log and action_log.decision == "block":
+        raise HTTPException(
+            status_code=403,
+            detail="Explicitly blocked actions cannot be approved through the standard approval workflow.",
+        )
+
+    # Prevent self-approval of actions initiated by the same operator
+    if (
+        action_log
+        and action_log.requested_by_operator_id
+        and action_log.requested_by_operator_id == operator.id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Self-approval is not permitted. Another reviewer or admin must decide this request.",
+        )
+
+    pending.status = request.status
+    pending.reviewed_by = operator.username
+    pending.reviewed_by_id = operator.id
+    pending.reviewed_at = datetime.utcnow()
+
     resolved_decision = "allow" if request.status == "approved" else "block"
     if action_log:
         action_log.decision = resolved_decision
         db.add(action_log)
 
     db.add(pending)
-    
-    evt = SecurityEvent(actor_id=operator.username, event_type="approve_action", status="success", details=f"Approval {request.approval_id} set to {request.status}")
-    db.add(evt)
-    
+
+    append_security_event(
+        event_type="approval_resolved",
+        severity="high" if request.status == "approved" else "medium",
+        source="operator_api",
+        description=(
+            f"Approval '{request.approval_id}' set to '{request.status}' "
+            f"by '{operator.username}' (role={operator.role})."
+        ),
+        db=db,
+        operator_id=operator.username,
+        agent_id=action_log.agent_id if action_log else None,
+        action_log_id=pending.action_log_id,
+        request_id=request_id_ctx_var.get(),
+        metadata_json={
+            "approval_id": request.approval_id,
+            "resolution": request.status,
+            "decision": resolved_decision,
+            "reviewer_role": operator.role,
+        },
+    )
+
     db.commit()
 
     ws_payload = {
@@ -786,7 +910,8 @@ async def approve_action(
             "approval_id": request.approval_id,
             "action_log_id": pending.action_log_id,
             "status": request.status,
-            "decision": resolved_decision
+            "decision": resolved_decision,
+            "reviewed_by": operator.username,
         }
     }
     await manager.broadcast(ws_payload)

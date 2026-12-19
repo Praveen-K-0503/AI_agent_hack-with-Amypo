@@ -9,27 +9,31 @@ import { SecurityDashboard } from "./components/SecurityDashboard";
 import { LandingPage } from "./components/LandingPage";
 import { WelcomePage } from "./components/WelcomePage";
 import { QAPortal } from "./components/QAPortal";
+import { KnowledgeHubPanel } from "./components/KnowledgeHubPanel";
 import { LoginPage } from "./components/LoginPage";
 import { AuraLogo } from "./components/AuraLogo";
+import { NotificationCenter } from "./components/NotificationCenter";
+import { ProfileSettingsModal } from "./components/ProfileSettingsModal";
 import { useAuth } from "./context/AuthContext";
+import { getApiUrl } from "./config";
 import {
   LogOut,
   Menu,
   X,
-  Bell,
   User,
+  Settings,
   CheckCircle2,
 } from "lucide-react";
 
 type TabId = "overview" | "qa" | "monitor" | "agents" | "models" | "security";
 
-const NAV_ITEMS: { id: TabId; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "qa",       label: "Ask & Placements" },
-  { id: "monitor",  label: "Monitor" },
-  { id: "agents",   label: "Agents" },
-  { id: "models",   label: "Models" },
-  { id: "security", label: "Security" },
+const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string }[] = [
+  { id: "overview", label: "Home" },
+  { id: "qa",       label: "Ask & Placements", requiredPermission: "qa:ask" },
+  { id: "monitor",  label: "Monitor", requiredPermission: "audit:read" },
+  { id: "agents",   label: "Agents", requiredPermission: "agents:read" },
+  { id: "models",   label: "Models", requiredPermission: "models:read" },
+  { id: "security", label: "Security", requiredPermission: "audit:verify" },
 ];
 
 export default function App() {
@@ -51,12 +55,16 @@ export default function App() {
     onNewApproval: () => refetchLogs(),
   });
 
-  const { token, operator, logout, isLoading } = useAuth();
+  const { token, operator, permissions, hasPermission, logout, isLoading } = useAuth();
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.requiredPermission || hasPermission(item.requiredPermission)
+  );
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [authView, setAuthView] = useState<null | "login" | "register">(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -125,13 +133,13 @@ export default function App() {
           <button
             onClick={() => setActiveTab("overview")}
             className="flex items-center hover:opacity-85 transition-opacity"
-            aria-label="Go to Overview"
+            aria-label="Go to Home"
           >
             <AuraLogo size={30} withWordmark />
           </button>
 
           <nav className="hidden lg:flex items-center gap-1" aria-label="Primary navigation">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
@@ -164,26 +172,16 @@ export default function App() {
               <span>{systemHealthy ? "Operational" : "Connecting"}</span>
             </div>
 
-            {queue.length > 0 && (
-              <button
-                onClick={() => setActiveTab("monitor")}
-                className="relative p-2 rounded-lg transition-colors hover:bg-[#FDF2DF]"
-                style={{
-                  border: "1px solid #EBD0A2",
-                  background: "#FFFFFF",
-                  color: "#8A4F07",
-                }}
-                title={`${queue.length} pending review(s)`}
-              >
-                <Bell className="w-3.5 h-3.5" />
-                <span
-                  className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
-                  style={{ background: "#B4690E", color: "#FFFFFF" }}
-                >
-                  {queue.length}
-                </span>
-              </button>
-            )}
+            <NotificationCenter
+              queue={queue}
+              logs={logs}
+              health={health}
+              wsConnected={wsConnected}
+              onNavigate={(tab) => setActiveTab(tab)}
+              onRemoveApproval={removeApproval}
+              onRefetchPending={refetchPending}
+              onRefetchLogs={refetchLogs}
+            />
 
             <div className="relative" ref={profileRef}>
               <button
@@ -218,19 +216,31 @@ export default function App() {
                     </div>
                     <div className="min-w-0">
                       <div className="text-[13.5px] font-semibold text-[#122620] truncate">
-                        {operator?.username}
+                        {operator?.full_name || operator?.username}
                       </div>
                       <div className="text-[11px] font-bold uppercase tracking-wider mt-0.5 text-[#0F6B5B]">
-                        {operator?.role ?? "operator"}
+                        {(operator?.role ?? "student").replace(/_/g, " ")}
                       </div>
                     </div>
                   </div>
 
                   <div className="py-3 space-y-2 text-[12px]">
+                    {operator?.email && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span style={{ color: "var(--text-muted)" }}>Email</span>
+                        <span className="text-[#122620] truncate max-w-[155px]">{operator.email}</span>
+                      </div>
+                    )}
+                    {operator?.department && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span style={{ color: "var(--text-muted)" }}>Department</span>
+                        <span className="text-[#122620] truncate max-w-[155px]">{operator.department}</span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
-                      <span style={{ color: "var(--text-muted)" }}>Account ID</span>
+                      <span style={{ color: "var(--text-muted)" }}>Username</span>
                       <span className="mono text-[#122620] truncate max-w-[125px]">
-                        {operator?.id || "—"}
+                        {operator?.username || "—"}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -246,18 +256,37 @@ export default function App() {
                         {wsConnected ? "WebSocket" : "Auto-sync"}
                       </span>
                     </div>
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: "var(--text-muted)" }}>Permissions</span>
+                      <span className="font-medium text-[#122620]">
+                        {permissions.length} granted
+                      </span>
+                    </div>
                   </div>
 
                   <button
                     onClick={() => {
                       setProfileOpen(false);
-                      setActiveTab("security");
+                      setSettingsOpen(true);
                     }}
                     className="btn-ghost w-full justify-start py-2 px-3 text-[12.5px]"
                   >
-                    <User className="w-3.5 h-3.5 text-[#0F6B5B]" />
-                    <span>Workspace security</span>
+                    <Settings className="w-3.5 h-3.5 text-[#0F6B5B]" />
+                    <span>Account settings</span>
                   </button>
+
+                  {hasPermission("audit:verify") && (
+                    <button
+                      onClick={() => {
+                        setProfileOpen(false);
+                        setActiveTab("security");
+                      }}
+                      className="btn-ghost w-full justify-start py-2 px-3 text-[12.5px]"
+                    >
+                      <User className="w-3.5 h-3.5 text-[#0F6B5B]" />
+                      <span>Workspace security</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -292,7 +321,7 @@ export default function App() {
             className="lg:hidden px-4 pb-4 pt-2 space-y-1 shadow-lg bg-white"
             style={{ borderBottom: "1px solid var(--border)" }}
           >
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
@@ -330,8 +359,9 @@ export default function App() {
         )}
 
         {activeTab === "qa" && (
-          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6">
+          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
             <QAPortal />
+            <KnowledgeHubPanel />
           </div>
         )}
 
@@ -372,28 +402,43 @@ export default function App() {
         )}
       </main>
 
+      {/* ── ACCOUNT SETTINGS MODAL ─────────────────────────────────────── */}
+      <ProfileSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
+
       {/* ── FOOTER ─────────────────────────────────────────────────────── */}
-      <footer className="w-full mt-auto bg-white" style={{ borderTop: "1px solid var(--border)" }}>
-        <div className="max-w-7xl mx-auto px-6 lg:px-10 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
-          <div className="space-y-2.5">
-            <AuraLogo size={26} withWordmark />
-            <p className="text-[12.5px] max-w-xs" style={{ color: "var(--text-muted)" }}>
-              Campus knowledge, placement matching, and governed action control in one local-first platform.
-            </p>
+      <footer className="w-full mt-auto" style={{ borderTop: "1px solid var(--border)", background: "var(--bg-surface)" }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px]" style={{ color: "var(--text-muted)" }}>
+          <div className="flex items-center gap-3">
+            <AuraLogo size={20} withWordmark />
+            <span aria-hidden="true" className="text-[#DDD6C8]">|</span>
+            <span>© {new Date().getFullYear()} AMYPO Campus</span>
           </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] font-medium" style={{ color: "var(--text-secondary)" }}>
-            {NAV_ITEMS.map((item) => (
+
+          <div className="flex items-center gap-5">
+            <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: systemHealthy ? "#0B5D40" : "#8A4F07" }}>
+              <span className={`status-dot ${systemHealthy ? "online" : "warning"}`} />
+              <span>{systemHealthy ? "Systems operational" : "Reconnecting"}</span>
+            </span>
+            {hasPermission("audit:verify") && (
               <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className="hover:text-[#0F6B5B] transition-colors"
+                onClick={() => setActiveTab("security")}
+                className="hover:text-[#0F6B5B] transition-colors font-medium"
               >
-                {item.label}
+                Security
               </button>
-            ))}
-          </div>
-          <div className="text-[12px] font-medium" style={{ color: "var(--text-muted)" }}>
-            © {new Date().getFullYear()} AURA
+            )}
+            <a
+              href={getApiUrl("/docs")}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[#0F6B5B] transition-colors font-medium"
+            >
+              API Docs
+            </a>
+            <span className="mono text-[11px] opacity-75">v1.0</span>
           </div>
         </div>
       </footer>

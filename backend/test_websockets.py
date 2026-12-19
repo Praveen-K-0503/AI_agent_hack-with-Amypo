@@ -85,8 +85,16 @@ def teardown_module():
             pass
 
 def test_websocket_approval_flow():
-    # 1. Establish WebSocket client connection
-    with client.websocket_connect("/api/v1/ws/approvals") as websocket:
+    db = SessionLocal()
+    try:
+        admin = db.query(Operator).filter(Operator.username == "admin").first()
+        token = create_access_token({"sub": admin.id if admin else "admin"})
+    finally:
+        db.close()
+    admin_headers = {"Authorization": f"Bearer {token}"}
+
+    # 1. Establish authenticated WebSocket client connection
+    with client.websocket_connect(f"/api/v1/ws/approvals?token={token}") as websocket:
         # 2. Trigger an action that requires human approval
         payload = {
             "agent_id": "ops_bot",
@@ -112,8 +120,6 @@ def test_websocket_approval_flow():
             "approval_id": approval_id,
             "status": "approved"
         }
-        token = create_access_token({"sub": "admin"})
-        admin_headers = {"Authorization": f"Bearer {token}"}
         res_response = client.post("/api/v1/approve-action", json=resolve_payload, headers=admin_headers)
         assert res_response.status_code == 200
         res_data = res_response.json()

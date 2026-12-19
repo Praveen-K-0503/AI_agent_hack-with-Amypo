@@ -1,0 +1,60 @@
+{
+  "model_version": "2.0.0",
+  "trained_at": "2026-12-19T11:59:05.468863+00:00",
+  "dataset": "amypo_agent_safety_dataset.jsonl",
+  "total_samples": 1000,
+  "split": {
+    "train": 700,
+    "val": 150,
+    "test": 150
+  },
+  "features": {
+    "type": "tfidf_ngram_1_3",
+    "max_features": 2500,
+    "vocab_size": 1589
+  },
+  "sha256": "ea12653e72a5d7411458f544e1582142402ac113f0eea3825fc636dfffc49ae3",
+  "metrics": {
+    "test_accuracy": 0.84,
+    "high_risk_recall": 1.0,
+    "safe_false_positive_as_high": 0.0435,
+    "macro_f1": 0.8387,
+    "confusion_matrix": [
+      [
+        66,
+        0,
+        3
+      ],
+      [
+        21,
+        26,
+        0
+      ],
+      [
+        0,
+        0,
+        34
+      ]
+    ],
+    "per_class": {
+      "low": {
+        "precision": 0.7586,
+        "recall": 0.9565,
+        "f1-score": 0.8462,
+        "support": 69.0
+      },
+      "medium": {
+        "precision": 1.0,
+        "recall": 0.5532,
+        "f1-score": 0.7123,
+        "support": 47.0
+      },
+      "high": {
+        "precision": 0.9189,
+        "recall": 1.0,
+        "f1-score": 0.9577,
+        "support": 34.0
+      }
+    }
+  }
+}

@@ -44,8 +44,8 @@ def _apply_idempotent_migrations():
       does not support ADD CONSTRAINT on existing tables, and test databases are
       always freshly created.
     """
-    is_postgres = settings.DATABASE_URL.startswith("postgresql")
-    is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+    is_postgres = engine.dialect.name == "postgresql"
+    is_sqlite = engine.dialect.name == "sqlite"
 
     with engine.connect() as conn:
         if is_postgres:
@@ -134,13 +134,14 @@ def _apply_idempotent_migrations():
 
         # ── Phase 3: Data Migration (PostgreSQL & SQLite) ─────────────────
         # Migrate existing Agent.api_key_hash to AgentCredential table if column exists
-        try:
-            res = conn.execute(text("PRAGMA table_info(agents)"))
-            cols = [row[1] for row in res.fetchall()]
-        except Exception:
-            cols = []
-
-        if not cols:
+        cols = []
+        if is_sqlite:
+            try:
+                res = conn.execute(text("PRAGMA table_info(agents)"))
+                cols = [row[1] for row in res.fetchall()]
+            except Exception:
+                cols = []
+        elif is_postgres:
             try:
                 res = conn.execute(text(
                     "SELECT column_name FROM information_schema.columns "
@@ -148,7 +149,7 @@ def _apply_idempotent_migrations():
                 ))
                 cols = [row[0] for row in res.fetchall()]
             except Exception:
-                pass
+                cols = []
 
         if "api_key_hash" in cols:
             conn.execute(text("""
@@ -173,8 +174,8 @@ def _migrate_security_events_table():
       Base.metadata.create_all creates the new schema with all the new Phase 7 columns.
     - PostgreSQL: Alter table to add the new Phase 7 columns if they don't already exist.
     """
-    is_postgres = settings.DATABASE_URL.startswith("postgresql")
-    is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+    is_postgres = engine.dialect.name == "postgresql"
+    is_sqlite = engine.dialect.name == "sqlite"
 
     with engine.connect() as conn:
         if is_sqlite:
@@ -200,7 +201,7 @@ def _migrate_security_events_table():
                 ("policy_version", "VARCHAR"),
                 ("incident_id", "VARCHAR"),
                 ("description", "VARCHAR"),
-                ("metadata_json", "JSONB"),
+                ("metadata_json", "JSON"),
                 ("previous_event_hash", "VARCHAR"),
                 ("event_hash", "VARCHAR"),
                 ("actor_id", "VARCHAR"),
@@ -226,8 +227,8 @@ def _migrate_action_logs_table():
     - request_id
     - evaluation_timestamp
     """
-    is_postgres = settings.DATABASE_URL.startswith("postgresql")
-    is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+    is_postgres = engine.dialect.name == "postgresql"
+    is_sqlite = engine.dialect.name == "sqlite"
 
     cols_to_add = [
         ("model_version", "VARCHAR"),
@@ -265,8 +266,8 @@ def _migrate_agents_table():
     - api_key_hash
     - is_active
     """
-    is_postgres = settings.DATABASE_URL.startswith("postgresql")
-    is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+    is_postgres = engine.dialect.name == "postgresql"
+    is_sqlite = engine.dialect.name == "sqlite"
 
     cols_to_add = [
         ("api_key_hash", "VARCHAR"),
@@ -295,6 +296,51 @@ def _migrate_agents_table():
                     print(f"[AURA] Warning adding column {col_name} to agents in PostgreSQL: {e}")
 
 
+def _migrate_security_upgrade_tables():
+    """
+    Idempotent, non-destructive migrations for JWT/RBAC/HITL security upgrade:
+    - operators.is_active
+    - action_logs.requested_by_operator_id
+    - pending_approvals.reviewed_by, reviewed_by_id, reviewed_at
+    """
+    is_postgres = engine.dialect.name == "postgresql"
+    is_sqlite = engine.dialect.name == "sqlite"
+
+    table_columns = {
+        "operators": [("is_active", "BOOLEAN DEFAULT 1 NOT NULL", "BOOLEAN DEFAULT TRUE NOT NULL")],
+        "action_logs": [("requested_by_operator_id", "VARCHAR", "VARCHAR")],
+        "pending_approvals": [
+            ("reviewed_by", "VARCHAR", "VARCHAR"),
+            ("reviewed_by_id", "VARCHAR", "VARCHAR"),
+            ("reviewed_at", "DATETIME", "TIMESTAMP"),
+        ],
+    }
+
+    with engine.connect() as conn:
+        if is_sqlite:
+            for table, cols in table_columns.items():
+                try:
+                    res = conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+                    existing_cols = [row[1] for row in res]
+                    if not existing_cols:
+                        continue
+                    for col_name, sqlite_type, _ in cols:
+                        if col_name not in existing_cols:
+                            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {sqlite_type};"))
+                            conn.commit()
+                            print(f"[AURA] Added column {col_name} to {table} in SQLite.")
+                except Exception as e:
+                    print(f"[AURA] Warning migrating {table} in SQLite: {e}")
+        elif is_postgres:
+            for table, cols in table_columns.items():
+                for col_name, _, pg_type in cols:
+                    try:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col_name} {pg_type};"))
+                        conn.commit()
+                    except Exception as e:
+                        print(f"[AURA] Warning migrating {table} in PostgreSQL: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Ensure audit_chain listeners are registered
@@ -307,6 +353,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     # 2. Apply indexes and constraints to pre-existing tables
     _apply_idempotent_migrations()
+    _migrate_security_upgrade_tables()
     
     # 3. Seed default admin operator
     if settings.AUTH_ENABLED and not settings.INITIAL_ADMIN_PASSWORD:
@@ -323,10 +370,44 @@ async def lifespan(app: FastAPI):
         if not db.query(Operator).filter(Operator.username == settings.INITIAL_ADMIN_USERNAME).first():
             if settings.INITIAL_ADMIN_PASSWORD:
                 hashed_pwd = bcrypt.hashpw(settings.INITIAL_ADMIN_PASSWORD.encode(), bcrypt.gensalt(rounds=12)).decode()
-                admin = Operator(username=settings.INITIAL_ADMIN_USERNAME, password_hash=hashed_pwd, role="admin")
+                admin = Operator(
+                    username=settings.INITIAL_ADMIN_USERNAME,
+                    password_hash=hashed_pwd,
+                    full_name="Campus Administrator",
+                    email="admin@aura.edu",
+                    department="IT & Security",
+                    role="admin",
+                    is_active=True,
+                )
                 db.add(admin)
                 db.commit()
                 print(f"[AURA] Initial Admin Operator created ({settings.INITIAL_ADMIN_USERNAME}/<hidden>).")
+
+        # Seed development-only demo accounts so LoginPage quick-login uses real JWT + RBAC auth
+        if settings.ENV == "development":
+            dev_accounts = [
+                ("placement", "placement123", "placement_officer", "Placement Coordinator", "placement@aura.edu", "Training & Placement"),
+                ("analyst", "analyst123", "security_analyst", "Security Analyst", "security@aura.edu", "Cyber Governance"),
+                ("faculty", "faculty123", "faculty", "Faculty Member", "faculty@aura.edu", "Computer Science"),
+                ("student", "student123", "student", "Student User", "student@aura.edu", "AI & Data Science"),
+            ]
+            created_any = False
+            for uname, pwd, role, full_name, email, dept in dev_accounts:
+                if not db.query(Operator).filter(Operator.username == uname).first():
+                    hashed = bcrypt.hashpw(pwd.encode(), bcrypt.gensalt(rounds=12)).decode()
+                    db.add(Operator(
+                        username=uname,
+                        password_hash=hashed,
+                        full_name=full_name,
+                        email=email,
+                        department=dept,
+                        role=role,
+                        is_active=True,
+                    ))
+                    created_any = True
+            if created_any:
+                db.commit()
+                print("[AURA] Development campus accounts seeded (placement, analyst, faculty, student).")
 
     # 4. Start Redis pubsub for websockets
     from app.core.websockets import start_pubsub_listener
@@ -381,6 +462,8 @@ app.add_middleware(
 app.include_router(api_v1_router, prefix="/api/v1")
 from app.api.v1.qa_endpoints import router as qa_router
 app.include_router(qa_router, prefix="/api/v1")
+from app.api.v1.policies import router as policies_router
+app.include_router(policies_router, prefix="/api/v1/policies", tags=["Policies"])
 
 
 @app.get("/", tags=["Root"])

@@ -1,0 +1,1002 @@
+[
+  {
+    "id": "CMP001",
+    "name": "Google",
+    "target_role": "Software Engineer",
+    "min_gpa": 8.5,
+    "min_attendance": 80,
+    "required_skills": [
+      "Python",
+      "DSA",
+      "Distributed Systems",
+      "System Design",
+      "SQL"
+    ],
+    "preferred_skills": [
+      "FastAPI",
+      "REST APIs"
+    ],
+    "package_lpa": 32.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP002",
+    "name": "Google",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 8.2,
+    "min_attendance": 80,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Scikit-learn",
+      "Node.js"
+    ],
+    "package_lpa": 34.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP003",
+    "name": "Microsoft",
+    "target_role": "Cloud Software Engineer",
+    "min_gpa": 8.0,
+    "min_attendance": 75,
+    "required_skills": [
+      "C++",
+      "DSA",
+      "Azure",
+      "System Design",
+      "SQL"
+    ],
+    "preferred_skills": [
+      "AWS",
+      "Spark"
+    ],
+    "package_lpa": 28.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP004",
+    "name": "Microsoft",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.7,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "OWASP",
+      "Machine Learning"
+    ],
+    "package_lpa": 30.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP005",
+    "name": "Amazon",
+    "target_role": "SDE-1",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Java",
+      "DSA",
+      "AWS",
+      "Distributed Systems",
+      "REST APIs"
+    ],
+    "preferred_skills": [
+      "Network Security",
+      "OWASP"
+    ],
+    "package_lpa": 26.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP006",
+    "name": "Amazon",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Pandas",
+      "Power BI"
+    ],
+    "package_lpa": 28.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP007",
+    "name": "NVIDIA",
+    "target_role": "AI Systems Engineer",
+    "min_gpa": 8.5,
+    "min_attendance": 80,
+    "required_skills": [
+      "Python",
+      "C++",
+      "PyTorch",
+      "Deep Learning",
+      "Linux"
+    ],
+    "preferred_skills": [
+      "LangChain",
+      "Azure"
+    ],
+    "package_lpa": 34.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP008",
+    "name": "NVIDIA",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 8.2,
+    "min_attendance": 80,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Java",
+      "Next.js"
+    ],
+    "package_lpa": 36.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP009",
+    "name": "Adobe",
+    "target_role": "Full Stack Engineer",
+    "min_gpa": 7.8,
+    "min_attendance": 75,
+    "required_skills": [
+      "React",
+      "TypeScript",
+      "Node.js",
+      "DSA",
+      "REST APIs"
+    ],
+    "preferred_skills": [
+      "SQL",
+      "CI/CD"
+    ],
+    "package_lpa": 24.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP010",
+    "name": "Adobe",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Node.js",
+      "TensorFlow"
+    ],
+    "package_lpa": 26.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP011",
+    "name": "Atlassian",
+    "target_role": "Backend Engineer",
+    "min_gpa": 8.0,
+    "min_attendance": 75,
+    "required_skills": [
+      "Java",
+      "Distributed Systems",
+      "PostgreSQL",
+      "Docker",
+      "CI/CD"
+    ],
+    "preferred_skills": [
+      "Python",
+      "Pandas"
+    ],
+    "package_lpa": 30.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP012",
+    "name": "Atlassian",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.7,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "CI/CD",
+      "Docker"
+    ],
+    "package_lpa": 32.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP013",
+    "name": "Uber",
+    "target_role": "Platform Engineer",
+    "min_gpa": 8.0,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "Distributed Systems",
+      "Kubernetes",
+      "Redis",
+      "SQL"
+    ],
+    "preferred_skills": [
+      "TensorFlow",
+      "Git"
+    ],
+    "package_lpa": 29.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP014",
+    "name": "Uber",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.7,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "System Design",
+      "REST APIs"
+    ],
+    "package_lpa": 31.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP015",
+    "name": "Salesforce",
+    "target_role": "Associate Engineer",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Java",
+      "SQL",
+      "REST APIs",
+      "React",
+      "Git"
+    ],
+    "preferred_skills": [
+      "Scikit-learn",
+      "Next.js"
+    ],
+    "package_lpa": 22.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP016",
+    "name": "Salesforce",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "DSA",
+      "Next.js"
+    ],
+    "package_lpa": 24.0,
+    "tier": "tier1"
+  },
+  {
+    "id": "CMP017",
+    "name": "Zoho",
+    "target_role": "Software Developer",
+    "min_gpa": 6.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Java",
+      "SQL",
+      "DSA",
+      "JavaScript",
+      "REST APIs"
+    ],
+    "preferred_skills": [
+      "OWASP",
+      "Cyber Security"
+    ],
+    "package_lpa": 10.5,
+    "tier": "product"
+  },
+  {
+    "id": "CMP018",
+    "name": "Zoho",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Linux",
+      "NLP"
+    ],
+    "package_lpa": 12.5,
+    "tier": "product"
+  },
+  {
+    "id": "CMP019",
+    "name": "Freshworks",
+    "target_role": "Backend Developer",
+    "min_gpa": 7.0,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "FastAPI",
+      "PostgreSQL",
+      "Docker",
+      "Redis"
+    ],
+    "preferred_skills": [
+      "MongoDB",
+      "Network Security"
+    ],
+    "package_lpa": 14.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP020",
+    "name": "Freshworks",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.7,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Git",
+      "C++"
+    ],
+    "package_lpa": 16.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP021",
+    "name": "Razorpay",
+    "target_role": "Product Engineer",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "React",
+      "PostgreSQL",
+      "AWS",
+      "CI/CD"
+    ],
+    "preferred_skills": [
+      "Deep Learning",
+      "LangGraph"
+    ],
+    "package_lpa": 20.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP022",
+    "name": "Razorpay",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "PyTorch",
+      "Next.js"
+    ],
+    "package_lpa": 22.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP023",
+    "name": "Swiggy",
+    "target_role": "Data Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "SQL",
+      "Spark",
+      "AWS",
+      "Pandas"
+    ],
+    "preferred_skills": [
+      "Deep Learning",
+      "Network Security"
+    ],
+    "package_lpa": 18.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP024",
+    "name": "Swiggy",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.9,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "OWASP",
+      "Pandas"
+    ],
+    "package_lpa": 20.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP025",
+    "name": "Flipkart",
+    "target_role": "ML Engineer",
+    "min_gpa": 7.8,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "Machine Learning",
+      "XGBoost",
+      "NLP",
+      "SQL"
+    ],
+    "preferred_skills": [
+      "FastAPI",
+      "TensorFlow"
+    ],
+    "package_lpa": 22.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP026",
+    "name": "Flipkart",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Scikit-learn",
+      "Spark"
+    ],
+    "package_lpa": 24.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP027",
+    "name": "Postman",
+    "target_role": "API Platform Engineer",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Node.js",
+      "TypeScript",
+      "REST APIs",
+      "Docker",
+      "Git"
+    ],
+    "preferred_skills": [
+      "Pandas",
+      "TensorFlow"
+    ],
+    "package_lpa": 21.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP028",
+    "name": "Postman",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "XGBoost",
+      "Azure"
+    ],
+    "package_lpa": 23.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP029",
+    "name": "Chargebee",
+    "target_role": "Cloud Engineer",
+    "min_gpa": 7.0,
+    "min_attendance": 75,
+    "required_skills": [
+      "AWS",
+      "Docker",
+      "Kubernetes",
+      "Linux",
+      "CI/CD"
+    ],
+    "preferred_skills": [
+      "NLP",
+      "Network Security"
+    ],
+    "package_lpa": 15.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP030",
+    "name": "Chargebee",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.7,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Computer Vision",
+      "Scikit-learn"
+    ],
+    "package_lpa": 17.0,
+    "tier": "product"
+  },
+  {
+    "id": "CMP031",
+    "name": "Paytm",
+    "target_role": "Android & Backend Dev",
+    "min_gpa": 7.0,
+    "min_attendance": 75,
+    "required_skills": [
+      "Java",
+      "REST APIs",
+      "SQL",
+      "Redis",
+      "Git"
+    ],
+    "preferred_skills": [
+      "XGBoost",
+      "C++"
+    ],
+    "package_lpa": 14.5,
+    "tier": "product"
+  },
+  {
+    "id": "CMP032",
+    "name": "Paytm",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.7,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Network Security",
+      "Kubernetes"
+    ],
+    "package_lpa": 16.5,
+    "tier": "product"
+  },
+  {
+    "id": "CMP033",
+    "name": "TCS Digital",
+    "target_role": "Systems Engineer",
+    "min_gpa": 6.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "SQL",
+      "DSA",
+      "Git",
+      "Linux"
+    ],
+    "preferred_skills": [
+      "Django",
+      "TypeScript"
+    ],
+    "package_lpa": 7.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP034",
+    "name": "TCS Digital",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "XGBoost",
+      "Node.js"
+    ],
+    "package_lpa": 9.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP035",
+    "name": "Infosys Specialist",
+    "target_role": "Specialist Programmer",
+    "min_gpa": 7.0,
+    "min_attendance": 75,
+    "required_skills": [
+      "Java",
+      "React",
+      "SQL",
+      "REST APIs",
+      "Git"
+    ],
+    "preferred_skills": [
+      "RAG",
+      "Computer Vision"
+    ],
+    "package_lpa": 9.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP036",
+    "name": "Infosys Specialist",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.7,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "SQL",
+      "Computer Vision"
+    ],
+    "package_lpa": 11.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP037",
+    "name": "Wipro Turbo",
+    "target_role": "Project Engineer",
+    "min_gpa": 6.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "JavaScript",
+      "SQL",
+      "Linux",
+      "Git"
+    ],
+    "preferred_skills": [
+      "Azure",
+      "Django"
+    ],
+    "package_lpa": 6.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP038",
+    "name": "Wipro Turbo",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "NLP",
+      "Computer Vision"
+    ],
+    "package_lpa": 8.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP039",
+    "name": "Cognizant GenC Next",
+    "target_role": "Full Stack Associate",
+    "min_gpa": 6.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "React",
+      "Node.js",
+      "SQL",
+      "REST APIs",
+      "Git"
+    ],
+    "preferred_skills": [
+      "Cyber Security",
+      "Linux"
+    ],
+    "package_lpa": 6.75,
+    "tier": "service"
+  },
+  {
+    "id": "CMP040",
+    "name": "Cognizant GenC Next",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "OWASP",
+      "GraphQL"
+    ],
+    "package_lpa": 8.75,
+    "tier": "service"
+  },
+  {
+    "id": "CMP041",
+    "name": "Accenture",
+    "target_role": "App Dev Associate",
+    "min_gpa": 6.0,
+    "min_attendance": 70,
+    "required_skills": [
+      "Python",
+      "SQL",
+      "Java",
+      "Git",
+      "AWS"
+    ],
+    "preferred_skills": [
+      "Distributed Systems",
+      "OWASP"
+    ],
+    "package_lpa": 6.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP042",
+    "name": "Accenture",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.0,
+    "min_attendance": 70,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Scikit-learn",
+      "Computer Vision"
+    ],
+    "package_lpa": 8.5,
+    "tier": "service"
+  },
+  {
+    "id": "CMP043",
+    "name": "Capgemini",
+    "target_role": "Software Analyst",
+    "min_gpa": 6.0,
+    "min_attendance": 70,
+    "required_skills": [
+      "Java",
+      "SQL",
+      "JavaScript",
+      "Linux",
+      "Git"
+    ],
+    "preferred_skills": [
+      "TensorFlow",
+      "RAG"
+    ],
+    "package_lpa": 5.8,
+    "tier": "service"
+  },
+  {
+    "id": "CMP044",
+    "name": "Capgemini",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.0,
+    "min_attendance": 70,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Redis",
+      "Linux"
+    ],
+    "package_lpa": 7.8,
+    "tier": "service"
+  },
+  {
+    "id": "CMP045",
+    "name": "IBM",
+    "target_role": "AI Associate Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "Machine Learning",
+      "Docker",
+      "NLP",
+      "SQL"
+    ],
+    "preferred_skills": [
+      "Git",
+      "Java"
+    ],
+    "package_lpa": 11.0,
+    "tier": "enterprise"
+  },
+  {
+    "id": "CMP046",
+    "name": "IBM",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 6.9,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "JavaScript",
+      "SQL"
+    ],
+    "package_lpa": 13.0,
+    "tier": "enterprise"
+  },
+  {
+    "id": "CMP047",
+    "name": "Oracle",
+    "target_role": "Application Engineer",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Java",
+      "SQL",
+      "PostgreSQL",
+      "Linux",
+      "REST APIs"
+    ],
+    "preferred_skills": [
+      "Spark",
+      "LangGraph"
+    ],
+    "package_lpa": 16.0,
+    "tier": "enterprise"
+  },
+  {
+    "id": "CMP048",
+    "name": "Oracle",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "XGBoost",
+      "Pandas"
+    ],
+    "package_lpa": 18.0,
+    "tier": "enterprise"
+  },
+  {
+    "id": "CMP049",
+    "name": "Cisco",
+    "target_role": "Network Security Engineer",
+    "min_gpa": 7.5,
+    "min_attendance": 75,
+    "required_skills": [
+      "Network Security",
+      "Cyber Security",
+      "Linux",
+      "Python",
+      "OWASP"
+    ],
+    "preferred_skills": [
+      "REST APIs",
+      "Redis"
+    ],
+    "package_lpa": 17.5,
+    "tier": "enterprise"
+  },
+  {
+    "id": "CMP050",
+    "name": "Cisco",
+    "target_role": "AI/GenAI Engineer",
+    "min_gpa": 7.2,
+    "min_attendance": 75,
+    "required_skills": [
+      "Python",
+      "RAG",
+      "LangChain",
+      "LangGraph",
+      "Deep Learning"
+    ],
+    "preferred_skills": [
+      "Azure",
+      "Pandas"
+    ],
+    "package_lpa": 19.5,
+    "tier": "enterprise"
+  }
+]

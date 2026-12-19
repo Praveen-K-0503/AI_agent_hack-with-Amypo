@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models import Agent, AgentCredential, Operator, SecurityEvent
-from app.core.auth import require_admin_operator, generate_api_key
+from app.core.auth import generate_api_key, require_permission
 from app.api.v1.schemas import AgentInfo, AgentStatusUpdate
 
 logger = logging.getLogger("aura.management")
@@ -14,7 +14,7 @@ router = APIRouter()
 @router.get("/", response_model=List[AgentInfo])
 async def list_agents(
     db: Session = Depends(get_db),
-    admin: Operator = Depends(require_admin_operator)
+    operator: Operator = Depends(require_permission("agents:read"))
 ):
     agents = db.query(Agent).all()
     result = []
@@ -34,7 +34,7 @@ async def list_agents(
 async def get_agent(
     agent_id: str,
     db: Session = Depends(get_db),
-    admin: Operator = Depends(require_admin_operator)
+    operator: Operator = Depends(require_permission("agents:read"))
 ):
     a = db.query(Agent).filter(Agent.id == agent_id).first()
     if not a:
@@ -55,7 +55,7 @@ async def update_agent_status(
     agent_id: str,
     status_update: AgentStatusUpdate,
     db: Session = Depends(get_db),
-    admin: Operator = Depends(require_admin_operator)
+    admin: Operator = Depends(require_permission("agents:manage"))
 ):
     agent = db.query(Agent).filter(Agent.id == agent_id).first()
     if not agent:
@@ -72,7 +72,7 @@ async def update_agent_status(
 async def rotate_agent_key(
     agent_id: str,
     db: Session = Depends(get_db),
-    admin: Operator = Depends(require_admin_operator)
+    admin: Operator = Depends(require_permission("agents:manage"))
 ):
     agent = db.query(Agent).filter(Agent.id == agent_id).first()
     if not agent:
@@ -111,7 +111,7 @@ async def quarantine_agent(
     agent_id: str,
     payload: dict,
     db: Session = Depends(get_db),
-    admin: Operator = Depends(require_admin_operator)
+    admin: Operator = Depends(require_permission("agents:manage"))
 ):
     """Quarantine an agent and revoke all its active credentials, linking to an incident."""
     agent = db.query(Agent).filter(Agent.id == agent_id).first()

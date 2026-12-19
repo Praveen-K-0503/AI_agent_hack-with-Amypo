@@ -11,7 +11,7 @@ import shap
 
 from app.core.database import get_db
 from app.core.config import settings
-from app.core.auth import get_current_operator
+from app.core.auth import require_permission
 from app.models import Operator, ModelRegistry, ModelAuditEvent, ActionLog
 from app.api.v1.schemas import AuditLogItem
 from app.core.metrics import (
@@ -27,13 +27,7 @@ from app.core.audit_chain import append_security_event
 logger = logging.getLogger("aura.models_gov")
 router = APIRouter()
 
-def check_admin(operator: Operator = Depends(get_current_operator)):
-    if operator.role != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin privileges required for this action."
-        )
-    return operator
+check_admin = require_permission("models:manage")
 
 def _compute_sha256(file_path: str) -> str:
     sha256 = hashlib.sha256()
@@ -43,7 +37,7 @@ def _compute_sha256(file_path: str) -> str:
     return sha256.hexdigest()
 
 @router.get("", response_model=List[dict])
-def list_models(db: Session = Depends(get_db), current_operator: Operator = Depends(get_current_operator)):
+def list_models(db: Session = Depends(get_db), current_operator: Operator = Depends(require_permission("models:read"))):
     """List all registered models."""
     models = db.query(ModelRegistry).order_by(ModelRegistry.created_at.desc()).all()
     result = []
@@ -63,7 +57,7 @@ def list_models(db: Session = Depends(get_db), current_operator: Operator = Depe
     return result
 
 @router.get("/health", response_model=dict)
-def get_model_health(db: Session = Depends(get_db), current_operator: Operator = Depends(get_current_operator)):
+def get_model_health(db: Session = Depends(get_db), current_operator: Operator = Depends(require_permission("models:read"))):
     """Retrieve runtime model health status and data drift statistics."""
     from app.api.v1.endpoints import get_risk_engine
     re = get_risk_engine()
@@ -108,7 +102,7 @@ def get_model_health(db: Session = Depends(get_db), current_operator: Operator =
 
 
 @router.get("/{model_version}", response_model=dict)
-def get_model_details(model_version: str, db: Session = Depends(get_db), current_operator: Operator = Depends(get_current_operator)):
+def get_model_details(model_version: str, db: Session = Depends(get_db), current_operator: Operator = Depends(require_permission("models:read"))):
     """Retrieve details of a registered model."""
     m = db.query(ModelRegistry).filter(ModelRegistry.model_version == model_version).first()
     if not m:

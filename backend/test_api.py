@@ -93,10 +93,15 @@ def teardown_module():
             pass
 
 
+def _token_for(username: str) -> str:
+    with next(get_db()) as db:
+        op = db.query(Operator).filter(Operator.username == username).first()
+        return create_access_token({"sub": op.id if op else username})
+
+
 @pytest.fixture
 def admin_headers():
-    token = create_access_token({"sub": "admin"})
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {_token_for('admin')}"}
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -181,8 +186,8 @@ def test_policy_research_blocked():
     print("Policy (Research Bash Blocked): PASSED")
 
 
-def test_audit_log_verification():
-    response = client.get("/api/v1/audit-log")
+def test_audit_log_verification(admin_headers):
+    response = client.get("/api/v1/audit-log", headers=admin_headers)
     assert response.status_code == 200
     assert len(response.json()) >= 4
     print("Audit log retrieval: PASSED")
@@ -265,7 +270,7 @@ def test_audit_log_ordering_by_requested_at():
     finally:
         db.close()
 
-    response = client.get(f"/api/v1/audit-log?agent_id={agent_id}")
+    response = client.get(f"/api/v1/audit-log?agent_id={agent_id}", headers={"Authorization": f"Bearer {_token_for('admin')}"})
     assert response.status_code == 200
     entries = [e for e in response.json() if e["action"] in ("old_action", "new_action")]
     assert len(entries) >= 2
@@ -1018,8 +1023,7 @@ if __name__ == "__main__":
         test_request_id_middleware()
         
         # Test functions needing arguments
-        headers = create_access_token({"sub": "admin"})
-        admin_headers_dict = {"Authorization": f"Bearer {headers}"}
+        admin_headers_dict = {"Authorization": f"Bearer {_token_for('admin')}"}
         test_logout_revocation(admin_headers_dict)
         test_security_event_logged(admin_headers_dict)
         
@@ -1094,7 +1098,7 @@ def test_unauthorized_governance_access(admin_headers):
     assert res.status_code == 401
     
     # 2. Non-admin operator -> 403 on mutate endpoints
-    non_admin_token = create_access_token({"sub": "operator_bob"})
+    non_admin_token = _token_for("operator_bob")
     non_admin_headers = {"Authorization": f"Bearer {non_admin_token}"}
     
     res_list = client.get("/api/v1/models", headers=non_admin_headers)

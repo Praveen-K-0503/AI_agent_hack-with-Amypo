@@ -1,0 +1,478 @@
+[
+  {
+    "course_code": "AMYPO-CS201",
+    "title": "Advanced Data Structures & Algorithms in Python",
+    "targeted_skills": [
+      "Python",
+      "DSA"
+    ],
+    "duration_weeks": 10,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Advanced Data Structures & Algorithms in Python (Intermediate, 10 weeks) is an official AMYPO track covering Python, DSA through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS202",
+    "title": "Core Java & Object-Oriented Design",
+    "targeted_skills": [
+      "Java",
+      "DSA",
+      "Git"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Core Java & Object-Oriented Design (Beginner, 8 weeks) is an official AMYPO track covering Java, DSA, Git through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS203",
+    "title": "C++ Competitive Programming & Memory Mastery",
+    "targeted_skills": [
+      "C++",
+      "DSA"
+    ],
+    "duration_weeks": 10,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "C++ Competitive Programming & Memory Mastery (Intermediate, 10 weeks) is an official AMYPO track covering C++, DSA through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS301",
+    "title": "Modern Frontend Architecture with React & TypeScript",
+    "targeted_skills": [
+      "React",
+      "TypeScript",
+      "JavaScript"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Modern Frontend Architecture with React & TypeScript (Intermediate, 8 weeks) is an official AMYPO track covering React, TypeScript, JavaScript through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS302",
+    "title": "Full Stack Engineering with Next.js & Node.js",
+    "targeted_skills": [
+      "Next.js",
+      "Node.js",
+      "REST APIs"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Full Stack Engineering with Next.js & Node.js (Intermediate, 8 weeks) is an official AMYPO track covering Next.js, Node.js, REST APIs through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS304",
+    "title": "Relational Database Engineering & PostgreSQL Tuning",
+    "targeted_skills": [
+      "SQL",
+      "PostgreSQL"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Relational Database Engineering & PostgreSQL Tuning (Intermediate, 6 weeks) is an official AMYPO track covering SQL, PostgreSQL through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS305",
+    "title": "NoSQL & Caching Systems with MongoDB & Redis",
+    "targeted_skills": [
+      "MongoDB",
+      "Redis"
+    ],
+    "duration_weeks": 5,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "NoSQL & Caching Systems with MongoDB & Redis (Intermediate, 5 weeks) is an official AMYPO track covering MongoDB, Redis through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS308",
+    "title": "High-Performance APIs with FastAPI & Pydantic",
+    "targeted_skills": [
+      "FastAPI",
+      "Python",
+      "REST APIs"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "High-Performance APIs with FastAPI & Pydantic (Intermediate, 6 weeks) is an official AMYPO track covering FastAPI, Python, REST APIs through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS309",
+    "title": "Enterprise Cloud Architecture with AWS",
+    "targeted_skills": [
+      "AWS",
+      "Linux",
+      "CI/CD"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Enterprise Cloud Architecture with AWS (Intermediate, 8 weeks) is an official AMYPO track covering AWS, Linux, CI/CD through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS310",
+    "title": "Microsoft Azure Cloud Fundamentals & Services",
+    "targeted_skills": [
+      "Azure",
+      "CI/CD",
+      "Linux"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Microsoft Azure Cloud Fundamentals & Services (Beginner, 6 weeks) is an official AMYPO track covering Azure, CI/CD, Linux through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS311",
+    "title": "Google Cloud Platform & Data Pipelines",
+    "targeted_skills": [
+      "GCP",
+      "Spark",
+      "SQL"
+    ],
+    "duration_weeks": 7,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Google Cloud Platform & Data Pipelines (Intermediate, 7 weeks) is an official AMYPO track covering GCP, Spark, SQL through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS401",
+    "title": "System Design & Scalable Microservices",
+    "targeted_skills": [
+      "System Design",
+      "Distributed Systems",
+      "REST APIs"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "System Design & Scalable Microservices (Advanced, 8 weeks) is an official AMYPO track covering System Design, Distributed Systems, REST APIs through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS402",
+    "title": "Containerization & DevOps with Docker",
+    "targeted_skills": [
+      "Docker",
+      "Linux",
+      "CI/CD"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Containerization & DevOps with Docker (Intermediate, 6 weeks) is an official AMYPO track covering Docker, Linux, CI/CD through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS405",
+    "title": "Cloud-Native Orchestration with Kubernetes",
+    "targeted_skills": [
+      "Kubernetes",
+      "Docker",
+      "AWS"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Cloud-Native Orchestration with Kubernetes (Advanced, 8 weeks) is an official AMYPO track covering Kubernetes, Docker, AWS through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS408",
+    "title": "GraphQL Federation & Modern API Gateways",
+    "targeted_skills": [
+      "GraphQL",
+      "Node.js",
+      "TypeScript"
+    ],
+    "duration_weeks": 5,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "GraphQL Federation & Modern API Gateways (Intermediate, 5 weeks) is an official AMYPO track covering GraphQL, Node.js, TypeScript through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS410",
+    "title": "Production Django & Enterprise Web Security",
+    "targeted_skills": [
+      "Django",
+      "Python",
+      "OWASP"
+    ],
+    "duration_weeks": 7,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Production Django & Enterprise Web Security (Intermediate, 7 weeks) is an official AMYPO track covering Django, Python, OWASP through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-CS412",
+    "title": "GitOps, Automated Testing & CI/CD Pipelines",
+    "targeted_skills": [
+      "Git",
+      "CI/CD",
+      "Docker"
+    ],
+    "duration_weeks": 4,
+    "difficulty": "Beginner",
+    "syllabus_summary": "GitOps, Automated Testing & CI/CD Pipelines (Beginner, 4 weeks) is an official AMYPO track covering Git, CI/CD, Docker through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI501",
+    "title": "Applied Machine Learning & Statistical Inference",
+    "targeted_skills": [
+      "Machine Learning",
+      "Pandas",
+      "Scikit-learn"
+    ],
+    "duration_weeks": 10,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Applied Machine Learning & Statistical Inference (Intermediate, 10 weeks) is an official AMYPO track covering Machine Learning, Pandas, Scikit-learn through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI502",
+    "title": "Gradient Boosting & Tabular ML with XGBoost",
+    "targeted_skills": [
+      "XGBoost",
+      "Machine Learning",
+      "Python"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Gradient Boosting & Tabular ML with XGBoost (Intermediate, 6 weeks) is an official AMYPO track covering XGBoost, Machine Learning, Python through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI503",
+    "title": "Deep Learning Foundations with PyTorch",
+    "targeted_skills": [
+      "Deep Learning",
+      "PyTorch",
+      "Python"
+    ],
+    "duration_weeks": 10,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Deep Learning Foundations with PyTorch (Advanced, 10 weeks) is an official AMYPO track covering Deep Learning, PyTorch, Python through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI504",
+    "title": "Neural Networks & Deployment with TensorFlow",
+    "targeted_skills": [
+      "TensorFlow",
+      "Deep Learning",
+      "Docker"
+    ],
+    "duration_weeks": 9,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Neural Networks & Deployment with TensorFlow (Advanced, 9 weeks) is an official AMYPO track covering TensorFlow, Deep Learning, Docker through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI505",
+    "title": "Natural Language Processing & Transformers",
+    "targeted_skills": [
+      "NLP",
+      "PyTorch",
+      "Deep Learning"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Natural Language Processing & Transformers (Advanced, 8 weeks) is an official AMYPO track covering NLP, PyTorch, Deep Learning through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI506",
+    "title": "Enterprise RAG Systems & Vector Retrieval",
+    "targeted_skills": [
+      "RAG",
+      "NLP",
+      "PostgreSQL"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Enterprise RAG Systems & Vector Retrieval (Advanced, 6 weeks) is an official AMYPO track covering RAG, NLP, PostgreSQL through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI507",
+    "title": "Agentic Workflows with LangChain & LangGraph",
+    "targeted_skills": [
+      "LangChain",
+      "LangGraph",
+      "RAG"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Agentic Workflows with LangChain & LangGraph (Advanced, 6 weeks) is an official AMYPO track covering LangChain, LangGraph, RAG through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI508",
+    "title": "Computer Vision & Real-Time Edge Inference",
+    "targeted_skills": [
+      "Computer Vision",
+      "PyTorch",
+      "Deep Learning"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Computer Vision & Real-Time Edge Inference (Advanced, 8 weeks) is an official AMYPO track covering Computer Vision, PyTorch, Deep Learning through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-AI509",
+    "title": "AI Agent Safety, Guardrails & Governance",
+    "targeted_skills": [
+      "OWASP",
+      "XGBoost",
+      "RAG"
+    ],
+    "duration_weeks": 5,
+    "difficulty": "Advanced",
+    "syllabus_summary": "AI Agent Safety, Guardrails & Governance (Advanced, 5 weeks) is an official AMYPO track covering OWASP, XGBoost, RAG through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-DS301",
+    "title": "Data Wrangling & Analytics with Pandas",
+    "targeted_skills": [
+      "Pandas",
+      "Python",
+      "SQL"
+    ],
+    "duration_weeks": 5,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Data Wrangling & Analytics with Pandas (Beginner, 5 weeks) is an official AMYPO track covering Pandas, Python, SQL through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-DS302",
+    "title": "Business Intelligence & Dashboards with Power BI",
+    "targeted_skills": [
+      "Power BI",
+      "SQL"
+    ],
+    "duration_weeks": 4,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Business Intelligence & Dashboards with Power BI (Beginner, 4 weeks) is an official AMYPO track covering Power BI, SQL through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-DS401",
+    "title": "Distributed Data Engineering with Apache Spark",
+    "targeted_skills": [
+      "Spark",
+      "Python",
+      "SQL"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Distributed Data Engineering with Apache Spark (Advanced, 8 weeks) is an official AMYPO track covering Spark, Python, SQL through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-SEC301",
+    "title": "Cyber Security Fundamentals & Threat Modeling",
+    "targeted_skills": [
+      "Cyber Security",
+      "Network Security",
+      "Linux"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Cyber Security Fundamentals & Threat Modeling (Beginner, 6 weeks) is an official AMYPO track covering Cyber Security, Network Security, Linux through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-SEC302",
+    "title": "Application Security & OWASP Top 10",
+    "targeted_skills": [
+      "OWASP",
+      "Cyber Security",
+      "REST APIs"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "Application Security & OWASP Top 10 (Intermediate, 6 weeks) is an official AMYPO track covering OWASP, Cyber Security, REST APIs through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-SEC401",
+    "title": "Zero-Trust Architecture & Network Defense",
+    "targeted_skills": [
+      "Network Security",
+      "Cyber Security",
+      "Docker"
+    ],
+    "duration_weeks": 7,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Zero-Trust Architecture & Network Defense (Advanced, 7 weeks) is an official AMYPO track covering Network Security, Cyber Security, Docker through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-SYS201",
+    "title": "Linux Administration & Shell Scripting",
+    "targeted_skills": [
+      "Linux",
+      "Git"
+    ],
+    "duration_weeks": 5,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Linux Administration & Shell Scripting (Beginner, 5 weeks) is an official AMYPO track covering Linux, Git through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-SYS301",
+    "title": "Distributed Consensus & Event-Driven Systems",
+    "targeted_skills": [
+      "Distributed Systems",
+      "Redis",
+      "System Design"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Distributed Consensus & Event-Driven Systems (Advanced, 8 weeks) is an official AMYPO track covering Distributed Systems, Redis, System Design through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-WEB201",
+    "title": "Modern JavaScript ES2025 & Browser Internals",
+    "targeted_skills": [
+      "JavaScript",
+      "Git"
+    ],
+    "duration_weeks": 5,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Modern JavaScript ES2025 & Browser Internals (Beginner, 5 weeks) is an official AMYPO track covering JavaScript, Git through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-WEB301",
+    "title": "State Management & Performance in React",
+    "targeted_skills": [
+      "React",
+      "JavaScript",
+      "TypeScript"
+    ],
+    "duration_weeks": 5,
+    "difficulty": "Intermediate",
+    "syllabus_summary": "State Management & Performance in React (Intermediate, 5 weeks) is an official AMYPO track covering React, JavaScript, TypeScript through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-PRJ401",
+    "title": "Capstone: Offline Local LLM Campus Assistant",
+    "targeted_skills": [
+      "RAG",
+      "FastAPI",
+      "React",
+      "Docker"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Capstone: Offline Local LLM Campus Assistant (Advanced, 8 weeks) is an official AMYPO track covering RAG, FastAPI, React, Docker through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-PRJ402",
+    "title": "Capstone: Autonomous Agent Permission Firewall",
+    "targeted_skills": [
+      "XGBoost",
+      "FastAPI",
+      "PostgreSQL",
+      "OWASP"
+    ],
+    "duration_weeks": 8,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Capstone: Autonomous Agent Permission Firewall (Advanced, 8 weeks) is an official AMYPO track covering XGBoost, FastAPI, PostgreSQL, OWASP through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-INT101",
+    "title": "Technical Interview Readiness & Mock Drives",
+    "targeted_skills": [
+      "DSA",
+      "System Design",
+      "SQL"
+    ],
+    "duration_weeks": 6,
+    "difficulty": "Beginner",
+    "syllabus_summary": "Technical Interview Readiness & Mock Drives (Beginner, 6 weeks) is an official AMYPO track covering DSA, System Design, SQL through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  },
+  {
+    "course_code": "AMYPO-INT201",
+    "title": "Product Company Coding Sprint (FAANG Track)",
+    "targeted_skills": [
+      "DSA",
+      "System Design",
+      "Python",
+      "Java"
+    ],
+    "duration_weeks": 12,
+    "difficulty": "Advanced",
+    "syllabus_summary": "Product Company Coding Sprint (FAANG Track) (Advanced, 12 weeks) is an official AMYPO track covering DSA, System Design, Python, Java through guided labs, weekly graded assessments, real-time coding challenges, and a reviewed capstone deployment."
+  }
+]

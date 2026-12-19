@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_
 
 from app.core.database import get_db
-from app.core.auth import get_current_operator, require_admin_operator as check_admin
+from app.core.auth import require_permission
 from app.models import Operator, SecurityEvent, SystemSettings
 from app.core.audit_chain import verify_audit_chain, append_security_event
 from app.core.metrics import system_lockdowns_counter, audit_chain_corruption_gauge
@@ -48,7 +48,7 @@ def set_lockdown_in_db(db: Session, enabled: bool):
 @router.post("/lockdown", response_model=dict)
 def trigger_lockdown(
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(check_admin)
+    current_operator: Operator = Depends(require_permission("security:lockdown"))
 ):
     """Trigger a global system lockdown. Fails closed all evaluate-action operations."""
     set_lockdown_in_db(db, True)
@@ -79,7 +79,7 @@ def trigger_lockdown(
 @router.post("/unlock", response_model=dict)
 def release_lockdown(
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(check_admin)
+    current_operator: Operator = Depends(require_permission("security:lockdown"))
 ):
     """Release system lockdown and restore normal safety checks."""
     set_lockdown_in_db(db, False)
@@ -107,7 +107,7 @@ def release_lockdown(
 
 
 @router.get("/status", response_model=dict)
-def get_lockdown_status(db: Session = Depends(get_db), current_operator: Operator = Depends(get_current_operator)):
+def get_lockdown_status(db: Session = Depends(get_db), current_operator: Operator = Depends(require_permission("audit:read"))):
     """Retrieve the current lockdown state of the security platform."""
     # Ensure local in-memory flag matches authoritative DB state
     enabled = load_lockdown_from_db(db)
@@ -115,7 +115,7 @@ def get_lockdown_status(db: Session = Depends(get_db), current_operator: Operato
 
 
 @router.get("/audit/verify", response_model=dict)
-def verify_audit_logs(db: Session = Depends(get_db), current_operator: Operator = Depends(check_admin)):
+def verify_audit_logs(db: Session = Depends(get_db), current_operator: Operator = Depends(require_permission("audit:verify"))):
     """Verify cryptographic integrity of the security audit log chain."""
     report = verify_audit_chain(db)
     if not report["valid"]:
@@ -133,7 +133,7 @@ def verify_audit_logs(db: Session = Depends(get_db), current_operator: Operator 
 @router.get("/audit/export", response_model=dict)
 def export_audit_logs(
     db: Session = Depends(get_db),
-    current_operator: Operator = Depends(check_admin),
+    current_operator: Operator = Depends(require_permission("audit:export")),
     start_time: Optional[str] = Query(None, description="ISO format start datetime filter"),
     end_time: Optional[str] = Query(None, description="ISO format end datetime filter"),
     severity: Optional[str] = Query(None, description="Severity category filter"),
