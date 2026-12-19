@@ -1,0 +1,162 @@
+<mxfile host="app.diagrams.net" modified="2026-12-20T01:50:00.000Z" agent="AMYPO Campus Architect" version="24.7.17" type="device">
+  <diagram id="amypo-ps3-ps7" name="AMYPO Campus (PS3 + PS7)">
+    <mxGraphModel dx="1420" dy="880" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="920" background="#F4F1EA" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="&lt;b style=&quot;font-size:18px&quot;&gt;AMYPO Campus — Unified System Architecture (PS3 + PS7)&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#0F6B5B&quot;&gt;HackWithAMYPO National Hackathon 2026 · Editable draw.io Source · Zero Paid AI APIs&lt;/font&gt;" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=0;strokeColor=none;fillColor=none;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="300" y="20" width="900" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- Client Layer -->
+        <mxCell id="stu" value="&lt;b&gt;Student Portal&lt;/b&gt;&lt;br&gt;LeetCode · 100-pt ATS&lt;br&gt;Voice Agent → Unique MCQs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F6B5B;strokeWidth=1.5;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="40" y="95" width="320" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="fac" value="&lt;b&gt;Faculty Portal&lt;/b&gt;&lt;br&gt;Attendance · Analytics&lt;br&gt;Student 360° · Mentorship" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F6B5B;strokeWidth=1.5;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="405" y="95" width="320" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="adm" value="&lt;b&gt;Admin &amp;amp; Security Console&lt;/b&gt;&lt;br&gt;Monitor · Quarantine · Lockdown&lt;br&gt;Policy Editor · Team Access" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#122620;strokeWidth=1.5;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="770" y="95" width="325" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="hub" value="&lt;b&gt;Ask &amp;amp; Placements Hub&lt;/b&gt;&lt;br&gt;Private 9-Agent Chat&lt;br&gt;Live Match · 40-Course Catalog" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2EE;strokeColor=#0F6B5B;strokeWidth=1.5;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="1140" y="95" width="320" height="75" as="geometry" />
+        </mxCell>
+
+        <!-- API Gateway -->
+        <mxCell id="gw" value="&lt;b style=&quot;font-size:13px&quot;&gt;FastAPI Gateway (112 OpenAPI Endpoints)&lt;/b&gt;&lt;br&gt;JWT + HttpOnly Refresh Cookies · 5-Role Campus RBAC · TTL Cache · WebSocket Stream" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#122620;strokeColor=#122620;fontColor=#F4F1EA;" vertex="1" parent="1">
+          <mxGeometry x="40" y="205" width="1420" height="62" as="geometry" />
+        </mxCell>
+
+        <!-- Arrows Client -> Gateway -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#122620;strokeWidth=1.5;" edge="1" source="stu" target="gw" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#122620;strokeWidth=1.5;" edge="1" source="fac" target="gw" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#122620;strokeWidth=1.5;" edge="1" source="adm" target="gw" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#122620;strokeWidth=1.5;" edge="1" source="hub" target="gw" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- PS3 Group -->
+        <mxCell id="ps3grp" value="TRACK 1 — PS3: Autonomous AI Agent Safety &amp; Permission Control Pipeline" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#FAF8F4;strokeColor=#B4690E;dashed=1;strokeWidth=1.5;fontColor=#B4690E;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="305" width="1420" height="215" as="geometry" />
+        </mxCell>
+        <mxCell id="ps3_req" value="&lt;b&gt;Agent Action Request&lt;/b&gt;&lt;br&gt;POST /api/v1/evaluate-action&lt;br&gt;X-Agent-Key / JWT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#122620;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="75" y="350" width="275" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="ps3_risk" value="&lt;b&gt;Risk Classification&lt;/b&gt;&lt;br&gt;Deterministic (&amp;lt;0.5ms)&lt;br&gt;MiniLM + XGBoost v2 + SHAP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B4690E;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="405" y="350" width="285" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="ps3_pol" value="&lt;b&gt;Permission Policy Check&lt;/b&gt;&lt;br&gt;Declarative rules.yaml + DB&lt;br&gt;5-Role Campus RBAC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F6B5B;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="745" y="350" width="285" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="ps3_aud" value="&lt;b&gt;Audit &amp;amp; Monitoring Log&lt;/b&gt;&lt;br&gt;SHA-256 Hash-Chained Ledger&lt;br&gt;GET /api/v1/audit-log" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#122620;strokeColor=#122620;fontColor=#F4F1EA;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="350" width="335" height="72" as="geometry" />
+        </mxCell>
+
+        <mxCell id="out_allow" value="&lt;b&gt;ALLOW&lt;/b&gt;&lt;br&gt;Low-Risk Authorized" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F4ED;strokeColor=#1C8A43;strokeWidth=1.4;fontColor=#0B5D40;" vertex="1" parent="1">
+          <mxGeometry x="505" y="452" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="out_hitl" value="&lt;b&gt;HUMAN APPROVAL&lt;/b&gt;&lt;br&gt;HITL Queue · WebSocket" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FDF2DF;strokeColor=#B4690E;strokeWidth=1.4;fontColor=#8A4F07;" vertex="1" parent="1">
+          <mxGeometry x="775" y="452" width="230" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="out_block" value="&lt;b&gt;BLOCK&lt;/b&gt;&lt;br&gt;High-Risk · Fail-Closed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FBEAEA;strokeColor=#B43434;strokeWidth=1.4;fontColor=#962626;" vertex="1" parent="1">
+          <mxGeometry x="1055" y="452" width="220" height="50" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ep1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#122620;strokeWidth=1.5;" edge="1" source="ps3_req" target="ps3_risk" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ep2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#B4690E;strokeWidth=1.5;" edge="1" source="ps3_risk" target="ps3_pol" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ep3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.5;" edge="1" source="ps3_pol" target="ps3_aud" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ep4" value="Safe" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1C8A43;strokeWidth=1.4;fontColor=#0B5D40;" edge="1" source="ps3_pol" target="out_allow" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ep5" value="Sensitive" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#B4690E;strokeWidth=1.4;fontColor=#8A4F07;" edge="1" source="ps3_pol" target="out_hitl" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="ep6" value="Unsafe" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#B43434;strokeWidth=1.4;fontColor=#962626;" edge="1" source="ps3_pol" target="out_block" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- PS7 Group -->
+        <mxCell id="ps7grp" value="TRACK 2 — PS7: Local Database Q&amp;A, 9-Agent RAG &amp; Placement Pipeline" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#FAF8F4;strokeColor=#0F6B5B;dashed=1;strokeWidth=1.5;fontColor=#0F6B5B;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="555" width="1420" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="q1" value="&lt;b&gt;Document / Data&lt;br&gt;Ingestion&lt;/b&gt;&lt;br&gt;Policies · 40 Courses&lt;br&gt;Schedules · Logs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F6B5B;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="70" y="600" width="195" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="q2" value="&lt;b&gt;Local Embedding&lt;br&gt;&amp;amp; Index&lt;/b&gt;&lt;br&gt;all-MiniLM-L6-v2&lt;br&gt;BM25Okapi" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F6B5B;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="303" y="600" width="195" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="q3" value="&lt;b&gt;Retrieval&lt;br&gt;Engine&lt;/b&gt;&lt;br&gt;Hybrid Rerank&lt;br&gt;ABAC-RAG Filter" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F6B5B;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="536" y="600" width="195" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="q4" value="&lt;b&gt;Local Answering&lt;br&gt;Model&lt;/b&gt;&lt;br&gt;Qwen2.5-0.5B-Instruct&lt;br&gt;+ PlannerAgent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0F6B5B;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="769" y="600" width="195" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="q5" value="&lt;b&gt;Grounding /&lt;br&gt;Citation Gate&lt;/b&gt;&lt;br&gt;200/200 Grounded&lt;br&gt;0 Hallucinations" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F4ED;strokeColor=#1C8A43;strokeWidth=1.4;fontColor=#0B5D40;" vertex="1" parent="1">
+          <mxGeometry x="1002" y="600" width="195" height="95" as="geometry" />
+        </mxCell>
+        <mxCell id="q6" value="&lt;b&gt;Query&lt;br&gt;Interface&lt;/b&gt;&lt;br&gt;POST /api/v1/ask&lt;br&gt;Private Chat + Voice" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2EE;strokeColor=#0F6B5B;strokeWidth=1.4;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="1235" y="600" width="195" height="95" as="geometry" />
+        </mxCell>
+
+        <mxCell id="eq1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.5;" edge="1" source="q1" target="q2" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="eq2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.5;" edge="1" source="q2" target="q3" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="eq3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.5;" edge="1" source="q3" target="q4" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="eq4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.5;" edge="1" source="q4" target="q5" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="eq5" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1C8A43;strokeWidth=1.5;" edge="1" source="q5" target="q6" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Data Layer -->
+        <mxCell id="db" value="&lt;b style=&quot;font-size:12.5px&quot;&gt;Dual-Mode Database: Supabase PostgreSQL 17.12 ↔ Local SQLite Failover (2s TCP Probe)&lt;/b&gt;&lt;br&gt;Alembic Migrations · Real-Time Live Sync (LIVE-*) · operators · agents · action_logs · security_events · student_* · faculty_* · qa_*" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#122620;strokeColor=#122620;fontColor=#F4F1EA;" vertex="1" parent="1">
+          <mxGeometry x="40" y="762" width="990" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="ext" value="&lt;b&gt;Public / Optional Integrations&lt;/b&gt;&lt;br&gt;LeetCode GraphQL (no key, 10m cache)&lt;br&gt;Resend Email Alerts (optional, .env)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B4690E;strokeWidth=1.5;fontColor=#122620;" vertex="1" parent="1">
+          <mxGeometry x="1065" y="772" width="395" height="75" as="geometry" />
+        </mxCell>
+
+        <!-- Cross-layer Connectors -->
+        <mxCell id="egw_ps3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#122620;strokeWidth=1.6;" edge="1" source="gw" target="ps3_req" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="212" y="286" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="egw_ps7" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.6;" edge="1" source="gw" target="q1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="55" y="286" />
+              <mxPoint x="55" y="648" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="egate" value="In-Line Safety Gate" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#B4690E;strokeWidth=1.4;fontColor=#8A4F07;" edge="1" source="ps3_pol" target="q6" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="888" y="538" />
+              <mxPoint x="1332" y="538" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eaud_db" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#122620;strokeWidth=1.4;" edge="1" source="ps3_aud" target="db" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1445" y="386" />
+              <mxPoint x="1445" y="742" />
+              <mxPoint x="535" y="742" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="eret_db" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.4;" edge="1" source="q3" target="db" parent="1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="equi_db" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0F6B5B;strokeWidth=1.4;" edge="1" source="q6" target="db" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1332" y="732" />
+              <mxPoint x="910" y="732" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ellm_ext" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#B4690E;strokeWidth=1.4;" edge="1" source="q4" target="ext" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="866" y="748" />
+              <mxPoint x="1262" y="748" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

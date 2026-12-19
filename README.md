@@ -31,7 +31,85 @@ Every user query, tool call, and autonomous agent action is evaluated in-line by
 
 ## 9-Agent Unified Architecture (Zero Paid AI API Keys)
 
-See **[docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md)** and **[docs/architecture_diagram.png](./docs/architecture_diagram.png)**.
+See **[docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md)**, the live editable **[docs/architecture.mmd](./docs/architecture.mmd)**, **[docs/architecture.drawio](./docs/architecture.drawio)**, **[docs/architecture_viewer.html](./docs/architecture_viewer.html)**, and **[docs/architecture_diagram.png](./docs/architecture_diagram.png)**.
+
+```mermaid
+flowchart TB
+  subgraph CLIENT["Client Layer (React 19 · TypeScript · Vite · Tailwind)"]
+    direction LR
+    STU["Student Portal<br/>LeetCode · 100-pt ATS<br/>Voice Agent → Unique MCQs"]
+    FAC["Faculty Portal<br/>Attendance · Analytics<br/>Student 360° · Mentorship"]
+    ADM["Admin & Security Console<br/>Monitor · Quarantine · Lockdown<br/>Policy Editor · Team Access"]
+    HUB["Ask & Placements Hub<br/>Private 9-Agent Chat<br/>Live Match · 40 Courses"]
+  end
+
+  GW["FastAPI Gateway (112 Endpoints)<br/>JWT + HttpOnly Refresh Cookies · 5-Role Campus RBAC<br/>TTL Cache · WebSocket Stream"]
+
+  STU --> GW
+  FAC --> GW
+  ADM --> GW
+  HUB --> GW
+
+  subgraph PS3["TRACK 1 — PS3: Autonomous AI Agent Safety & Permission Control"]
+    direction LR
+    REQ["Agent Action Request<br/>POST /api/v1/evaluate-action"]
+    RISK["Risk Classification<br/>Deterministic (sub-0.5ms)<br/>MiniLM + XGBoost v2 + SHAP"]
+    POL["Permission Policy Check<br/>rules.yaml + DB Policies<br/>5-Role RBAC"]
+    ALLOW["ALLOW<br/>Low-Risk"]
+    HITL["HUMAN APPROVAL<br/>HITL Queue (WS + Poll)"]
+    BLOCK["BLOCK<br/>Fail-Closed"]
+    AUD["Audit & Monitoring Log<br/>SHA-256 Hash-Chained Ledger<br/>GET /api/v1/audit-log"]
+
+    REQ --> RISK --> POL
+    POL -->|"Safe"| ALLOW
+    POL -->|"Sensitive"| HITL
+    POL -->|"Unsafe / Ban"| BLOCK
+    ALLOW --> AUD
+    HITL --> AUD
+    BLOCK --> AUD
+  end
+
+  subgraph PS7["TRACK 2 — PS7: Local Database Q&A, 9-Agent RAG & Placements"]
+    direction LR
+    ING["Document / Data Ingestion<br/>Policies · 40 Courses<br/>Schedules · Query Logs"]
+    IDX["Local Embedding & Index<br/>all-MiniLM-L6-v2<br/>BM25Okapi + Stemming"]
+    RET["Retrieval Engine<br/>Hybrid Rerank<br/>ABAC-RAG Filter"]
+    LLM["Local Answering Model<br/>Qwen2.5-0.5B-Instruct<br/>+ Live Tool Planner"]
+    GATE["Grounding / Citation Gate<br/>Verbatim Verification<br/>200/200 · 0 Halluc."]
+    UI["Query Interface<br/>POST /api/v1/ask<br/>POST /api/v1/qa/chat"]
+
+    ING --> IDX --> RET --> LLM --> GATE --> UI
+  end
+
+  GW --> REQ
+  GW --> ING
+  POL -.->|"In-Line Safety Gate"| UI
+
+  subgraph DATA["Persistence & Optional Public Signals"]
+    direction LR
+    DB[("Dual-Mode Database<br/>Supabase PostgreSQL 17.12<br/>↔ SQLite Failover (2s Probe)<br/>Alembic · Real-Time Live Sync")]
+    EXT["Public / Optional<br/>LeetCode GraphQL (no key, 10m cache)<br/>Resend Alerts (optional, gitignored .env)"]
+  end
+
+  AUD --> DB
+  UI --> DB
+  RET --> DB
+  LLM -.-> EXT
+
+  classDef dark fill:#122620,stroke:#122620,color:#F4F1EA,stroke-width:1.5px;
+  classDef teal fill:#E3F2EE,stroke:#0F6B5B,color:#122620,stroke-width:1.5px;
+  classDef allow fill:#E3F4ED,stroke:#1C8A43,color:#0B5D40,stroke-width:1.5px;
+  classDef warn fill:#FDF2DF,stroke:#B4690E,color:#8A4F07,stroke-width:1.5px;
+  classDef block fill:#FBEAEA,stroke:#B43434,color:#962626,stroke-width:1.5px;
+  classDef card fill:#FFFFFF,stroke:#C9C2B3,color:#122620,stroke-width:1.2px;
+
+  class GW,AUD,DB dark;
+  class HUB,GATE,UI teal;
+  class ALLOW allow;
+  class HITL,EXT warn;
+  class BLOCK block;
+  class STU,FAC,ADM,REQ,RISK,POL,ING,IDX,RET,LLM card;
+```
 
 1. **`SafetyGuardAgent`** — Blocks SQL injection, shell commands, credential exfiltration, and prompt injections before retrieval or execution.
 2. **`IntentRouterAgent`** — Routes natural language, conversational, directory, schedule, and domain intents.
@@ -66,7 +144,10 @@ See **[docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md)** and **[do
 | :--- | :--- |
 | **HLD / LLD Architecture Doc** | [docs/PROJECT_ARCHITECTURE.md](./docs/PROJECT_ARCHITECTURE.md) |
 | **OpenAPI 3.0 Spec (all live endpoints)** | [openapi.yaml](./openapi.yaml) |
-| **Unified Architecture Diagram** | [docs/architecture_diagram.png](./docs/architecture_diagram.png) |
+| **Unified Architecture Diagram (PNG)** | [docs/architecture_diagram.png](./docs/architecture_diagram.png) |
+| **Editable Mermaid Source (GitHub Live)** | [docs/architecture.mmd](./docs/architecture.mmd) |
+| **Editable draw.io Source (diagrams.net)** | [docs/architecture.drawio](./docs/architecture.drawio) |
+| **Live Browser Vector Editor (SVG/PNG)** | [docs/architecture_viewer.html](./docs/architecture_viewer.html) |
 | **Model & Technique Card** | [docs/MODEL_CARD.md](./docs/MODEL_CARD.md) |
 | **PS3 Evaluation Report** | [docs/EVALUATION_REPORT.md](./docs/EVALUATION_REPORT.md) |
 | **PS7 QA Evaluation Report** | [docs/QA_EVALUATION_REPORT.md](./docs/QA_EVALUATION_REPORT.md) |

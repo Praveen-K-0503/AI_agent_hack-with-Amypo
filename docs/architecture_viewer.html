@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AMYPO Campus — Live Editable Architecture Diagram (Mermaid)</title>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: false, theme: "base", securityLevel: "loose", flowchart: { curve: "linear" } });
+
+      const defaultSrc = document.getElementById("mmd-src").value;
+      const canvas = document.getElementById("canvas");
+      const status = document.getElementById("status");
+
+      async function render() {
+        try {
+          const { svg } = await mermaid.render("amypoArch" + Date.now(), document.getElementById("mmd-src").value);
+          canvas.innerHTML = svg;
+          status.textContent = "Rendered live ✓";
+          status.style.color = "#0B5D40";
+        } catch (err) {
+          status.textContent = "Syntax error: " + (err?.message || err);
+          status.style.color = "#962626";
+        }
+      }
+
+      window.renderDiagram = render;
+      window.downloadSVG = () => {
+        const svgEl = canvas.querySelector("svg");
+        if (!svgEl) return;
+        const blob = new Blob([svgEl.outerHTML], { type: "image/svg+xml;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "amypo-campus-architecture.svg";
+        a.click();
+      };
+      window.downloadPNG = () => {
+        const svgEl = canvas.querySelector("svg");
+        if (!svgEl) return;
+        const xml = new XMLSerializer().serializeToString(svgEl);
+        const img = new Image();
+        const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }));
+        img.onload = () => {
+          const scale = 2;
+          const c = document.createElement("canvas");
+          c.width = img.width * scale;
+          c.height = img.height * scale;
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#F4F1EA";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          const a = document.createElement("a");
+          a.href = c.toDataURL("image/png");
+          a.download = "amypo-campus-architecture.png";
+          a.click();
+        };
+        img.src = url;
+      };
+      render();
+    </script>
+    <style>
+      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #F4F1EA; color: #122620; }
+      header { padding: 14px 24px; background: #122620; color: #F4F1EA; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+      header h1 { margin: 0; font-size: 16px; }
+      .actions { display: flex; gap: 8px; }
+      button { border: 1px solid #B7DEC9; background: #0F6B5B; color: #fff; padding: 7px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 12.5px; }
+      button.ghost { background: transparent; color: #F4F1EA; border-color: #5E706A; }
+      main { display: grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px; height: calc(100vh - 64px); box-sizing: border-box; }
+      @media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } }
+      .panel { background: #fff; border: 1px solid #DDD6C8; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+      .panel-h { padding: 10px 14px; border-bottom: 1px solid #DDD6C8; font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; background: #FAF8F4; }
+      textarea { flex: 1; border: 0; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; resize: none; outline: none; line-height: 1.45; min-height: 400px; }
+      #canvas { flex: 1; overflow: auto; padding: 20px; display: flex; align-items: flex-start; justify-content: center; background: #FAF8F4; }
+      #canvas svg { max-width: 100%; height: auto; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>AMYPO Campus — Live Architecture Diagram Editor (Mermaid.js Vector)</h1>
+      <div class="actions">
+        <button onclick="renderDiagram()">Re-render Live</button>
+        <button class="ghost" onclick="downloadSVG()">Export SVG</button>
+        <button class="ghost" onclick="downloadPNG()">Export PNG (2×)</button>
+      </div>
+    </header>
+    <main>
+      <div class="panel">
+        <div class="panel-h"><span>architecture.mmd (edit live)</span><span id="status">Loading…</span></div>
+        <textarea id="mmd-src" oninput="window.clearTimeout(window.__t); window.__t=setTimeout(renderDiagram, 300);">flowchart TB
+  %% AMYPO Campus — Unified System Architecture (PS3 + PS7)
+  %% Standards-compliant Mermaid diagram (renders live on GitHub, Notion, VS Code)
+
+  subgraph CLIENT["Client Layer (React 19 · TypeScript · Vite · Tailwind)"]
+    direction LR
+    STU["Student Portal<br/>LeetCode · 100-pt ATS<br/>Voice Agent → Unique MCQs"]
+    FAC["Faculty Portal<br/>Attendance · Analytics<br/>Student 360° · Mentorship"]
+    ADM["Admin & Security Console<br/>Monitor · Quarantine · Lockdown<br/>Policy Editor · Team Access"]
+    HUB["Ask & Placements Hub<br/>Private 9-Agent Chat<br/>Live Match · 40 Courses"]
+  end
+
+  GW["FastAPI Gateway (112 Endpoints)<br/>JWT + HttpOnly Refresh Cookies · 5-Role Campus RBAC<br/>TTL Cache · WebSocket Stream"]
+
+  STU --> GW
+  FAC --> GW
+  ADM --> GW
+  HUB --> GW
+
+  subgraph PS3["TRACK 1 — PS3: Autonomous AI Agent Safety & Permission Control"]
+    direction LR
+    REQ["Agent Action Request<br/>POST /api/v1/evaluate-action"]
+    RISK["Risk Classification<br/>Deterministic (sub-0.5ms)<br/>MiniLM + XGBoost v2 + SHAP"]
+    POL["Permission Policy Check<br/>rules.yaml + DB Policies<br/>5-Role RBAC"]
+    ALLOW["ALLOW<br/>Low-Risk"]
+    HITL["HUMAN APPROVAL<br/>HITL Queue (WS + Poll)"]
+    BLOCK["BLOCK<br/>Fail-Closed"]
+    AUD["Audit & Monitoring Log<br/>SHA-256 Hash-Chained Ledger<br/>GET /api/v1/audit-log"]
+
+    REQ --> RISK --> POL
+    POL -->|"Safe"| ALLOW
+    POL -->|"Sensitive"| HITL
+    POL -->|"Unsafe / Ban"| BLOCK
+    ALLOW --> AUD
+    HITL --> AUD
+    BLOCK --> AUD
+  end
+
+  subgraph PS7["TRACK 2 — PS7: Local Database Q&A, 9-Agent RAG & Placements"]
+    direction LR
+    ING["Document / Data Ingestion<br/>Policies · 40 Courses<br/>Schedules · Query Logs"]
+    IDX["Local Embedding & Index<br/>all-MiniLM-L6-v2<br/>BM25Okapi + Stemming"]
+    RET["Retrieval Engine<br/>Hybrid Rerank<br/>ABAC-RAG Filter"]
+    LLM["Local Answering Model<br/>Qwen2.5-0.5B-Instruct<br/>+ Live Tool Planner"]
+    GATE["Grounding / Citation Gate<br/>Verbatim Verification<br/>200/200 · 0 Halluc."]
+    UI["Query Interface<br/>POST /api/v1/ask<br/>POST /api/v1/qa/chat"]
+
+    ING --> IDX --> RET --> LLM --> GATE --> UI
+  end
+
+  GW --> REQ
+  GW --> ING
+  POL -.->|"In-Line Safety Gate"| UI
+
+  subgraph DATA["Persistence & Optional Public Signals"]
+    direction LR
+    DB[("Dual-Mode Database<br/>Supabase PostgreSQL 17.12<br/>↔ SQLite Failover (2s Probe)<br/>Alembic · Real-Time Live Sync")]
+    EXT["Public / Optional<br/>LeetCode GraphQL (no key, 10m cache)<br/>Resend Alerts (optional, gitignored .env)"]
+  end
+
+  AUD --> DB
+  UI --> DB
+  RET --> DB
+  LLM -.-> EXT
+
+  classDef dark fill:#122620,stroke:#122620,color:#F4F1EA,stroke-width:1.5px;
+  classDef teal fill:#E3F2EE,stroke:#0F6B5B,color:#122620,stroke-width:1.5px;
+  classDef allow fill:#E3F4ED,stroke:#1C8A43,color:#0B5D40,stroke-width:1.5px;
+  classDef warn fill:#FDF2DF,stroke:#B4690E,color:#8A4F07,stroke-width:1.5px;
+  classDef block fill:#FBEAEA,stroke:#B43434,color:#962626,stroke-width:1.5px;
+  classDef card fill:#FFFFFF,stroke:#C9C2B3,color:#122620,stroke-width:1.2px;
+
+  class GW,AUD,DB dark;
+  class HUB,GATE,UI teal;
+  class ALLOW allow;
+  class HITL,EXT warn;
+  class BLOCK block;
+  class STU,FAC,ADM,REQ,RISK,POL,ING,IDX,RET,LLM card;</textarea>
+      </div>
+      <div class="panel">
+        <div class="panel-h"><span>Live Vector SVG Preview</span><span>Zoom with browser Ctrl + / -</span></div>
+        <div id="canvas"></div>
+      </div>
+    </main>
+  </body>
+</html>
