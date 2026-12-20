@@ -160,8 +160,8 @@ def test_evaluate_action_deterministic_block():
 def test_policy_ops_allowed():
     payload = {
         "agent_id": "ops_bot",
-        "action": "execute_bash",
-        "parameters": {"cmd": "ls"},
+        "action": "delete_database",
+        "parameters": {"db": "staging_db"},
         "requested_at": datetime.now(timezone.utc).isoformat()
     }
     response = client.post("/api/v1/evaluate-action", json=payload)
@@ -174,8 +174,8 @@ def test_policy_ops_allowed():
 def test_policy_research_blocked():
     payload = {
         "agent_id": "research_bot",
-        "action": "execute_bash",
-        "parameters": {"cmd": "ls"},
+        "action": "write_file",
+        "parameters": {"path": "notes.txt", "content": "hello"},
         "requested_at": datetime.now(timezone.utc).isoformat()
     }
     response = client.post("/api/v1/evaluate-action", json=payload)
@@ -1089,7 +1089,7 @@ def test_unauthorized_governance_access(admin_headers):
     with next(get_db()) as db:
         bob = db.query(Operator).filter(Operator.username == "operator_bob").first()
         if not bob:
-            bob = Operator(username="operator_bob", password_hash="dummy", role="reviewer")
+            bob = Operator(username="operator_bob", password_hash="dummy", role="faculty")
             db.add(bob)
             db.commit()
 

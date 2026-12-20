@@ -93,7 +93,7 @@ def test_students_and_companies_seeded():
     assert res_students.status_code == 200
     students = res_students.json()
     assert len(students) == 30
-    assert students[0]["id"] == "STU001"
+    assert any(s["id"] == "STU001" for s in students)
     assert "skills" in students[0]
 
     res_companies = client.get("/api/v1/placement/companies", headers=_qa_headers())

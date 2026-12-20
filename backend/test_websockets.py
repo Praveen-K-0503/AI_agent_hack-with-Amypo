@@ -98,8 +98,8 @@ def test_websocket_approval_flow():
         # 2. Trigger an action that requires human approval
         payload = {
             "agent_id": "ops_bot",
-            "action": "execute_bash",
-            "parameters": {"cmd": "ls"},
+            "action": "delete_database",
+            "parameters": {"db": "staging_db"},
             "requested_at": datetime.now(timezone.utc).isoformat()
         }
         response = client.post("/api/v1/evaluate-action", json=payload)
@@ -107,11 +107,13 @@ def test_websocket_approval_flow():
         data = response.json()
         assert data["decision"] == "require_human_approval"
         
-        # 3. Receive websocket broadcast payload
+        # 3. Receive websocket broadcast payload (skipping action_evaluated if emitted first)
         ws_msg = websocket.receive_json()
+        if ws_msg.get("event") == "action_evaluated":
+            ws_msg = websocket.receive_json()
         assert ws_msg["event"] == "new_approval_request"
         approval_id = ws_msg["data"]["approval_id"]
-        assert ws_msg["data"]["action"] == "execute_bash"
+        assert ws_msg["data"]["action"] == "delete_database"
         assert ws_msg["data"]["agent_id"] == "ops_bot"
         print("WebSocket broadcast 'new_approval_request': RECEIVED & VERIFIED")
 

@@ -1982,6 +1982,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/notifications/read-all:
+    patch:
+      tags:
+      - Student Intelligence Portal
+      summary: Mark all student notifications as read
+      operationId: mark_all_notifications_read_api_v1_student_notifications_read_all_patch
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/student/notifications/{notification_id}/read:
     patch:
       tags:
@@ -2201,6 +2215,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/resumes/{resume_id}/save-for-placement:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Save and mark a resume for faculty review & upcoming placement checks
+      operationId: save_resume_for_placement_api_v1_student_resumes__resume_id__save_for_placement_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: resume_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Resume Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavePlacementResumeRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/resumes/{resume_id}/sync-skills:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Sync AI-extracted resume skills into student profile for placement
+        matching
+      operationId: sync_resume_skills_api_v1_student_resumes__resume_id__sync_skills_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: resume_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Resume Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/student/roadmap:
     get:
       tags:
@@ -2239,6 +2314,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/roadmap/adapt:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Dynamically adapt the student's roadmap from live MCQ, interview, skill,
+        resume, and LeetCode signals
+      operationId: adapt_roadmap_api_v1_student_roadmap_adapt_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
       security:
       - OAuth2PasswordBearer: []
   /api/v1/student/roadmap/items/{item_id}:
@@ -2429,6 +2519,46 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/FinalEvaluationRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/interview-agent/coding/start:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Assign a per-student unique coding challenge for Phase 3
+      operationId: start_coding_challenge_api_v1_student_interview_agent_coding_start_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/interview-agent/coding/submit:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Evaluate and record a student coding challenge submission
+      operationId: submit_coding_challenge_api_v1_student_interview_agent_coding_submit_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodingSubmitRequest'
         required: true
       responses:
         '200':
@@ -2975,6 +3105,20 @@ paths:
               schema: {}
       security:
       - OAuth2PasswordBearer: []
+  /api/v1/faculty/export/cohort.csv:
+    get:
+      tags:
+      - Faculty Portal
+      summary: Export assigned student cohort metrics as CSV
+      operationId: export_faculty_cohort_csv_api_v1_faculty_export_cohort_csv_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/faculty/resumes:
     get:
       tags:
@@ -2989,6 +3133,33 @@ paths:
               schema: {}
       security:
       - OAuth2PasswordBearer: []
+  /api/v1/faculty/resumes/{resume_id}/download:
+    get:
+      tags:
+      - Faculty Portal
+      summary: Download an assigned student's saved PDF resume
+      operationId: download_assigned_resume_api_v1_faculty_resumes__resume_id__download_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: resume_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Resume Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/faculty/resumes/{resume_id}/review:
     post:
       tags:
@@ -3420,6 +3591,32 @@ paths:
         required: true
       responses:
         '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/faculty/announcements:
+    post:
+      tags:
+      - Faculty Portal
+      summary: Send an announcement (in-app + auto email) to assigned students
+      operationId: send_faculty_announcement_api_v1_faculty_announcements_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacultyAnnouncementRequest'
+        required: true
+      responses:
+        '201':
           description: Successful Response
           content:
             application/json:
@@ -4090,6 +4287,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/notifications/config:
+    get:
+      tags:
+      - Admin Directory & Oversight
+      summary: Get Admin Notification Config
+      description: Inspect automatic email notification status and trigger policy.
+      operationId: get_admin_notification_config_api_v1_admin_notifications_config_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Admin Notification Config Api V1 Admin Notifications
+                  Config Get
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/notifications/test-email:
+    post:
+      tags:
+      - Admin Directory & Oversight
+      summary: Send Admin Test Email
+      description: Send a live test email using the configured Resend API key.
+      operationId: send_admin_test_email_api_v1_admin_notifications_test_email_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Send Admin Test Email Api V1 Admin Notifications Test
+                  Email Post
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/announcements:
+    post:
+      tags:
+      - Admin Directory & Oversight
+      summary: Send Admin Campus Broadcast
+      description: Broadcast an overall campus message to students, faculty, or all
+        users (in-app + auto email).
+      operationId: send_admin_campus_broadcast_api_v1_admin_announcements_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAnnouncementRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Send Admin Campus Broadcast Api V1 Admin Announcements
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
   /:
     get:
       tags:
@@ -4234,6 +4501,32 @@ components:
       - risk_level
       - reason
       title: ActionEvaluationResponse
+    AdminAnnouncementRequest:
+      properties:
+        title:
+          type: string
+          maxLength: 160
+          minLength: 3
+          title: Title
+        message:
+          type: string
+          maxLength: 2500
+          minLength: 5
+          title: Message
+        audience:
+          type: string
+          pattern: ^(all|students|faculty)$
+          title: Audience
+          default: all
+        send_email:
+          type: boolean
+          title: Send Email
+          default: true
+      type: object
+      required:
+      - title
+      - message
+      title: AdminAnnouncementRequest
     AdminPasswordResetRequest:
       properties:
         new_password:
@@ -4614,6 +4907,52 @@ components:
       - current_password
       - new_password
       title: ChangePasswordRequest
+    CodingSubmitRequest:
+      properties:
+        challenge_id:
+          type: string
+          title: Challenge Id
+        code:
+          type: string
+          maxLength: 20000
+          minLength: 5
+          title: Code
+        language:
+          type: string
+          maxLength: 20
+          title: Language
+          default: python
+      type: object
+      required:
+      - challenge_id
+      - code
+      title: CodingSubmitRequest
+    FacultyAnnouncementRequest:
+      properties:
+        title:
+          type: string
+          maxLength: 160
+          minLength: 3
+          title: Title
+        message:
+          type: string
+          maxLength: 2000
+          minLength: 5
+          title: Message
+        category:
+          type: string
+          maxLength: 40
+          title: Category
+          default: academic
+        send_email:
+          type: boolean
+          title: Send Email
+          default: true
+      type: object
+      required:
+      - title
+      - message
+      title: FacultyAnnouncementRequest
     FacultyAssistantRequest:
       properties:
         question:
@@ -4715,6 +5054,11 @@ components:
             type: string
           type: array
           title: Mcq Attempt Ids
+        coding_attempt_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Coding Attempt Id
       type: object
       title: FinalEvaluationRequest
     ForgotPasswordRequest:
@@ -5683,6 +6027,20 @@ components:
       required:
       - status
       title: RoadmapItemUpdate
+    SavePlacementResumeRequest:
+      properties:
+        placement_target:
+          anyOf:
+          - type: string
+            maxLength: 160
+          - type: 'null'
+          title: Placement Target
+        is_placement_ready:
+          type: boolean
+          title: Is Placement Ready
+          default: true
+      type: object
+      title: SavePlacementResumeRequest
     SessionCreateRequest:
       properties:
         title:

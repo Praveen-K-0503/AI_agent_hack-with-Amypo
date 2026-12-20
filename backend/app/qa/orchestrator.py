@@ -1597,6 +1597,49 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
+        # 1c.2 Direct Student × Company Placement Eligibility Lookup
+        if students_data and companies_data:
+            q_low = q_clean.lower()
+            target_st = next((s for s in students_data if str(s.get("id", "")).lower() in q_low or str(s.get("name", "")).lower() in q_low), None)
+            target_cp = next((c for c in companies_data if str(c.get("name", "")).lower() in q_low), None)
+            if target_st and target_cp:
+                st_skills = set(target_st.get("skills") or [])
+                req_skills = set(target_cp.get("required_skills") or [])
+                norm_gpa = min(100.0, max(0.0, (float(target_st.get("gpa", 0)) / 10.0) * 100.0))
+                matched = sorted(st_skills & req_skills)
+                missing = sorted(req_skills - st_skills)
+                skills_pct = (len(matched) / len(req_skills) * 100.0) if req_skills else 100.0
+                elig_score = round((norm_gpa * 0.40) + (skills_pct * 0.60), 2)
+                status_str = "ELIGIBLE" if elig_score >= 60.0 else "NOT ELIGIBLE"
+                ans_lines = [
+                    f"Placement Eligibility for {target_st['name']} at {target_cp['name']} "
+                    f"({target_cp.get('target_role', 'Role')}, Package: {target_cp.get('package_lpa', 0)} LPA):",
+                    f"• Status: {status_str} (Eligibility Score: {elig_score}%, Cutoff: 60.0%)",
+                    f"• Normalized GPA Score (40% weight): {round(norm_gpa, 2)} (Actual GPA: {target_st.get('gpa')})",
+                    f"• Skills Match Score (60% weight): {round(skills_pct, 2)}% "
+                    f"(Matched: {', '.join(matched) if matched else 'None'})",
+                    f"• Missing Skills: {', '.join(missing)}" if missing else "• All required skills for this role are satisfied.",
+                ]
+                trace.append({
+                    "agent": "PlacementAdvisorAgent",
+                    "status": "evaluated",
+                    "detail": f"Evaluated {target_st['name']} against {target_cp['name']} ({status_str}, {elig_score}%).",
+                })
+                return {
+                    "answer": "\n".join(ans_lines),
+                    "sources": [
+                        {"record_id": str(target_st['id']), "snippet": f"{target_st['name']} GPA {target_st.get('gpa')}, skills: {', '.join(sorted(st_skills))}"},
+                        {"record_id": str(target_cp['id']), "snippet": f"{target_cp['name']} min GPA {target_cp.get('min_gpa')}, required: {', '.join(sorted(req_skills))}"},
+                    ],
+                    "confidence": 1.0,
+                    "intent": "placement_match",
+                    "user_role": role,
+                    "decision": "allow",
+                    "risk_level": "low",
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
+
         # 2. Intent Router
         intent = self.route_intent(question)
         trace.append({"agent": "IntentRouterAgent", "status": "routed", "detail": f"Intent '{intent}' for role '{role}'."})

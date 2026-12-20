@@ -46,9 +46,9 @@ def client():
     try:
         for username, role in [
             ("sec_admin", "admin"),
-            ("sec_reviewer", "reviewer"),
-            ("sec_analyst", "analyst"),
-            ("sec_viewer", "viewer"),
+            ("sec_reviewer", "placement_officer"),
+            ("sec_analyst", "security_analyst"),
+            ("sec_viewer", "faculty"),
         ]:
             if not db.query(Operator).filter(Operator.username == username).first():
                 db.add(
@@ -244,10 +244,15 @@ def test_logout_revokes_refresh_session(client: TestClient):
 def test_self_register_ignores_role_elevation(client: TestClient):
     res = client.post(
         "/api/v1/operator/register",
-        json={"username": "new_user_1", "password": "SafePassword123!", "role": "admin"},
+        json={
+            "username": "new_user_1",
+            "password": "SafePassword123!",
+            "email": "new_user_1@campus.edu",
+            "role": "admin",
+        },
     )
     assert res.status_code == 201
-    assert res.json()["role"] == "viewer"
+    assert res.json()["role"] == "student"
 
 
 def test_unauthenticated_sensitive_endpoints_rejected(client: TestClient):
@@ -296,15 +301,15 @@ def test_immediate_deactivation_and_role_change(client: TestClient):
     viewer_tok = viewer_res.json()["access_token"]
     viewer_id = client.get("/api/v1/operator/me", headers=auth_header(viewer_tok)).json()["id"]
 
-    # Promote viewer -> reviewer; existing token immediately gets approvals:decide permission
+    # Promote viewer -> placement_officer; existing token immediately gets approvals:decide permission
     role_res = client.patch(
         f"/api/v1/operator/{viewer_id}/role",
         headers=auth_header(admin_tok),
-        json={"role": "reviewer"},
+        json={"role": "placement_officer"},
     )
     assert role_res.status_code == 200
     me_after = client.get("/api/v1/operator/me", headers=auth_header(viewer_tok)).json()
-    assert me_after["role"] == "reviewer"
+    assert me_after["role"] == "placement_officer"
     assert "approvals:decide" in me_after["permissions"]
 
     # Deactivate account; existing token immediately rejected with 403
@@ -317,7 +322,7 @@ def test_immediate_deactivation_and_role_change(client: TestClient):
     assert client.get("/api/v1/operator/me", headers=auth_header(viewer_tok)).status_code == 403
 
     # Restore viewer role & active status for subsequent tests
-    client.patch(f"/api/v1/operator/{viewer_id}/role", headers=auth_header(admin_tok), json={"role": "viewer"})
+    client.patch(f"/api/v1/operator/{viewer_id}/role", headers=auth_header(admin_tok), json={"role": "faculty"})
     client.patch(f"/api/v1/operator/{viewer_id}/status", headers=auth_header(admin_tok), json={"is_active": True})
 
 

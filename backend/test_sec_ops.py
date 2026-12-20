@@ -68,8 +68,8 @@ def setup_module():
         admin = Operator(username="admin_secops", password_hash=hashed_pwd, role="admin")
         db.add(admin)
         
-        # 2. Create reviewer operator
-        reviewer = Operator(username="reviewer_secops", password_hash=hashed_pwd, role="reviewer")
+        # 2. Create non-admin placement_officer operator
+        reviewer = Operator(username="reviewer_secops", password_hash=hashed_pwd, role="placement_officer")
         db.add(reviewer)
 
         # Use real active model paths
