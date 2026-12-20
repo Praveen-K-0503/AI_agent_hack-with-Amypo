@@ -864,12 +864,19 @@ class AuraMultiAgentOrchestrator:
             build_blocked_explanation_reply,
             build_diagnostics_root_cause_reply,
             extract_conversation_state,
+            extract_thread_entities,
             is_block_explain_question,
             is_followup_question,
+            resolve_entity_followup,
             rewrite_followup_query,
         )
         conv_state = extract_conversation_state(history)
         is_followup = is_followup_question(q_clean, conv_state)
+        thread_entities = (
+            extract_thread_entities(history, companies=companies_data, students=students_data, courses=courses_data)
+            if (not strict_grounding and history)
+            else {}
+        )
 
         # Transparent XAI: Explain WHY the previous message was blocked or restricted!
         if is_block_explain_question(q_clean, conv_state) and not strict_grounding:
@@ -1161,6 +1168,30 @@ class AuraMultiAgentOrchestrator:
                 "agent_trace": trace,
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
+
+        # 1b.15 Thread-Level Entity Memory Follow-Up Resolution ("what package does it offer?", "his GPA?")
+        if thread_entities and not strict_grounding:
+            ent_res = resolve_entity_followup(
+                q_clean,
+                role=role,
+                entities=thread_entities,
+                companies=companies_data,
+                students=students_data,
+                courses=courses_data,
+            )
+            if ent_res is not None:
+                detail = ent_res.pop("detail", "Resolved thread entity.")
+                trace.append({
+                    "agent": "ContextMemoryAgent",
+                    "status": "rbac_denied" if ent_res["decision"] == "block" else "entity_resolved",
+                    "detail": detail,
+                })
+                return {
+                    **ent_res,
+                    "user_role": role,
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
 
         # 1b.2 Autonomous Multi-Step Agentic AI Workflow (Plan → Safety Gate → Execute Tools → Reflect)
         if not strict_grounding:

@@ -969,7 +969,7 @@ def multi_agent_chat(
             "blocked": bool(t.get("blocked", False)),
             "trace_detail": str(t.get("trace_detail", ""))[:300],
         }
-        for t in (body.history or [])[-8:]
+        for t in (body.history or [])[-10:]
         if isinstance(t, dict) and str(t.get("role", "")).lower() in ("user", "assistant")
     ]
 

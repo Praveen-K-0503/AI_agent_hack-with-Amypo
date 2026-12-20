@@ -341,3 +341,194 @@ def build_anchored_context_snippet(state: Dict[str, Any]) -> Optional[str]:
     if state.get("last_assistant_ans"):
         parts.append(f"Your previous answer: {state['last_assistant_ans'][:520]}")
     return "\n".join(parts) if parts else None
+
+
+# ── True Thread-Level Entity Memory (Turns 1–10) ──────────────────────────────
+_PRONOUN_REF_RE = re.compile(
+    r"\b(it|its|that\s+(company|recruiter|student|candidate|course|track|profile|user|person)|"
+    r"this\s+(company|recruiter|student|candidate|course|track|profile|user|person)|"
+    r"the\s+same\s+(company|student|course)|he|him|his|she|her|they|them|their|above|that\s+one)\b",
+    re.I,
+)
+_COMPANY_ATTR_RE = re.compile(
+    r"\b(package|salary|lpa|ctc|pay|skills?|required|criteria|cutoff|cut-off|gpa|attendance|role|eligible|who\s+is\s+eligible|requirements?)\b",
+    re.I,
+)
+_STUDENT_ATTR_RE = re.compile(
+    r"\b(gpa|cgpa|marks?|grades?|attendance|skills?|coding|rating|department|year|branch|profile|details?)\b",
+    re.I,
+)
+_COURSE_ATTR_RE = re.compile(
+    r"\b(duration|weeks?|long|skills?|teach|cover|syllabus|summary|difficulty|level|domain|about)\b",
+    re.I,
+)
+_COURSE_CODE_RE = re.compile(r"\b(AMYPO-[A-Z]{2,6}\d{2,4})\b", re.I)
+_STUDENT_ID_RE = re.compile(r"\b(STU\d{3}|LIVE-[A-Z0-9]{4,12})\b", re.I)
+_LC_MENTION_RE = re.compile(r"(?:leetcode(?:\s+stats)?\s+for\s+|@)([a-zA-Z0-9_-]{3,32})", re.I)
+
+
+def extract_thread_entities(
+    history: Optional[List[Dict[str, Any]]],
+    companies: Optional[List[Dict[str, Any]]] = None,
+    students: Optional[List[Dict[str, Any]]] = None,
+    courses: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Scan turns 1–10 in reverse order to extract the most recently discussed entities."""
+    turns = [t for t in (history or []) if isinstance(t, dict) and str(t.get("content") or "").strip()]
+    if not turns:
+        return {}
+
+    company_map = {str(c.get("name", "")).lower(): c for c in (companies or []) if c.get("name")}
+    student_id_map = {str(s.get("id", "")).upper(): s for s in (students or []) if s.get("id")}
+    course_code_map = {str(c.get("course_code", "")).upper(): c for c in (courses or []) if c.get("course_code")}
+
+    active_company = None
+    active_student = None
+    active_course = None
+    active_lc_handle = None
+
+    for t in reversed(turns):
+        text = str(t.get("content") or "")
+        low = text.lower()
+        if not active_company and company_map:
+            for cname_low, cobj in company_map.items():
+                if re.search(rf"\b{re.escape(cname_low)}\b", low):
+                    active_company = cobj
+                    break
+        if not active_student and student_id_map:
+            for m in _STUDENT_ID_RE.finditer(text):
+                sid = m.group(1).upper()
+                if sid in student_id_map:
+                    active_student = student_id_map[sid]
+                    break
+        if not active_course and course_code_map:
+            for m in _COURSE_CODE_RE.finditer(text):
+                code = m.group(1).upper()
+                if code in course_code_map:
+                    active_course = course_code_map[code]
+                    break
+        if not active_lc_handle:
+            m_lc = _LC_MENTION_RE.search(text)
+            if m_lc:
+                active_lc_handle = m_lc.group(1).strip()
+
+    return {
+        "company": active_company,
+        "student": active_student,
+        "course": active_course,
+        "leetcode_handle": active_lc_handle,
+    }
+
+
+def resolve_entity_followup(
+    question: str,
+    role: str,
+    entities: Dict[str, Any],
+    companies: Optional[List[Dict[str, Any]]] = None,
+    students: Optional[List[Dict[str, Any]]] = None,
+    courses: Optional[List[Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Resolve pronoun/ellipsis follow-ups ('what package does it offer?', 'what is his GPA?')
+    against remembered thread entities strictly honoring RBAC privacy."""
+    q = (question or "").strip()
+    if not q or not entities:
+        return None
+    if not _PRONOUN_REF_RE.search(q):
+        return None
+
+    low = q.lower()
+    # If the user explicitly named a DIFFERENT company/student/course in THIS message, don't override it
+    for c in (companies or []):
+        cname = str(c.get("name", "")).lower()
+        if cname and re.search(rf"\b{re.escape(cname)}\b", low):
+            return None
+    if _STUDENT_ID_RE.search(q) or _COURSE_CODE_RE.search(q):
+        return None
+
+    # 1. Remembered Company follow-up
+    comp = entities.get("company")
+    if comp and (_COMPANY_ATTR_RE.search(q) or "company" in low or "recruiter" in low):
+        if "eligible" in low or "best student" in low or "recommend" in low:
+            # Let AnalyticsAgent handle this by returning a rewritten hint? Direct summary is faster & clearer for staff
+            if role == "student":
+                return {
+                    "answer": (
+                        f"For student privacy, cohort eligibility rankings for **{comp['name']}** are restricted to Faculty, Placement Officers, and Administrators.\n\n"
+                        f"You can check your **own** eligibility for **{comp['name']}** inside **Placement Match**, or ask me *\"what skills does {comp['name']} require?\"*"
+                    ),
+                    "sources": [],
+                    "confidence": 1.0,
+                    "intent": "restricted",
+                    "decision": "block",
+                    "risk_level": "medium",
+                    "detail": f"Resolved entity '{comp['name']}', blocked cohort ranking for role 'student'.",
+                }
+        skills = ", ".join(comp.get("required_skills") or []) or "See official job description"
+        return {
+            "answer": (
+                f"**{comp['name']} — {comp.get('target_role', 'Hiring Role')}** *(from our earlier turn)*\n\n"
+                f"• **Package:** **{comp.get('package_lpa', '—')} LPA**\n"
+                f"• **Minimum GPA:** `{comp.get('min_gpa', '—')}`\n"
+                f"• **Minimum Attendance:** `{comp.get('min_attendance', '—')}%`\n"
+                f"• **Required Skills:** {skills}"
+            ),
+            "sources": [{"record_id": f"DB-COMPANY:{comp.get('id', comp['name'])}", "snippet": f"{comp['name']} ({comp.get('package_lpa')} LPA, min GPA {comp.get('min_gpa')}, min att {comp.get('min_attendance')}%)."}],
+            "confidence": 1.0,
+            "intent": "entity_memory_company",
+            "decision": "allow",
+            "risk_level": "low",
+            "detail": f"Resolved pronoun reference to remembered company '{comp['name']}'.",
+        }
+
+    # 2. Remembered Student follow-up (strictly staff-only for other students!)
+    stu = entities.get("student")
+    if stu and (_STUDENT_ATTR_RE.search(q) or "student" in low or "candidate" in low):
+        if role == "student":
+            return {
+                "answer": "For student privacy, I can only share **your own** marks, attendance, and skills (ask *\"my marks\"* or *\"my attendance\"*).",
+                "sources": [],
+                "confidence": 1.0,
+                "intent": "restricted",
+                "decision": "block",
+                "risk_level": "medium",
+                "detail": "Blocked cross-student entity memory lookup for 'student' role.",
+            }
+        skills = ", ".join(stu.get("skills") or []) or "None listed"
+        return {
+            "answer": (
+                f"**{stu['name']} (`{stu['id']}`)** *(from our earlier turn)*\n\n"
+                f"• **Department / Year:** {stu.get('department', '—')} · Year {stu.get('year', '—')}\n"
+                f"• **GPA:** **{float(stu.get('gpa') or 0):.2f} / 10**\n"
+                f"• **Attendance:** **{stu.get('attendance_pct', '—')}%**\n"
+                f"• **Coding Rating:** `{stu.get('coding_rating', '—')}`\n"
+                f"• **Skills:** {skills}"
+            ),
+            "sources": [{"record_id": f"DB-STUDENT:{stu['id']}", "snippet": f"{stu['name']} ({stu['id']}): GPA {stu.get('gpa')}, Attendance {stu.get('attendance_pct')}%."}],
+            "confidence": 1.0,
+            "intent": "entity_memory_student",
+            "decision": "allow",
+            "risk_level": "low",
+            "detail": f"Resolved pronoun reference to remembered student '{stu['id']}'.",
+        }
+
+    # 3. Remembered Course follow-up
+    crs = entities.get("course")
+    if crs and (_COURSE_ATTR_RE.search(q) or "course" in low or "track" in low):
+        skills = ", ".join(crs.get("targeted_skills") or []) or "Core curriculum"
+        return {
+            "answer": (
+                f"**`{crs['course_code']}` — {crs['title']}** *(from our earlier turn)*\n\n"
+                f"• **Duration:** **{crs.get('duration_weeks', '—')} weeks**\n"
+                f"• **Targeted Skills:** {skills}\n"
+                f"• **Summary:** {crs.get('syllabus_summary', 'Official AMYPO curriculum track.')}"
+            ),
+            "sources": [{"record_id": f"DB-COURSE:{crs['course_code']}", "snippet": f"{crs['course_code']}: {crs['title']} ({crs.get('duration_weeks')} wks)."}],
+            "confidence": 1.0,
+            "intent": "entity_memory_course",
+            "decision": "allow",
+            "risk_level": "low",
+            "detail": f"Resolved pronoun reference to remembered course '{crs['course_code']}'.",
+        }
+
+    return None
+

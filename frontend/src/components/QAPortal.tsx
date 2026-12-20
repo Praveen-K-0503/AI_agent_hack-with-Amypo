@@ -534,7 +534,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
       let payload: any;
       const currentUserId = operator?.username || operator?.id || "anonymous";
       const recentHistory = activeThread.messages
-        .slice(-8)
+        .slice(-10)
         .map((m) => ({
           role: m.role,
           content: m.content.slice(0, 1200),
