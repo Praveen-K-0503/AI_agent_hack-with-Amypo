@@ -317,12 +317,26 @@ export interface RoadmapGuidanceNote {
   created_at: string | null;
 }
 
+export interface RoadmapAdaptation {
+  signal: string;
+  reason: string;
+  added: string;
+}
+
 export interface RoadmapResponse {
   roadmap: { id: string; career_goal: string; updated_at: string | null } | null;
   available_goals: string[];
   progress_pct: number;
   completed_count?: number;
   total_count?: number;
+  skill_gap_summary?: {
+    total_required: number;
+    covered: string[];
+    missing: string[];
+    coverage_pct: number;
+  };
+  adaptations?: RoadmapAdaptation[];
+  gaps_refreshed?: number;
   items: RoadmapItem[];
   guidance_notes?: RoadmapGuidanceNote[];
 }
@@ -473,6 +487,10 @@ export const studentApi = {
       career_goal,
       target_company_id: target_company_id || undefined,
     });
+    return data;
+  },
+  async adaptRoadmap(): Promise<RoadmapResponse> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/roadmap/adapt"));
     return data;
   },
   async updateRoadmapItem(id: string, status: "pending" | "in_progress" | "completed"): Promise<void> {

@@ -1319,6 +1319,25 @@ def get_roadmap(
     )
     done = sum(1 for i in items if i.status == "completed")
     pct = round((done / len(items)) * 100.0, 1) if items else 0.0
+
+    # Live AI Skill Gap Detector summary (profile + resume vs active career goal template)
+    user_skills = {
+        s.skill_name.lower()
+        for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()
+    }
+    latest_resume = (
+        db.query(StudentResume)
+        .filter(StudentResume.operator_id == student.id)
+        .order_by(StudentResume.uploaded_at.desc())
+        .first()
+    )
+    if latest_resume and latest_resume.extracted_skills:
+        user_skills.update(s.lower() for s in latest_resume.extracted_skills)
+    template = CAREER_ROADMAP_TEMPLATES.get(roadmap.career_goal, CAREER_ROADMAP_TEMPLATES["Software Engineer"])
+    all_goal_skills = sorted({s for t in template for s in t["skills"]})
+    covered = [s for s in all_goal_skills if s.lower() in user_skills]
+    missing = [s for s in all_goal_skills if s.lower() not in user_skills]
+
     return {
         "roadmap": {
             "id": roadmap.id,
@@ -1329,6 +1348,12 @@ def get_roadmap(
         "progress_pct": pct,
         "completed_count": done,
         "total_count": len(items),
+        "skill_gap_summary": {
+            "total_required": len(all_goal_skills),
+            "covered": covered,
+            "missing": missing,
+            "coverage_pct": round((len(covered) / max(1, len(all_goal_skills))) * 100.0, 1),
+        },
         "items": [
             {
                 "id": i.id,
@@ -1416,8 +1441,189 @@ def generate_roadmap(
                         ))
                         week_idx += 1
 
+    db.flush()
+    _apply_adaptive_signals(db, student, roadmap)
     db.commit()
     return get_roadmap(student=student, db=db)
+
+
+def _apply_adaptive_signals(
+    db: Session,
+    student: Operator,
+    roadmap: LearningRoadmap,
+) -> tuple[List[Dict[str, str]], int]:
+    """Evaluate live MCQ, LeetCode, Interview, Resume, and Skill Gap signals and inject adaptive milestones."""
+    items = (
+        db.query(LearningProgress)
+        .filter(LearningProgress.roadmap_id == roadmap.id, LearningProgress.operator_id == student.id)
+        .all()
+    )
+    existing_topics_low = {i.topic.lower() for i in items}
+    next_week = max((i.target_week for i in items), default=0) + 1
+
+    user_skills = {
+        s.skill_name.lower()
+        for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()
+    }
+    latest_resume = (
+        db.query(StudentResume)
+        .filter(StudentResume.operator_id == student.id)
+        .order_by(StudentResume.uploaded_at.desc())
+        .first()
+    )
+    if latest_resume and latest_resume.extracted_skills:
+        user_skills.update(s.lower() for s in latest_resume.extracted_skills)
+
+    adaptations: List[Dict[str, str]] = []
+
+    # Signal A: Weak MCQ skills (< 65% accuracy, >= 2 attempts)
+    mcq_rows = db.query(StudentMcqHistory).filter(
+        StudentMcqHistory.operator_id == student.id,
+        StudentMcqHistory.selected_index.isnot(None),
+    ).all()
+    mcq_by_skill: Dict[str, List[bool]] = {}
+    for mr in mcq_rows:
+        mcq_by_skill.setdefault(mr.skill, []).append(bool(mr.is_correct))
+    for sk, results in mcq_by_skill.items():
+        if len(results) >= 2:
+            acc = (sum(1 for r in results if r) / len(results)) * 100.0
+            if acc < 65.0:
+                title = f"Adaptive Practice: Strengthen {sk} ({round(acc)}% MCQ accuracy)"
+                if not any(f"strengthen {sk.lower()}" in t for t in existing_topics_low):
+                    db.add(LearningProgress(
+                        roadmap_id=roadmap.id,
+                        operator_id=student.id,
+                        domain="Adaptive · Quiz Signal",
+                        topic=title,
+                        target_week=next_week,
+                        is_skill_gap=True,
+                        status="pending",
+                    ))
+                    existing_topics_low.add(title.lower())
+                    adaptations.append({"signal": "MCQ Accuracy", "reason": f"{sk} accuracy is {round(acc)}% across {len(results)} attempts.", "added": title})
+                    next_week += 1
+
+    # Signal B: Latest LeetCode snapshot limited-practice DSA topics
+    from app.faculty_models import LeetCodeSnapshot
+    lc_snap = (
+        db.query(LeetCodeSnapshot)
+        .filter(LeetCodeSnapshot.student_id == student.id)
+        .order_by(LeetCodeSnapshot.synced_at.desc())
+        .first()
+    )
+    if lc_snap and lc_snap.topic_counts_json:
+        for tp in ["Arrays", "Hashing", "Binary Search", "Trees", "Graphs", "Dynamic Programming"]:
+            solved = int(lc_snap.topic_counts_json.get(tp, 0))
+            if solved < 5:
+                title = f"Adaptive DSA Focus: {tp} ({solved} solved on LeetCode)"
+                if not any(f"adaptive dsa focus: {tp.lower()}" in t for t in existing_topics_low):
+                    db.add(LearningProgress(
+                        roadmap_id=roadmap.id,
+                        operator_id=student.id,
+                        domain="Adaptive · Coding Signal",
+                        topic=title,
+                        target_week=next_week,
+                        is_skill_gap=True,
+                        status="pending",
+                    ))
+                    existing_topics_low.add(title.lower())
+                    adaptations.append({"signal": "LeetCode DSA", "reason": f"Only {solved} recorded problem(s) in {tp}.", "added": title})
+                    next_week += 1
+                    break
+
+    # Signal C: Mock interview low rubric score (< 60%)
+    attempts = db.query(MockInterviewAttempt).filter(MockInterviewAttempt.operator_id == student.id).order_by(MockInterviewAttempt.created_at.desc()).limit(5).all()
+    if attempts:
+        avg_score = sum((a.rubric_score / max(1, a.max_score)) * 100.0 for a in attempts) / len(attempts)
+        if avg_score < 60.0:
+            title = f"Adaptive Interview Prep: Structured STAR & Technical Drills ({round(avg_score)}% avg)"
+            if not any("adaptive interview prep" in t for t in existing_topics_low):
+                db.add(LearningProgress(
+                    roadmap_id=roadmap.id,
+                    operator_id=student.id,
+                    domain="Adaptive · Interview Signal",
+                    topic=title,
+                    target_week=next_week,
+                    is_skill_gap=True,
+                    status="pending",
+                ))
+                existing_topics_low.add(title.lower())
+                adaptations.append({"signal": "Mock Interviews", "reason": f"Recent average interview rubric is {round(avg_score)}%.", "added": title})
+                next_week += 1
+
+    # Signal D: Resume missing sections
+    if latest_resume and latest_resume.missing_sections:
+        missing_sec = ", ".join(latest_resume.missing_sections[:3])
+        title = f"Adaptive Career Prep: Add {missing_sec} to Resume"
+        if not any("adaptive career prep:" in t for t in existing_topics_low):
+            db.add(LearningProgress(
+                roadmap_id=roadmap.id,
+                operator_id=student.id,
+                domain="Adaptive · Resume Signal",
+                topic=title,
+                target_week=next_week,
+                is_skill_gap=True,
+                status="pending",
+            ))
+            existing_topics_low.add(title.lower())
+            adaptations.append({"signal": "Resume ATS", "reason": f"Missing section(s): {missing_sec}.", "added": title})
+            next_week += 1
+
+    # Signal E: Top detected missing role skills (guarantees meaningful adaptive remediation even for new accounts)
+    template = CAREER_ROADMAP_TEMPLATES.get(roadmap.career_goal, CAREER_ROADMAP_TEMPLATES["Software Engineer"])
+    all_goal_skills = sorted({s for t in template for s in t["skills"]})
+    missing_skills = [s for s in all_goal_skills if s.lower() not in user_skills]
+    if not adaptations and missing_skills:
+        for sk in missing_skills[:2]:
+            title = f"Adaptive Skill Bridge: Hands-on {sk} Sprint"
+            if not any(f"adaptive skill bridge: hands-on {sk.lower()}" in t for t in existing_topics_low):
+                db.add(LearningProgress(
+                    roadmap_id=roadmap.id,
+                    operator_id=student.id,
+                    domain="Adaptive · Skill Gap Signal",
+                    topic=title,
+                    target_week=next_week,
+                    is_skill_gap=True,
+                    status="pending",
+                ))
+                existing_topics_low.add(title.lower())
+                adaptations.append({"signal": "Skill Gap Detector", "reason": f"{sk} is required for {roadmap.career_goal} and not yet in your profile/resume.", "added": title})
+                next_week += 1
+
+    # Refresh is_skill_gap flags for existing template items
+    updated_gaps = 0
+    req_by_topic = {t["topic"].lower(): {s.lower() for s in t["skills"]} for t in template}
+    for item in items:
+        if item.topic.lower() in req_by_topic:
+            new_gap = len(req_by_topic[item.topic.lower()].difference(user_skills)) > 0
+            if new_gap != item.is_skill_gap:
+                item.is_skill_gap = new_gap
+                updated_gaps += 1
+
+    return adaptations, updated_gaps
+
+
+@router.post("/roadmap/adapt", summary="Dynamically adapt the student's roadmap from live MCQ, interview, skill, resume, and LeetCode signals")
+def adapt_roadmap(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    roadmap = (
+        db.query(LearningRoadmap)
+        .filter(LearningRoadmap.operator_id == student.id)
+        .order_by(LearningRoadmap.updated_at.desc())
+        .first()
+    )
+    if not roadmap:
+        raise HTTPException(status_code=400, detail="Generate a learning roadmap first before running adaptive learning.")
+
+    adaptations, updated_gaps = _apply_adaptive_signals(db, student, roadmap)
+    roadmap.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    res = get_roadmap(student=student, db=db)
+    res["adaptations"] = adaptations
+    res["gaps_refreshed"] = updated_gaps
+    return res
 
 
 @router.patch("/roadmap/items/{item_id}", summary="Update a learning roadmap milestone status")

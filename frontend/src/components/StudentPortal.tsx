@@ -1843,6 +1843,10 @@ function RoadmapView() {
   const [companyId, setCompanyId] = useState("");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [adapting, setAdapting] = useState(false);
+  const [pathFilter, setPathFilter] = useState<"all" | "gaps" | "adaptive" | "in_progress" | "completed">("all");
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [adaptNotes, setAdaptNotes] = useState<{ signal: string; reason: string; added: string }[]>([]);
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -1866,6 +1870,7 @@ function RoadmapView() {
   const handleGenerate = async () => {
     setGenerating(true);
     setBanner(null);
+    setAdaptNotes([]);
     try {
       const res = await studentApi.generateRoadmap(goal, companyId || undefined);
       setData(res);
@@ -1877,10 +1882,44 @@ function RoadmapView() {
     }
   };
 
+  const handleAdapt = async () => {
+    setAdapting(true);
+    setBanner(null);
+    try {
+      const res = await studentApi.adaptRoadmap();
+      setData(res);
+      const list = res.adaptations || [];
+      setAdaptNotes(list);
+      setBanner({
+        type: "success",
+        text: list.length > 0
+          ? `Adaptive learning added ${list.length} targeted milestone(s) from your live performance signals (existing progress preserved).`
+          : `Roadmap verified against your live signals — no new weak spots detected (${res.gaps_refreshed || 0} gap flag(s) refreshed).`,
+      });
+    } catch (err) {
+      setBanner({ type: "error", text: formatError(err, "Could not adapt roadmap.") });
+    } finally {
+      setAdapting(false);
+    }
+  };
+
   const toggleStatus = async (id: string, status: "pending" | "in_progress" | "completed") => {
     await studentApi.updateRoadmapItem(id, status);
     await load();
   };
+
+  const cycleStatus = async (item: { id: string; status: "pending" | "in_progress" | "completed" }) => {
+    const next = item.status === "pending" ? "in_progress" : item.status === "in_progress" ? "completed" : "pending";
+    await toggleStatus(item.id, next);
+  };
+
+  const filteredItems = (data?.items || []).filter((it) => {
+    if (pathFilter === "gaps") return it.is_skill_gap;
+    if (pathFilter === "adaptive") return it.domain.toLowerCase().includes("adaptive");
+    if (pathFilter === "in_progress") return it.status === "in_progress";
+    if (pathFilter === "completed") return it.status === "completed";
+    return true;
+  });
 
   if (loading) return <div className="py-12 text-center text-[13px] text-[#5C6E68]">Loading learning roadmap…</div>;
 
@@ -1898,9 +1937,20 @@ function RoadmapView() {
             <option value="">No specific company gap filter</option>
             {companies.map((c) => <option key={c.id} value={c.id}>{c.name} — {c.target_role}</option>)}
           </select>
-          <button onClick={handleGenerate} disabled={generating} className="px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[13px] font-medium hover:bg-[#0B5346] disabled:opacity-60">
+          <button onClick={handleGenerate} disabled={generating} className="px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[13px] font-medium hover:bg-[#0B5346] disabled:opacity-60 whitespace-nowrap">
             {generating ? "Generating…" : data?.roadmap ? "Regenerate" : "Generate roadmap"}
           </button>
+          {data?.roadmap && (
+            <button
+              onClick={handleAdapt}
+              disabled={adapting}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#122620] text-[#F4F1EA] text-[13px] font-medium hover:opacity-90 disabled:opacity-60 whitespace-nowrap"
+              title="Dynamically inject remediation milestones from MCQ, LeetCode, and mock interview signals"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${adapting ? "animate-spin" : ""}`} />
+              {adapting ? "Adapting…" : "Adapt from My Signals"}
+            </button>
+          )}
         </div>
 
         {data?.roadmap && (
@@ -1914,7 +1964,62 @@ function RoadmapView() {
             </div>
           </div>
         )}
+
+        {/* Dynamic Adaptive Learning Log */}
+        {adaptNotes.length > 0 && (
+          <div className="mt-4 p-3.5 rounded-xl bg-[#FDF2DF] border border-[#EBD0A2] space-y-1.5 text-[12.5px]">
+            <p className="font-semibold text-[#8A4F07]">Dynamic Adaptive Learning Adjustments</p>
+            {adaptNotes.map((ad, i) => (
+              <p key={i} className="text-[#5C3A0B]">
+                • <strong>{ad.signal}:</strong> {ad.reason} → Added <em>{ad.added}</em>
+              </p>
+            ))}
+          </div>
+        )}
       </Card>
+
+      {/* AI Skill Gap Detector Card */}
+      {data?.skill_gap_summary && (
+        <Card
+          title="AI Skill Gap Detector"
+          subtitle={`Compares your profile & resume skills against ${data.roadmap?.career_goal || "your target role"} requirements`}
+          action={
+            <span className="px-2.5 py-1 rounded-full text-[11.5px] font-bold bg-[#E3F2EE] text-[#0F6B5B] border border-[#B7DEC9]">
+              {data.skill_gap_summary.coverage_pct}% Covered
+            </span>
+          }
+        >
+          <div className="h-2 rounded-full bg-[#EFEAE0] overflow-hidden mb-4">
+            <div className="h-full rounded-full bg-[#1C8A43] transition-all" style={{ width: `${data.skill_gap_summary.coverage_pct}%` }} />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[12px]">
+            <div>
+              <p className="font-semibold text-[#0B5D40] mb-1.5">Covered Skills ({data.skill_gap_summary.covered.length})</p>
+              {data.skill_gap_summary.covered.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {data.skill_gap_summary.covered.map((sk) => (
+                    <span key={sk} className="px-2.5 py-1 rounded-md bg-[#E3F4ED] border border-[#B7DEC9] text-[#0B5D40] font-medium">✓ {sk}</span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[#6B7B75]">No matching skills detected yet.</p>
+              )}
+            </div>
+            <div>
+              <p className="font-semibold text-[#962626] mb-1.5">Detected Skill Gaps ({data.skill_gap_summary.missing.length})</p>
+              {data.skill_gap_summary.missing.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {data.skill_gap_summary.missing.map((sk) => (
+                    <span key={sk} className="px-2.5 py-1 rounded-md bg-[#FBEAEA] border border-[#E8C5C5] text-[#962626] font-medium">! {sk}</span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[#0B5D40]">All core role skills covered!</p>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
 
       {data?.guidance_notes && data.guidance_notes.length > 0 && (
         <Card title={`Faculty Guidance Notes (${data.guidance_notes.length})`} subtitle="Approved learning recommendations and resources shared directly by your faculty mentor">
@@ -1943,36 +2048,133 @@ function RoadmapView() {
         </Card>
       )}
 
+      {/* Interactive Learning Path (Connected Timeline) */}
       {data && data.items.length > 0 ? (
-        <div className="space-y-2.5">
-          {data.items.map((item) => (
-            <div key={item.id} className="bg-white border border-[#DDD6C8] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#FAF8F4] border border-[#DDD6C8] text-[#3E524C]">
-                    Week {item.target_week}
-                  </span>
-                  <span className="text-[11.5px] font-medium text-[#0F6B5B]">{item.domain}</span>
-                  {item.is_skill_gap && (
-                    <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[#FDF2DF] text-[#8A4F07]">Skill Gap</span>
-                  )}
-                </div>
-                <p className={`text-[13.5px] font-semibold mt-1 ${item.status === "completed" ? "line-through text-[#6B7B75]" : "text-[#122620]"}`}>
-                  {item.topic}
-                </p>
-              </div>
-              <select
-                value={item.status}
-                onChange={(e) => toggleStatus(item.id, e.target.value as "pending" | "in_progress" | "completed")}
-                className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px] bg-white self-start sm:self-center"
-              >
-                <option value="pending">Pending</option>
-                <option value="in_progress">In Progress</option>
-                <option value="completed">Completed</option>
-              </select>
+        <Card
+          title="Interactive Learning Path"
+          subtitle="Click any milestone node to cycle status (Pending → In Progress → Completed) or filter your path"
+          action={
+            <div className="flex flex-wrap gap-1 bg-[#FAF8F4] p-0.5 rounded-lg border border-[#DDD6C8] text-[11px]">
+              {(
+                [
+                  { id: "all", label: `All (${data.items.length})` },
+                  { id: "gaps", label: `Skill Gaps (${data.items.filter((i) => i.is_skill_gap).length})` },
+                  { id: "adaptive", label: `Adaptive (${data.items.filter((i) => i.domain.toLowerCase().includes("adaptive")).length})` },
+                  { id: "in_progress", label: `In Progress (${data.items.filter((i) => i.status === "in_progress").length})` },
+                  { id: "completed", label: `Done (${data.items.filter((i) => i.status === "completed").length})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => setPathFilter(f.id)}
+                  className={`px-2 py-1 rounded-md font-medium transition-colors ${
+                    pathFilter === f.id ? "bg-white text-[#0F6B5B] shadow-sm" : "text-[#5C6E68]"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
+          }
+        >
+          {filteredItems.length === 0 ? (
+            <div className="py-8 text-center space-y-3 border border-dashed border-[#DDD6C8] rounded-xl bg-[#FAF8F4]">
+              <p className="text-[13.5px] font-semibold text-[#122620]">
+                {pathFilter === "adaptive" ? "No adaptive milestones generated yet for this roadmap" : "No milestones in this filter"}
+              </p>
+              <p className="text-[12px] text-[#5C6E68]">
+                {pathFilter === "adaptive"
+                  ? "Run Dynamic Adaptive Learning to analyze your quizzes, LeetCode stats, mock interviews, resume, and skill gaps."
+                  : "Try switching to All to view your full connected path."}
+              </p>
+              {pathFilter === "adaptive" && (
+                <button
+                  onClick={handleAdapt}
+                  disabled={adapting}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[12.5px] font-medium hover:bg-[#0B5346] disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${adapting ? "animate-spin" : ""}`} />
+                  {adapting ? "Adapting…" : "Run Dynamic Adaptive Learning"}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="relative pl-9 space-y-3">
+              {/* Connected Vertical Rail */}
+              <div className="absolute left-[15px] top-4 bottom-4 w-0.5 bg-[#DDD6C8]" />
+              {filteredItems.map((item) => {
+                const isAdaptive = item.domain.toLowerCase().includes("adaptive");
+                const isSelected = selectedItemId === item.id;
+                const nodeStyle =
+                  item.status === "completed"
+                    ? "bg-[#1C8A43] border-[#1C8A43] text-white"
+                    : item.status === "in_progress"
+                    ? "bg-[#FDF2DF] border-[#B4690E] text-[#8A4F07]"
+                    : "bg-white border-[#C9C2B3] text-[#6B7B75]";
+                return (
+                  <div key={item.id} className="relative">
+                    {/* Clickable Milestone Node */}
+                    <button
+                      type="button"
+                      onClick={() => cycleStatus(item)}
+                      title="Click to cycle status"
+                      className={`-left-9 top-3.5 absolute w-7 h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-bold transition-transform hover:scale-110 ${nodeStyle}`}
+                    >
+                      {item.status === "completed" ? "✓" : item.status === "in_progress" ? "◐" : item.target_week}
+                    </button>
+
+                    <div
+                      onClick={() => setSelectedItemId(isSelected ? null : item.id)}
+                      className={`p-4 rounded-xl border transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        isSelected
+                          ? "bg-[#E3F2EE]/40 border-[#0F6B5B]"
+                          : isAdaptive
+                          ? "bg-[#FDF2DF]/45 border-[#EBD0A2] hover:border-[#B4690E]"
+                          : "bg-[#FAF8F4] border-[#DDD6C8] hover:border-[#0F6B5B]"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-white border border-[#DDD6C8] text-[#3E524C]">
+                            Week {item.target_week}
+                          </span>
+                          <span className="text-[11.5px] font-medium text-[#0F6B5B]">{item.domain}</span>
+                          {item.is_skill_gap && (
+                            <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[#FBEAEA] text-[#962626] border border-[#E8C5C5]">Skill Gap</span>
+                          )}
+                          {isAdaptive && (
+                            <span className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-[#FDF2DF] text-[#8A4F07] border border-[#EBD0A2]">Adaptive</span>
+                          )}
+                        </div>
+                        <p className={`text-[13.5px] font-semibold mt-1 ${item.status === "completed" ? "line-through text-[#6B7B75]" : "text-[#122620]"}`}>
+                          {item.topic}
+                        </p>
+                        {isSelected && (
+                          <p className="text-[11.5px] text-[#5C6E68] mt-1.5">
+                            {item.is_skill_gap
+                              ? "This milestone addresses a detected gap between your current skills/signals and your target path."
+                              : "Core milestone reinforcing your existing strengths."}
+                            {" "}Click the node circle on the left or use the selector to update progress.
+                          </p>
+                        )}
+                      </div>
+                      <select
+                        value={item.status}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => toggleStatus(item.id, e.target.value as "pending" | "in_progress" | "completed")}
+                        className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px] bg-white self-start sm:self-center flex-shrink-0"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
       ) : (
         <Card>
           <EmptyState
