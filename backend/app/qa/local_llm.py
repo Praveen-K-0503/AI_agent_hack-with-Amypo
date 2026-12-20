@@ -18,6 +18,7 @@ instant and the companion is already warm when users send their first message.
 import json
 import logging
 import os
+import re
 import threading
 import urllib.request
 from typing import Dict, List, Optional
@@ -41,6 +42,15 @@ def _external_cfg() -> tuple[str, str, str]:
             os.environ.get("AMYPO_LLM_MODEL", "").strip(),
             os.environ.get("AMYPO_LLM_API_KEY", "").strip(),
         )
+
+
+def _is_ollama_url(base_url: str) -> bool:
+    low = (base_url or "").lower()
+    return ":11434" in low or "ollama" in low
+
+
+def _ollama_native_root(base_url: str) -> str:
+    return re.sub(r"/v1/?$", "", (base_url or "").rstrip("/"))
 
 
 class LocalLLMEngine:
@@ -85,16 +95,26 @@ class LocalLLMEngine:
         if ext_base and ext_model:
             def _ext_warm():
                 try:
-                    url = f"{ext_base}/chat/completions"
-                    body = json.dumps({
-                        "model": ext_model,
-                        "messages": [{"role": "user", "content": "hi"}],
-                        "max_tokens": 1,
-                    }).encode("utf-8")
+                    if _is_ollama_url(ext_base):
+                        url = f"{_ollama_native_root(ext_base)}/api/chat"
+                        body = json.dumps({
+                            "model": ext_model,
+                            "messages": [{"role": "user", "content": "hi"}],
+                            "stream": False,
+                            "keep_alive": -1,
+                            "options": {"num_predict": 1, "num_ctx": 2048},
+                        }).encode("utf-8")
+                    else:
+                        url = f"{ext_base}/chat/completions"
+                        body = json.dumps({
+                            "model": ext_model,
+                            "messages": [{"role": "user", "content": "hi"}],
+                            "max_tokens": 1,
+                        }).encode("utf-8")
                     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
                     with urllib.request.urlopen(req, timeout=120):
                         pass
-                    logger.info("Pre-warmed external GPU LLM '%s' at %s.", ext_model, ext_base)
+                    logger.info("Pre-warmed external GPU LLM '%s' at %s (pinned in VRAM).", ext_model, ext_base)
                 except Exception as exc:
                     logger.debug("External LLM warmup skipped: %s", exc)
 
@@ -183,14 +203,36 @@ class LocalLLMEngine:
     def _generate_external(self, messages: List[Dict[str, str]], max_new_tokens: int) -> Optional[str]:
         ext_base, ext_model, ext_key = _external_cfg()
         try:
-            url = f"{ext_base}/chat/completions"
             headers = {"Content-Type": "application/json"}
             if ext_key:
                 headers["Authorization"] = f"Bearer {ext_key}"
+
+            # Native Ollama /api/chat supports keep_alive=-1 (never auto-unload!) and fixed num_ctx=2048
+            if _is_ollama_url(ext_base):
+                url = f"{_ollama_native_root(ext_base)}/api/chat"
+                body = json.dumps({
+                    "model": ext_model,
+                    "messages": messages,
+                    "stream": False,
+                    "keep_alive": -1,
+                    "options": {
+                        "num_ctx": 2048,
+                        "num_predict": max(max_new_tokens, 280),
+                        "temperature": 0.55,
+                        "top_p": 0.9,
+                    },
+                }).encode("utf-8")
+                req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    data = json.loads(resp.read().decode("utf-8", "replace"))
+                txt = (data.get("message") or {}).get("content", "").strip()
+                return txt or None
+
+            url = f"{ext_base}/chat/completions"
             body = json.dumps({
                 "model": ext_model,
                 "messages": messages,
-                "temperature": 0.6,
+                "temperature": 0.55,
                 "max_tokens": max(max_new_tokens, 360),
             }).encode("utf-8")
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
