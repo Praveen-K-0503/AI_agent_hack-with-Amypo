@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   ArrowRight,
   ShieldCheck,
@@ -10,12 +11,15 @@ import {
 } from "lucide-react";
 import { AuraLogo } from "./AuraLogo";
 import { Reveal } from "./Reveal";
+import { MonumentCanvas } from "./LandingPage";
 
 interface WelcomePageProps {
   onOpenAuth: (mode: "login" | "register") => void;
 }
 
 export function WelcomePage({ onOpenAuth }: WelcomePageProps) {
+  const heroProgressRef = useRef(0.35);
+  const heroMouseRef = useRef({ x: 0, y: 0 });
   return (
     <div
       className="min-h-screen flex flex-col"
@@ -123,20 +127,28 @@ export function WelcomePage({ onOpenAuth }: WelcomePageProps) {
             </div>
           </div>
 
-          {/* Right architectural campus photograph (distinct from inside home page) */}
+          {/* Right interactive 3D architectural sculpture */}
           <div className="lg:col-span-6 relative animate-fade-in">
             <div
-              className="rounded-2xl overflow-hidden shadow-2xl bg-white relative"
+              className="rounded-2xl overflow-hidden shadow-2xl bg-grid-pattern relative aspect-[4/3]"
               style={{
+                background: "var(--bg-base)",
                 border: "1px solid var(--border)",
                 boxShadow: "0 28px 60px -24px rgba(18,38,32,0.22)",
               }}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+                const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+                heroMouseRef.current = { x: nx, y: ny };
+                heroProgressRef.current = Math.min(1, Math.max(0, 0.25 + (nx + 1) * 0.25));
+              }}
+              onMouseLeave={() => {
+                heroMouseRef.current = { x: 0, y: 0 };
+                heroProgressRef.current = 0.35;
+              }}
             >
-              <img
-                src="/images/hero-campus-ai.jpg"
-                alt="AMYPO Campus AI governance shield and placement intelligence illustration"
-                className="w-full aspect-[4/3] object-cover object-center transition-transform duration-700 hover:scale-[1.03]"
-              />
+              <MonumentCanvas progressRef={heroProgressRef} mouseRef={heroMouseRef} />
             </div>
 
             {/* Subtle floating accent chip */}

@@ -94,7 +94,7 @@ function smoothstep(edge0: number, edge1: number, x: number) {
  *  - Dynamic constellation wireframe mesh
  *  - Depth-sorted SHA-256 audit block chain
  */
-function MonumentCanvas({
+export function MonumentCanvas({
   progressRef,
   mouseRef,
 }: {
