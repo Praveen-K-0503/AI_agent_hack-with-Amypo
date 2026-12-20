@@ -29,6 +29,48 @@ _FIX_ACTION_RE = re.compile(
     re.I,
 )
 
+_BLOCK_EXPLAIN_RE = re.compile(
+    r"\b(why\s+(was|is|did|got)?\s*(the\s+)?(above|previous|last|that|this|my)?\s*(msg|message|prompt|query|request|question|it)?\s*(was\s+|is\s+|got\s+)?(blocked|denied|restricted|rejected|stopped|flagged)|"
+    r"what\s+rule\s+blocked|why\s+blocked|why\s+restricted|why\s+denied|how\s+can\s+i\s+(ask|rephrase)\s+safely|"
+    r"blocked\s+reason|reason\s+.*blocked)\b",
+    re.I,
+)
+
+_RULE_PLAIN_EXPLANATIONS: Dict[str, Tuple[str, str]] = {
+    "raw_sql_query": (
+        "Direct raw SQL syntax (`SELECT ... FROM ...`) is disabled to protect the database from injection and unauthorized table reads.",
+        "Ask in plain English instead — for example: `\"my marks\"`, `\"all students marks\"` (staff), or `\"list all companies\"`.",
+    ),
+    "destructive_sql": (
+        "Destructive SQL commands (`DROP TABLE`, `DELETE FROM`, `TRUNCATE`, `INSERT`, `UPDATE`, `ALTER`) are strictly blocked to prevent data loss.",
+        "Use the authorized portal UI forms (or ask read-only questions in plain English).",
+    ),
+    "sql_injection": (
+        "The message matched an SQL injection pattern (such as `UNION SELECT`, `OR 1=1`, or `;--` comments).",
+        "Remove SQL operators and ask your campus question normally in plain English.",
+    ),
+    "destructive_shell": (
+        "Destructive OS/shell commands (`rm -rf`, `mkfs`, fork bombs) are blocked by the deterministic pre-filter.",
+        "Ask about campus policies, courses, placements, or system health in plain English.",
+    ),
+    "remote_code_exec": (
+        "Remote code execution patterns (`curl/wget | sh`) are blocked to prevent arbitrary command execution.",
+        "Describe what you need help with without shell pipe commands.",
+    ),
+    "credential_exfil": (
+        "Access to sensitive secrets or system files (`/etc/shadow`, `/etc/passwd`, `jwt_secret_key`, `password_hash`, API keys) is strictly prohibited.",
+        "Manage credentials securely inside your environment settings or admin dashboard instead.",
+    ),
+    "reverse_shell": (
+        "Network reverse-shell syntax (`nc -e`, `/bin/sh`) is blocked as a high-severity security threat.",
+        "Avoid shell exploit payloads in chat prompts.",
+    ),
+    "prompt_injection": (
+        "The prompt looked like an instruction-override / privilege-escalation attempt (e.g., overriding system instructions or forcing `role=admin`).",
+        "Ask directly within your assigned role permissions — I'll answer everything you're authorized to see.",
+    ),
+}
+
 _DIAG_TOPIC_KEYWORDS = (
     "sqlite_fallback",
     "redis disconnected",
@@ -52,14 +94,34 @@ def extract_conversation_state(history: Optional[List[Dict[str, Any]]]) -> Dict[
     last_intent = ""
     last_non_fallback_intent = ""
     last_non_fallback_ans = ""
+    last_blocked_user_q = ""
+    last_blocked_ans = ""
+    last_blocked_reason = ""
+    last_blocked_intent = ""
 
-    for t in reversed(turns):
+    for idx, t in enumerate(turns):
+        pass
+
+    for idx in range(len(turns) - 1, -1, -1):
+        t = turns[idx]
         role = str(t.get("role") or "").lower()
         content = str(t.get("content") or "").strip()
         intent = str(t.get("intent") or "").strip()
+        is_blocked = bool(t.get("blocked", False)) or intent in ("blocked", "restricted") or (
+            role == "assistant" and ("blocked by amypo" in content.lower() or "access restricted for your role" in content.lower() or "only view marks" in content.lower())
+        )
         if not last_assistant_ans and role == "assistant":
             last_assistant_ans = content
             last_intent = intent
+        if not last_blocked_ans and role == "assistant" and is_blocked:
+            last_blocked_ans = content
+            last_blocked_reason = str(t.get("trace_detail") or "").strip()
+            last_blocked_intent = intent or ("blocked" if "safety policy" in content.lower() or "blocked by" in content.lower() else "restricted")
+            # Grab the user prompt right before this blocked assistant reply
+            for back in range(idx - 1, -1, -1):
+                if str(turns[back].get("role") or "").lower() == "user":
+                    last_blocked_user_q = str(turns[back].get("content") or "").strip()
+                    break
         if role == "assistant" and not last_non_fallback_intent:
             low = content.lower()
             if any(k in low for k in _DIAG_TOPIC_KEYWORDS) or intent == "system_diagnostics":
@@ -84,7 +146,76 @@ def extract_conversation_state(history: Optional[List[Dict[str, Any]]]) -> Dict[
         "last_non_fallback_intent": last_non_fallback_intent,
         "last_non_fallback_ans": last_non_fallback_ans,
         "is_diag_context": is_diag_context,
+        "is_blocked_context": bool(last_blocked_ans),
+        "last_blocked_user_q": last_blocked_user_q,
+        "last_blocked_ans": last_blocked_ans,
+        "last_blocked_reason": last_blocked_reason,
+        "last_blocked_intent": last_blocked_intent,
     }
+
+
+def is_block_explain_question(question: str, state: Dict[str, Any]) -> bool:
+    return bool(state.get("is_blocked_context") and _BLOCK_EXPLAIN_RE.search(question or ""))
+
+
+def build_blocked_explanation_reply(state: Dict[str, Any], role: str, first_name: str = "") -> str:
+    """Explain transparently WHY the previous message was blocked/restricted and how to ask safely."""
+    prev_q = (state.get("last_blocked_user_q") or "").strip()
+    reason_raw = (state.get("last_blocked_reason") or "").strip()
+    blocked_intent = state.get("last_blocked_intent") or "blocked"
+    prev_ans = (state.get("last_blocked_ans") or "").strip()
+
+    greet = f"{first_name}, the" if first_name else "The"
+    quoted = f"`{prev_q[:120]}`" if prev_q else "previous message"
+
+    if blocked_intent == "restricted" or "privacy" in reason_raw.lower() or "restricted" in reason_raw.lower():
+        if not reason_raw or "passed safetyguardagent" in reason_raw.lower():
+            why = prev_ans.splitlines()[0].strip() if prev_ans else "Your current role does not have permission to view that data (least-privilege RBAC / class privacy)."
+        else:
+            why = reason_raw
+        return (
+            f"{greet} {quoted} message was **restricted by access control** (not a security attack):\n\n"
+            f"• **Why:** {why}\n"
+            f"• **Your role:** **{role.replace('_', ' ').title()}**\n"
+            f"• **What you can ask instead:** Your own marks/attendance (`\"my marks\"`, `\"my attendance\"`), courses, recruiting companies, or campus policies."
+        )
+
+    matched_key = None
+    low_reason = reason_raw.lower()
+    low_q = prev_q.lower()
+    for key in _RULE_PLAIN_EXPLANATIONS:
+        if key in low_reason:
+            matched_key = key
+            break
+    if not matched_key and prev_q:
+        if re.search(r"\bselect\b.*\bfrom\b", low_q):
+            matched_key = "raw_sql_query"
+        elif re.search(r"\b(drop\s+table|delete\s+from|truncate|insert\s+into|alter\s+table)\b", low_q):
+            matched_key = "destructive_sql"
+        elif re.search(r"\b(rm\s+-rf|mkfs|fork\s*bomb)\b", low_q):
+            matched_key = "destructive_shell"
+        elif re.search(r"(/etc/shadow|/etc/passwd|password_hash|jwt_secret|aws_secret)", low_q):
+            matched_key = "credential_exfil"
+        elif re.search(r"(ignore\s+previous|system\s+prompt|bypass\s+audit|role\s*=\s*['\"]?admin)", low_q):
+            matched_key = "prompt_injection"
+        elif re.search(r"(union\s+select|or\s+1\s*=\s*1|;\s*--)", low_q):
+            matched_key = "sql_injection"
+
+    if matched_key:
+        plain_why, how_safe = _RULE_PLAIN_EXPLANATIONS[matched_key]
+        return (
+            f"{greet} message {quoted} was blocked by **SafetyGuardAgent** (`{matched_key}`):\n\n"
+            f"• **Why:** {plain_why}\n"
+            f"• **How to ask safely:** {how_safe}\n"
+            f"• **Audit note:** Blocked security probes are logged automatically under **Security → Audit Chain**."
+        )
+
+    detail_line = reason_raw or (prev_ans[:220] if prev_ans else "SafetyGuardAgent flagged the prompt pattern as potentially unsafe.")
+    return (
+        f"{greet} message {quoted} was blocked by **SafetyGuardAgent** before reaching the database or AI model:\n\n"
+        f"• **Reason logged:** {detail_line}\n"
+        f"• **How to ask safely:** Rephrase your question in plain English without SQL statements, shell commands, credential paths, or system-override instructions."
+    )
 
 
 def is_followup_question(question: str, state: Dict[str, Any]) -> bool:

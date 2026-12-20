@@ -539,6 +539,10 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
           role: m.role,
           content: m.content.slice(0, 1200),
           intent: m.intent || "",
+          blocked: Boolean(m.blocked),
+          trace_detail: m.agent_trace?.find((t) => t.status === "block" || t.status === "rbac_denied")?.detail
+            || m.agent_trace?.[0]?.detail
+            || "",
         }));
       try {
         const res = await axios.post(

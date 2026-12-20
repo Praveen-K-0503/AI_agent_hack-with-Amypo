@@ -861,13 +861,35 @@ class AuraMultiAgentOrchestrator:
         # 1b.0 Live System-Health & Follow-Up Root-Cause Diagnostics (Admin / Security Analyst)
         from app.qa.context_memory import (
             build_anchored_context_snippet,
+            build_blocked_explanation_reply,
             build_diagnostics_root_cause_reply,
             extract_conversation_state,
+            is_block_explain_question,
             is_followup_question,
             rewrite_followup_query,
         )
         conv_state = extract_conversation_state(history)
         is_followup = is_followup_question(q_clean, conv_state)
+
+        # Transparent XAI: Explain WHY the previous message was blocked or restricted!
+        if is_block_explain_question(q_clean, conv_state) and not strict_grounding:
+            explain_ans = build_blocked_explanation_reply(conv_state, role=role, first_name=first_name)
+            trace.append({
+                "agent": "ContextMemoryAgent",
+                "status": "xai_explained",
+                "detail": "Explained exact SafetyGuardAgent / RBAC rule that blocked the prior message.",
+            })
+            return {
+                "answer": explain_ans,
+                "sources": [{"record_id": "SAFETY-POLICY-XAI", "snippet": "Grounded explanation from the previous turn's SafetyGuardAgent trace."}],
+                "confidence": 1.0,
+                "intent": "safety_explanation",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
         asks_diag_reason = is_followup and (
             conv_state.get("is_diag_context")
             or any(k in q_clean.lower() for k in ("technical issue", "sqlite", "redis", "security event", "why it", "why that", "why is it"))
