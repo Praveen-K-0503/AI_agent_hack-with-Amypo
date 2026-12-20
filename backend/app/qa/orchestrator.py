@@ -62,6 +62,13 @@ _PROGRAMMER_JOKES = [
     "A student told the interviewer: 'I know Docker.' Interviewer: 'Great, explain it.' Student: 'It works on my container.'",
 ]
 
+_SYSTEM_DIAGNOSTICS_RE = re.compile(
+    r"\b(technical\s+issues?|system\s+issues?|any\s+issues?|any\s+errors?|any\s+bugs?|any\s+problems?|"
+    r"system\s+(health|status|diagnostics?)|is\s+everything\s+working|check\s+(health|status|issues?|errors?|incidents?)|"
+    r"what('?s|\s+is)\s+(broken|wrong|failing|down)|open\s+incidents?|security\s+alerts?|blocked\s+threats?|"
+    r"server\s+status|database\s+status|platform\s+status|redis\s+status|model\s+status)\b",
+    re.I,
+)
 _WHOAMI_RE = re.compile(
     r"\b(who\s+am\s+i|what\s+is\s+my\s+(name|role|account|department|profile)|my\s+(account|profile|role)\s*(info|details)?|tell\s+me\s+about\s+my\s+account)\b",
     re.I,
@@ -409,22 +416,37 @@ def _try_local_llm_or_fallback(
     hits: List[Tuple[Dict[str, str], float]],
     trace: List[Dict[str, Any]],
     t0: float,
+    history: Optional[List[Dict[str, str]]] = None,
+    user_name: Optional[str] = None,
+    strict_grounding: bool = False,
 ) -> Dict[str, Any]:
-    # Try local open-weight LLM ONLY if already cached/loaded (never block HTTP requests downloading 1GB!)
-    from app.qa.local_llm import get_local_llm
-    llm = get_local_llm()
-    if llm.is_loaded:
-        gen_ans = llm.generate(question, user_role=role)
+    # In chat companion mode, actively run the local generative LLM (Qwen2.5-0.5B-Instruct
+    # or configured Ollama/vLLM server) so replies feel genuinely natural & multi-turn!
+    if not strict_grounding:
+        from app.qa.local_llm import get_local_llm
+        llm = get_local_llm()
+        ctx_snips = [f"{d['title']}: {d['content'][:320]}" for d, _ in hits[:2]] if hits else None
+        # Only pass weak RAG snippets if genuinely relevant (never force academic transcript onto tech questions)
+        if hits and hits[0][1] < 0.25:
+            ctx_snips = None
+        gen_ans = llm.generate(
+            question,
+            user_role=role,
+            context_snippets=ctx_snips,
+            history=history,
+            user_name=user_name,
+            allow_load=True,
+        )
         if gen_ans:
             trace.append({
                 "agent": "LocalGenAIAgent",
                 "status": "generated",
-                "detail": f"Answered locally via {llm.model_id}.",
+                "detail": f"Generated conversational reply via {llm.active_backend} (history={len(history or [])} turn(s)).",
             })
             return {
                 "answer": gen_ans,
                 "sources": [],
-                "confidence": 0.65,
+                "confidence": 0.72,
                 "intent": "general_ai",
                 "user_role": role,
                 "decision": "allow",
@@ -437,7 +459,7 @@ def _try_local_llm_or_fallback(
     trace.append({
         "agent": "AssistantFallbackAgent",
         "status": "answered",
-        "detail": "Responded immediately via general CS/campus assistant (no fake citations).",
+        "detail": "Responded via general CS/campus assistant (no fake citations).",
     })
     return {
         "answer": ans,
@@ -634,6 +656,8 @@ class AuraMultiAgentOrchestrator:
         user_ats_summary: Optional[Dict[str, Any]] = None,
         user_mcq_summary: Optional[Dict[str, Any]] = None,
         my_academic_context: Optional[Dict[str, Any]] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+        system_health: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         role = _normalize_role(user_role)
@@ -830,6 +854,107 @@ class AuraMultiAgentOrchestrator:
                 "user_role": role,
                 "decision": "block",
                 "risk_level": "medium",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        # 1b.0 Live System-Health & Technical Issue Diagnostics (Admin / Security Analyst)
+        if _SYSTEM_DIAGNOSTICS_RE.search(q_clean) and not strict_grounding:
+            if role not in ("admin", "security_analyst"):
+                trace.append({
+                    "agent": "SafetyGuardAgent",
+                    "status": "rbac_denied",
+                    "detail": f"Internal platform diagnostics restricted for role '{role}'.",
+                })
+                return {
+                    "answer": (
+                        f"Internal server diagnostics and security incidents are visible only to **Administrators** and **Security Analysts**.\n\n"
+                        f"If you're experiencing a personal issue in your portal (login, attendance, resume, or MCQs), describe what happened and I'll happily help you troubleshoot it!"
+                    ),
+                    "sources": [],
+                    "confidence": 1.0,
+                    "intent": "restricted",
+                    "user_role": role,
+                    "decision": "block",
+                    "risk_level": "low",
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
+
+            snap = system_health or {}
+            issues: List[str] = []
+            ok_items: List[str] = []
+            db_mode = snap.get("db_mode", "unknown")
+            if db_mode == "sqlite_fallback":
+                issues.append("**Database failover active (`sqlite_fallback`):** Remote Supabase PostgreSQL is currently unreachable (TCP `5432`/`6543` blocked on this network). App is safely running on local SQLite `./app.db`.")
+            else:
+                ok_items.append(f"Database connected (`{db_mode}`)")
+
+            if not snap.get("redis_connected", False):
+                issues.append("**Redis disconnected:** Running single-instance in-memory fallback for rate limits, WebSockets, and caching. Provision managed Redis for multi-worker production.")
+            else:
+                ok_items.append("Redis connected")
+
+            if snap.get("lockdown_enabled"):
+                issues.append("**Global Lockdown is ACTIVE:** High-risk agent actions are halted in Security & Oversight.")
+            else:
+                ok_items.append("System in normal operation (no lockdown)")
+
+            open_inc = int(snap.get("open_incidents") or 0)
+            if open_inc > 0:
+                titles = ", ".join(snap.get("open_incident_titles") or [])
+                issues.append(f"**{open_inc} open incident(s):** {titles or 'Check Security & Oversight → Incidents'}")
+            else:
+                ok_items.append("0 open operational incidents")
+
+            blocked_24h = int(snap.get("blocked_actions") or 0)
+            high_sec = int(snap.get("high_severity_events") or 0)
+            if high_sec > 0:
+                issues.append(f"**{high_sec} high/critical security event(s) logged** (blocked actions total: `{blocked_24h}`). Review in **Security & Oversight → Audit Chain**.")
+            else:
+                ok_items.append(f"0 high/critical security alerts ({blocked_24h} blocked action(s) recorded total)")
+
+            llm_info = snap.get("llm") or {}
+            if llm_info.get("loaded") == "true":
+                ok_items.append(f"Local Generative LLM ready (`{llm_info.get('model_id')}`)")
+            elif llm_info.get("loading") == "true":
+                issues.append(f"**Local LLM warming up:** `{llm_info.get('model_id')}` is still loading into CPU memory.")
+            else:
+                issues.append(f"**Local LLM not loaded yet:** `{llm_info.get('model_id', 'Qwen2.5-0.5B-Instruct')}` ({llm_info.get('error') or 'warming on demand'}).")
+
+            model_ver = snap.get("active_model") or "1.0.0"
+            drift = snap.get("drift_status") or "normal"
+            if drift == "critical":
+                issues.append(f"**Model drift ALERT (`{drift}`)** on active risk model `v{model_ver}`.")
+            else:
+                ok_items.append(f"Risk model `v{model_ver}` healthy (drift: `{drift}`)")
+
+            cache_info = snap.get("semantic_cache") or {}
+            ok_items.append(f"Semantic cache hit rate: `{cache_info.get('hit_rate_pct', 0)}%` ({cache_info.get('entries', 0)} entries)")
+
+            greet = f"Hi {first_name}, I" if first_name else "I"
+            if issues:
+                header = f"{greet} ran a live check across **AMYPO Campus** and found **{len(issues)} item(s) worth attention**:\n"
+                iss_block = "\n".join(f"• {x}" for x in issues)
+                ok_block = "\n".join(f"• {x}" for x in ok_items)
+                answer = f"{header}\n### Issues & Notices\n{iss_block}\n\n### Healthy Systems\n{ok_block}"
+            else:
+                ok_block = "\n".join(f"• {x}" for x in ok_items)
+                answer = f"{greet} ran a live check across **AMYPO Campus** — **everything looks healthy right now with zero technical issues!**\n\n### Healthy Systems\n{ok_block}"
+
+            trace.append({
+                "agent": "DiagnosticsAgent",
+                "status": "checked",
+                "detail": f"Inspected live DB ({db_mode}), Redis, Incidents ({open_inc}), Security events ({high_sec}), LLM & Model health.",
+            })
+            return {
+                "answer": answer,
+                "sources": [{"record_id": "LIVE-SYSTEM-HEALTH", "snippet": f"Live telemetry: db={db_mode}, open_incidents={open_inc}, blocked={blocked_24h}, drift={drift}."}],
+                "confidence": 1.0,
+                "intent": "system_diagnostics",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
                 "agent_trace": trace,
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
@@ -1220,7 +1345,7 @@ class AuraMultiAgentOrchestrator:
                     "status": "empty",
                     "detail": "No matching campus record found.",
                 })
-                return _try_local_llm_or_fallback(question, role, [], trace, t0)
+                return _try_local_llm_or_fallback(question, role, [], trace, t0, history=history, user_name=display_name or first_name or None, strict_grounding=False)
 
             trace.append({"agent": "HybridRAGAgent", "status": "empty", "detail": "No matching records found."})
             trace.append({"agent": "CitationVerifierAgent", "status": "gated", "detail": "Suppressed answer (0 evidence)."})
@@ -1282,7 +1407,7 @@ class AuraMultiAgentOrchestrator:
                     "status": "gated",
                     "detail": f"Blocked weak/tangential match (conf={confidence:.2f}, sim={top_sim:.2f}, overlap={overlap_ratio:.2f}).",
                 })
-                return _try_local_llm_or_fallback(question, role, good_suggestions, trace, t0)
+                return _try_local_llm_or_fallback(question, role, good_suggestions, trace, t0, history=history, user_name=display_name or first_name or None, strict_grounding=False)
 
             trace.append({
                 "agent": "CitationVerifierAgent",

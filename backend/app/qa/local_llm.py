@@ -1,20 +1,33 @@
 """
 aura.qa.local_llm
 =================
-100% Local, Open-Weight Generative AI Engine (zero paid third-party APIs).
-Loads `Qwen/Qwen2.5-0.5B-Instruct` via Hugging Face `transformers` lazily on
-first general-knowledge query (caches locally under ~/.cache/huggingface/hub)
-so server startup remains instant and total RAM stays well under 8 GB.
+Real-World Open-Weight Generative AI Companion Engine (zero paid APIs required).
+
+Supports two seamless modes:
+  1. Optional OpenAI-compatible GPU / Ollama / vLLM endpoint:
+       AMYPO_LLM_BASE_URL=http://localhost:11434/v1
+       AMYPO_LLM_MODEL=qwen2.5:7b-instruct
+       AMYPO_LLM_API_KEY=...   (optional)
+  2. Built-in local cached Hugging Face model (100% offline):
+       Qwen/Qwen2.5-0.5B-Instruct (~999 MB, local_files_only=True)
+
+Pre-warms in a background daemon thread after FastAPI startup so boot stays
+instant and the companion is already warm when users send their first message.
 """
 
+import json
 import logging
 import os
 import threading
+import urllib.request
 from typing import Dict, List, Optional
 
 logger = logging.getLogger("aura.qa.local_llm")
 
 DEFAULT_MODEL_ID = os.environ.get("AMYPO_LOCAL_LLM", "Qwen/Qwen2.5-0.5B-Instruct")
+EXTERNAL_BASE_URL = os.environ.get("AMYPO_LLM_BASE_URL", "").strip().rstrip("/")
+EXTERNAL_MODEL = os.environ.get("AMYPO_LLM_MODEL", "").strip()
+EXTERNAL_API_KEY = os.environ.get("AMYPO_LLM_API_KEY", "").strip()
 
 
 class LocalLLMEngine:
@@ -23,31 +36,55 @@ class LocalLLMEngine:
         self._tokenizer = None
         self._model = None
         self._lock = threading.Lock()
+        self._loading = False
         self._failed = False
         self._load_error: Optional[str] = None
 
     @property
     def is_loaded(self) -> bool:
-        return self._model is not None and self._tokenizer is not None
+        return bool(EXTERNAL_BASE_URL and EXTERNAL_MODEL) or (
+            self._model is not None and self._tokenizer is not None
+        )
+
+    @property
+    def active_backend(self) -> str:
+        if EXTERNAL_BASE_URL and EXTERNAL_MODEL:
+            return f"external:{EXTERNAL_MODEL}"
+        return self.model_id
 
     @property
     def status(self) -> Dict[str, Optional[str]]:
         return {
-            "model_id": self.model_id,
+            "model_id": self.active_backend,
             "loaded": str(self.is_loaded).lower(),
+            "loading": str(self._loading).lower(),
             "error": self._load_error,
         }
 
+    def warmup_in_background(self) -> None:
+        """Load cached local weights asynchronously right after server startup."""
+        if self.is_loaded or self._loading or self._failed:
+            return
+        if EXTERNAL_BASE_URL and EXTERNAL_MODEL:
+            return
+
+        def _worker():
+            self._ensure_loaded()
+
+        t = threading.Thread(target=_worker, name="amypo-llm-warmup", daemon=True)
+        t.start()
+
     def _ensure_loaded(self) -> bool:
-        if self.is_loaded:
+        if self._model is not None and self._tokenizer is not None:
             return True
         if self._failed:
             return False
         with self._lock:
-            if self.is_loaded:
+            if self._model is not None and self._tokenizer is not None:
                 return True
             if self._failed:
                 return False
+            self._loading = True
             try:
                 import torch
                 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -68,55 +105,109 @@ class LocalLLMEngine:
                 self._load_error = str(exc)
                 logger.warning("Local LLM '%s' unavailable: %s", self.model_id, exc)
                 return False
+            finally:
+                self._loading = False
+
+    def _build_messages(
+        self,
+        question: str,
+        user_role: str = "student",
+        context_snippets: Optional[List[str]] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+        user_name: Optional[str] = None,
+    ) -> List[Dict[str, str]]:
+        role_label = user_role.replace("_", " ").title()
+        who = f" named {user_name}" if user_name else ""
+        base_persona = (
+            f"You are AMYPO Campus AI, a friendly, sharp, natural-sounding AI companion helping a {role_label}{who}. "
+            "Respond conversationally and clearly like a real assistant — concise paragraphs, clean bullet points when helpful, "
+            "never robotic, never say 'I don't have an exact verified record' unless asked for a specific private fact you truly lack. "
+            "Do not invent fake student marks, phone numbers, or official dates."
+        )
+        if context_snippets:
+            ctx = "\n".join(f"- {s[:420]}" for s in context_snippets[:4])
+            system_prompt = f"{base_persona}\n\nVerified live context you can use:\n{ctx}"
+        else:
+            system_prompt = base_persona
+
+        messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        for turn in (history or [])[-6:]:
+            r = str(turn.get("role") or "").lower()
+            c = str(turn.get("content") or "").strip()
+            if r in ("user", "assistant") and c:
+                messages.append({"role": r, "content": c[:700]})
+        messages.append({"role": "user", "content": question.strip()})
+        return messages
+
+    def _generate_external(self, messages: List[Dict[str, str]], max_new_tokens: int) -> Optional[str]:
+        try:
+            url = f"{EXTERNAL_BASE_URL}/chat/completions"
+            headers = {"Content-Type": "application/json"}
+            if EXTERNAL_API_KEY:
+                headers["Authorization"] = f"Bearer {EXTERNAL_API_KEY}"
+            body = json.dumps({
+                "model": EXTERNAL_MODEL,
+                "messages": messages,
+                "temperature": 0.6,
+                "max_tokens": max_new_tokens,
+            }).encode("utf-8")
+            req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8", "replace"))
+            txt = data["choices"][0]["message"]["content"].strip()
+            return txt or None
+        except Exception as exc:
+            logger.warning("External OpenAI-compatible LLM failed: %s", exc)
+            return None
 
     def generate(
         self,
         question: str,
         user_role: str = "student",
         context_snippets: Optional[List[str]] = None,
-        max_new_tokens: int = 220,
+        history: Optional[List[Dict[str, str]]] = None,
+        user_name: Optional[str] = None,
+        max_new_tokens: int = 140,
+        allow_load: bool = True,
     ) -> Optional[str]:
-        """Generate a concise, helpful answer locally on CPU."""
-        if not self._ensure_loaded():
-            return None
+        """Generate a natural, multi-turn conversational answer."""
+        messages = self._build_messages(
+            question,
+            user_role=user_role,
+            context_snippets=context_snippets,
+            history=history,
+            user_name=user_name,
+        )
+
+        # 1. Prefer external Ollama / vLLM / GPU server if configured
+        if EXTERNAL_BASE_URL and EXTERNAL_MODEL:
+            ext = self._generate_external(messages, max_new_tokens)
+            if ext:
+                return ext
+
+        # 2. Fall back to cached local Qwen2.5-0.5B-Instruct on CPU
+        if not (self._model is not None and self._tokenizer is not None):
+            if not allow_load or not self._ensure_loaded():
+                return None
 
         import torch
 
-        role_label = user_role.replace("_", " ").title()
-        if context_snippets:
-            ctx = "\n".join(f"- {s[:400]}" for s in context_snippets[:3])
-            system_prompt = (
-                f"You are the AMYPO Campus AI Assistant helping a {role_label}. "
-                "Answer clearly, concisely, and accurately using the provided AMYPO context. "
-                "Do not invent fake campus policies or student grades.\n\n"
-                f"Context:\n{ctx}"
-            )
-        else:
-            system_prompt = (
-                f"You are the AMYPO Campus AI Assistant helping a {role_label}. "
-                "Answer the user's question helpfully, concisely, and accurately in plain English. "
-                "If they ask for private AMYPO campus policies or student records you don't have, say so honestly."
-            )
-
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": question.strip()},
-        ]
-
         try:
+            torch.set_num_threads(max(1, min(os.cpu_count() or 4, 8)))
             prompt_text = self._tokenizer.apply_chat_template(
                 messages,
                 tokenize=False,
                 add_generation_prompt=True,
             )
-            inputs = self._tokenizer(prompt_text, return_tensors="pt")
-            with torch.no_grad():
+            inputs = self._tokenizer(prompt_text, return_tensors="pt", truncation=True, max_length=1024)
+            with torch.inference_mode():
                 outputs = self._model.generate(
                     **inputs,
                     max_new_tokens=max_new_tokens,
                     do_sample=True,
-                    temperature=0.6,
+                    temperature=0.5,
                     top_p=0.9,
+                    repetition_penalty=1.08,
                     pad_token_id=self._tokenizer.eos_token_id,
                 )
             gen_ids = outputs[0][inputs["input_ids"].shape[1]:]

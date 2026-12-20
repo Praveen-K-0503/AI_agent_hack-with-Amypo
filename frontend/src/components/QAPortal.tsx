@@ -510,11 +510,19 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
     try {
       let payload: any;
       const currentUserId = operator?.username || operator?.id || "anonymous";
+      const recentHistory = activeThread.messages
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 700) }));
       try {
-        const res = await axios.post(getApiUrl("/api/v1/qa/chat"), {
-          question: q,
-          user_id: currentUserId,
-        });
+        const res = await axios.post(
+          getApiUrl("/api/v1/qa/chat"),
+          {
+            question: q,
+            user_id: currentUserId,
+            history: recentHistory,
+          },
+          { timeout: 120000 }
+        );
         payload = res.data;
       } catch {
         const res = await axios.post(getApiUrl("/api/v1/ask"), {
@@ -528,7 +536,6 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
         payload.decision === "block" ||
         ans.toLowerCase().includes("blocked by amypo") ||
         ans.toLowerCase().includes("blocked by aura") ||
-        ans.toLowerCase().includes("blocked by amypo") ||
         ans.toLowerCase().includes("access restricted for your role");
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,

@@ -22,6 +22,7 @@ router = APIRouter(tags=["Question Answering & Placement"])
 class AskRequest(BaseModel):
     question: str = Field(..., description="Natural language question from student or staff")
     user_id: Optional[str] = Field(None, description="Optional user or agent identifier")
+    history: Optional[List[dict]] = Field(default=None, description="Optional recent chat turns for multi-turn memory")
 
 class SourceItem(BaseModel):
     record_id: str = Field(..., description="Unique identifier of the cited source record")
@@ -883,7 +884,56 @@ def _load_qa_runtime_context(db: Session, operator: Operator) -> dict:
     }
 
 
-@router.post("/qa/chat", summary="Run the role- & class-scoped 9-agent Hybrid RAG pipeline with full agent trace")
+def _load_system_health_snapshot(db: Session) -> dict:
+    """Gather real-time technical diagnostics for Admin / Security Analyst chat queries."""
+    from app.core.database import ACTIVE_DB_MODE
+    from app.core.redis import is_redis_offline
+    from app.models import Incident, SystemSettings
+    from app.qa.local_llm import get_local_llm
+    from app.qa.semantic_cache import qa_semantic_cache
+
+    open_inc_rows = (
+        db.query(Incident)
+        .filter(~Incident.status.in_(["resolved", "closed"]))
+        .order_by(Incident.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    high_sec = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.severity.in_(["high", "critical"]))
+        .count()
+    )
+    blocked_actions = db.query(ActionLog).filter(ActionLog.decision == "block").count()
+    lock_row = db.query(SystemSettings).filter(SystemSettings.key == "lockdown_enabled").first()
+    lockdown = bool((lock_row.value or {}).get("enabled", False)) if lock_row and isinstance(lock_row.value, dict) else False
+
+    active_model = "1.0.0"
+    drift_status = "normal"
+    try:
+        from app.api.v1.endpoints import get_risk_engine
+        re_eng = get_risk_engine()
+        active_model = re_eng.model_version or "1.0.0"
+        drift_status = re_eng.drift_monitor.get_current_drift_status().get("status", "normal") if hasattr(re_eng.drift_monitor, "get_current_drift_status") else "normal"
+    except Exception:
+        pass
+
+    return {
+        "db_mode": ACTIVE_DB_MODE,
+        "redis_connected": not is_redis_offline(),
+        "lockdown_enabled": lockdown,
+        "open_incidents": len(open_inc_rows),
+        "open_incident_titles": [r.title for r in open_inc_rows],
+        "high_severity_events": high_sec,
+        "blocked_actions": blocked_actions,
+        "active_model": active_model,
+        "drift_status": drift_status,
+        "llm": get_local_llm().status,
+        "semantic_cache": qa_semantic_cache.stats,
+    }
+
+
+@router.post("/qa/chat", summary="Run the role- & class-scoped 9-agent Hybrid RAG + Generative LLM pipeline")
 def multi_agent_chat(
     body: AskRequest,
     db: Session = Depends(get_db),
@@ -894,11 +944,19 @@ def multi_agent_chat(
 
     tid = operator.tenant_id or "amypo-default"
     role = (operator.role or "student").lower()
-    cached_reply = qa_semantic_cache.get(tid, role, body.question)
+    clean_history = [
+        {"role": str(t.get("role", "")), "content": str(t.get("content", ""))[:700]}
+        for t in (body.history or [])[-6:]
+        if isinstance(t, dict) and str(t.get("role", "")).lower() in ("user", "assistant")
+    ]
+
+    # Only serve semantic cache for standalone first-turn questions (never hijack follow-ups!)
+    cached_reply = qa_semantic_cache.get(tid, role, body.question) if not clean_history else None
     if cached_reply is not None:
         return cached_reply
 
     ctx = _load_qa_runtime_context(db, operator)
+    sys_health = _load_system_health_snapshot(db) if role in ("admin", "security_analyst") else None
     result = get_orchestrator().run(
         body.question,
         db_chunks=ctx["db_chunks"],
@@ -917,8 +975,11 @@ def multi_agent_chat(
         user_ats_summary=ctx["user_ats_summary"],
         user_mcq_summary=ctx["user_mcq_summary"],
         my_academic_context=ctx["my_academic_context"],
+        history=clean_history,
+        system_health=sys_health,
     )
-    qa_semantic_cache.set(tid, role, body.question, result)
+    if not clean_history:
+        qa_semantic_cache.set(tid, role, body.question, result)
     return result
 
 

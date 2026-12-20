@@ -387,6 +387,13 @@ async def lifespan(app: FastAPI):
                 t_db.commit()
     except Exception as t_err:
         print(f"[AMYPO] Warning seeding default tenant: {t_err}")
+
+    # 2c. Pre-warm cached local open-weight LLM (Qwen2.5-0.5B-Instruct) in background thread
+    try:
+        from app.qa.local_llm import get_local_llm
+        get_local_llm().warmup_in_background()
+    except Exception:
+        pass
     
     # 3. Seed default admin operator
     if settings.AUTH_ENABLED and not settings.INITIAL_ADMIN_PASSWORD:
