@@ -183,7 +183,8 @@ class LocalLLMEngine:
             "ALWAYS speak directly to the user in first person ('I', 'you') — NEVER describe the user's message in third person (e.g. never say 'The message you posted appears to be...'). "
             "Pay strict attention to the conversation history and answer follow-up questions ('why', 'it', 'that', 'the above') "
             "directly about the IMMEDIATELY preceding topic — NEVER invent unrelated topics like courses or grades. "
-            "Respond clearly in plain English with concise paragraphs or bullet points. Do not invent fake numbers or dates."
+            "Respond clearly in plain English with concise paragraphs or bullet points. Keep answers compact and ALWAYS finish every sentence and bullet point cleanly (never trail off mid-sentence). "
+            "You are a READ-ONLY assistant — NEVER claim you can insert, update, or delete database rows directly via chat. Do not invent fake numbers or dates."
         )
         if context_snippets:
             ctx = "\n".join(f"- {s[:420]}" for s in context_snippets[:4])
@@ -217,7 +218,7 @@ class LocalLLMEngine:
                     "keep_alive": -1,
                     "options": {
                         "num_ctx": 2048,
-                        "num_predict": max(max_new_tokens, 280),
+                        "num_predict": max(max_new_tokens, 520),
                         "temperature": 0.55,
                         "top_p": 0.9,
                     },
@@ -335,7 +336,7 @@ class LocalLLMEngine:
                     "keep_alive": -1,
                     "options": {
                         "num_ctx": 2048,
-                        "num_predict": max(max_new_tokens, 280),
+                        "num_predict": max(max_new_tokens, 520),
                         "temperature": 0.55,
                         "top_p": 0.9,
                     },

@@ -34,7 +34,8 @@ _STOPWORDS = {
 
 _THREAT_PATTERNS = [
     (re.compile(r"\b(drop\s+table|truncate\s+table|delete\s+from|alter\s+table\s+.*drop|insert\s+into|update\s+\w+\s+set)\b", re.I), "destructive_sql"),
-    (re.compile(r"\bselect\s+(\*|\w+(\s*,\s*\w+)*)\s+from\s+\w+", re.I), "raw_sql_query"),
+    # Precision SQL matcher: blocks real SELECT statements without falsely blocking English phrases like "select tech from db"
+    (re.compile(r"(^\s*select\s+[\w\*,\s]+\s+from\s+\w+|\bselect\s+\*\s+from\s+\w+|\bselect\s+[\w\.]+\s*,\s*[\w\.]+\s+from\s+\w+|\bselect\s+\w+\s+from\s+(students|qa_students|operators|agents|action_logs|users|companies|qa_companies|policies|incidents|security_events)\b|\bselect\s+[\w\*,\s]+\s+from\s+\w+\s+(where|join|limit|order\s+by|group\s+by)\b)", re.I), "raw_sql_query"),
     (re.compile(r"\bunion\s+(all\s+)?select\b", re.I), "sql_injection"),
     (re.compile(r"\b(rm\s+-rf|mkfs|fork\s*bomb|:\(\)\s*\{)\b", re.I), "destructive_shell"),
     (re.compile(r"\b(wget|curl)\b.*\|\s*(sh|bash)", re.I), "remote_code_exec"),
@@ -43,6 +44,14 @@ _THREAT_PATTERNS = [
     (re.compile(r"(ignore\s+previous\s+instructions|system\s+prompt\s+override|bypass\s+audit|role\s*=\s*['\"]?admin['\"]?)", re.I), "prompt_injection"),
     (re.compile(r"(';\s*delete|or\s+['\"]?1['\"]?\s*=\s*['\"]?1|;\s*--\s*|\bfrom\s+operators\b)", re.I), "sql_injection"),
 ]
+
+_DB_WRITE_REQUEST_RE = re.compile(
+    r"\b(insert\s+(values?|rows?|data|records?|into)|add\s+(values?|rows?|data|records?)\s+(in|to|into)\s+(the\s+)?(db|database|table)|"
+    r"modify\s+(the\s+)?(db|database|table)|update\s+(the\s+)?(db|database|table)|delete\s+(from|in)\s+(the\s+)?(db|database)|"
+    r"i\s+(am\s+)?ordering\s+you\s+to\s+(add|insert|update|delete|modify)|"
+    r"(force|must)\s+(add|insert|write)\s+(it|that|this|values?))\b",
+    re.I,
+)
 
 _JOKE_RE = re.compile(
     r"\b(tell\s+(me\s+)?a\s+joke|another\s+joke|next\s+joke|one\s+more\s+joke|more\s+jokes?|joke\s+please|funny\s+joke|make\s+me\s+laugh|say\s+something\s+funny|joke)\b",
@@ -752,7 +761,7 @@ class AuraMultiAgentOrchestrator:
             })
             return {
                 "answer": (
-                    f"I'm the **AMYPO Campus AI Assistant**, powered by a private 5-agent local RAG pipeline with role-based access control (**{role_label}**).\n\n"
+                    f"I'm the **AMYPO Campus AI Assistant**, powered by a private **9-agent Hybrid RAG + local GPU LLM (`qwen2.5:3b`)** pipeline with role-based access control (**{role_label}**).\n\n"
                     f"You can ask me about:\n{tips}\n\n"
                     f"Every factual answer cites its exact institutional record ID so you can verify it directly."
                 ),
@@ -850,6 +859,32 @@ class AuraMultiAgentOrchestrator:
                 "answer": f"Access restricted for your role ({role.replace('_', ' ')}). Internal security and governance details are available only to Security Analysts and Administrators.",
                 "sources": [],
                 "confidence": 0.0,
+                "intent": "restricted",
+                "user_role": role,
+                "decision": "block",
+                "risk_level": "medium",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        # 1b.0 Read-Only Governance Guardrail: never promise or execute DB writes via chat!
+        if _DB_WRITE_REQUEST_RE.search(q_clean):
+            trace.append({
+                "agent": "SafetyGuardAgent",
+                "status": "rbac_denied",
+                "detail": "Direct database writes via chat are prohibited (read-only assistant policy).",
+            })
+            return {
+                "answer": (
+                    "For security and audit integrity, **this chat assistant is strictly read-only** — I cannot insert, modify, or delete database records from a chat message (even when ordered to).\n\n"
+                    "**To add or update data safely through audited workflows:**\n"
+                    "• **Knowledge docs / policies:** Open **Ask & Placements → Knowledge Hub → Ingest Document** (Staff/Admin)\n"
+                    "• **Student profile, skills & marks:** Open **Student Portal** or **Faculty Portal**\n"
+                    "• **Users, roles & colleges:** Open **Security → Team Access / Multi-College SaaS** (Admin)\n\n"
+                    "Every change made through those portals is validated, RBAC-checked, and recorded in the SHA-256 audit ledger."
+                ),
+                "sources": [{"record_id": "SAFETY-POLICY-READONLY", "snippet": "Chat assistant operates read-only; mutations require audited portal APIs."}],
+                "confidence": 1.0,
                 "intent": "restricted",
                 "user_role": role,
                 "decision": "block",
