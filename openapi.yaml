@@ -2427,7 +2427,8 @@ paths:
     get:
       tags:
       - Student Intelligence Portal
-      summary: List authenticated student's own goals with shared faculty feedback
+      summary: List authenticated student's own goals with milestones and shared faculty
+        feedback
       operationId: list_my_goals_api_v1_student_goals_get
       responses:
         '200':
@@ -2440,7 +2441,7 @@ paths:
     post:
       tags:
       - Student Intelligence Portal
-      summary: Create a new personal development goal
+      summary: Create a new personal development goal with optional milestones
       operationId: create_my_goal_api_v1_student_goals_post
       requestBody:
         content:
@@ -2483,6 +2484,152 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StudentGoalUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - Student Intelligence Portal
+      summary: Delete student's own unverified goal
+      operationId: delete_my_goal_api_v1_student_goals__goal_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/goals/{goal_id}/milestones:
+    post:
+      tags:
+      - Student Intelligence Portal
+      summary: Add a milestone to a student goal
+      operationId: add_my_goal_milestone_api_v1_student_goals__goal_id__milestones_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentMilestoneCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/goals/{goal_id}/milestones/{milestone_id}:
+    patch:
+      tags:
+      - Student Intelligence Portal
+      summary: Toggle a goal milestone and auto-update progress
+      operationId: toggle_my_goal_milestone_api_v1_student_goals__goal_id__milestones__milestone_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: goal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Goal Id
+      - name: milestone_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Milestone Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentMilestoneUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/student/mentorship:
+    get:
+      tags:
+      - Student Intelligence Portal
+      summary: View assigned mentors, scheduled sessions, summaries, and shared action
+        items
+      operationId: list_my_mentorship_api_v1_student_mentorship_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/student/mentorship/actions/{action_id}:
+    patch:
+      tags:
+      - Student Intelligence Portal
+      summary: Update status of a shared mentorship action item
+      operationId: update_my_mentorship_action_api_v1_student_mentorship_actions__action_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: action_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentMentorshipActionUpdate'
       responses:
         '200':
           description: Successful Response
@@ -3033,6 +3180,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/mentorship/actions/{action_id}:
+    patch:
+      tags:
+      - Faculty Portal
+      summary: Update mentorship action item status
+      operationId: update_mentorship_action_api_v1_faculty_mentorship_actions__action_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: action_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Action Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MentorshipActionUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/faculty/mentorship/sessions/{session_id}/actions:
     post:
       tags:
@@ -3078,6 +3258,31 @@ paths:
           content:
             application/json:
               schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - Faculty Portal
+      summary: Assign a new goal with milestones to an assigned student
+      operationId: assign_student_goal_api_v1_faculty_goals_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FacultyGoalAssign'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
       security:
       - OAuth2PasswordBearer: []
   /api/v1/faculty/goals/{goal_id}/feedback:
@@ -3139,6 +3344,296 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - OAuth2PasswordBearer: []
+  /api/v1/faculty/students/{student_id}/leetcode:
+    get:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Get full LeetCode Coding Intelligence for an assigned student
+      operationId: get_student_leetcode_intelligence_api_v1_faculty_students__student_id__leetcode_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          default: sde
+          title: Role
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students/{student_id}/leetcode/sync:
+    post:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Synchronize live LeetCode data for an assigned student
+      operationId: sync_student_leetcode_api_v1_faculty_students__student_id__leetcode_sync_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students/{student_id}/leetcode/manual-snapshot:
+    post:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Record student-submitted LeetCode stats when live sync is unavailable
+      operationId: record_manual_leetcode_snapshot_api_v1_faculty_students__student_id__leetcode_manual_snapshot_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualSnapshotRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students/{student_id}/leetcode/timeline:
+    get:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Get filtered coding growth timeline & comparisons
+      operationId: get_student_leetcode_timeline_api_v1_faculty_students__student_id__leetcode_timeline_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      - name: range
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^(7d|30d|90d|180d|365d|custom)$
+          default: 30d
+          title: Range
+      - name: start
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Start
+      - name: end
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: End
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students/{student_id}/leetcode/readiness:
+    get:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Get role-based coding-preparation assessment
+      operationId: get_student_leetcode_readiness_api_v1_faculty_students__student_id__leetcode_readiness_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          default: sde
+          title: Role
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students/{student_id}/leetcode/targets:
+    post:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Assign a DSA topic target & optionally create a StudentGoal
+      operationId: create_topic_target_api_v1_faculty_students__student_id__leetcode_targets_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicTargetCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students/{student_id}/leetcode/targets/{target_id}:
+    patch:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Update a DSA topic target
+      operationId: update_topic_target_api_v1_faculty_students__student_id__leetcode_targets__target_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Target Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicTargetUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/faculty/students/{student_id}/leetcode/recommendations/{rec_id}/action:
+    post:
+      tags:
+      - Faculty LeetCode Intelligence
+      summary: Accept, edit, assign as goal, complete, or reject a DSA recommendation
+      operationId: act_on_recommendation_api_v1_faculty_students__student_id__leetcode_recommendations__rec_id__action_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      - name: rec_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Rec Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecommendationAction'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/tenants/public:
     get:
       tags:
@@ -3886,6 +4381,44 @@ components:
       - classes_held
       - classes_attended
       title: FacultyAttendanceUpsert
+    FacultyGoalAssign:
+      properties:
+        student_id:
+          type: string
+          title: Student Id
+        title:
+          type: string
+          maxLength: 180
+          minLength: 2
+          title: Title
+        description:
+          anyOf:
+          - type: string
+            maxLength: 1500
+          - type: 'null'
+          title: Description
+        category:
+          type: string
+          maxLength: 40
+          title: Category
+          default: skill
+        target_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Target Date
+        milestones:
+          items:
+            type: string
+          type: array
+          maxItems: 15
+          title: Milestones
+      type: object
+      required:
+      - student_id
+      - title
+      title: FacultyGoalAssign
     FinalEvaluationRequest:
       properties:
         voice_attempt_ids:
@@ -4254,6 +4787,71 @@ components:
       - title
       - content
       title: KnowledgeIngestRequest
+    ManualSnapshotRequest:
+      properties:
+        leetcode_username:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Leetcode Username
+        total_solved:
+          type: integer
+          maximum: 5000.0
+          minimum: 0.0
+          title: Total Solved
+        easy_solved:
+          type: integer
+          maximum: 3000.0
+          minimum: 0.0
+          title: Easy Solved
+        medium_solved:
+          type: integer
+          maximum: 3000.0
+          minimum: 0.0
+          title: Medium Solved
+        hard_solved:
+          type: integer
+          maximum: 2000.0
+          minimum: 0.0
+          title: Hard Solved
+        contest_rating:
+          anyOf:
+          - type: number
+            maximum: 4500.0
+            minimum: 0.0
+          - type: 'null'
+          title: Contest Rating
+        current_streak:
+          type: integer
+          maximum: 3650.0
+          minimum: 0.0
+          title: Current Streak
+          default: 0
+        longest_streak:
+          type: integer
+          maximum: 3650.0
+          minimum: 0.0
+          title: Longest Streak
+          default: 0
+        topic_counts:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Topic Counts
+        notes:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - total_solved
+      - easy_solved
+      - medium_solved
+      - hard_solved
+      title: ManualSnapshotRequest
     McqAnswerItem:
       properties:
         attempt_id:
@@ -4318,6 +4916,16 @@ components:
       required:
       - action_item
       title: MentorshipActionCreate
+    MentorshipActionUpdate:
+      properties:
+        status:
+          type: string
+          pattern: ^(pending|in_progress|completed)$
+          title: Status
+      type: object
+      required:
+      - status
+      title: MentorshipActionUpdate
     MentorshipSessionCreate:
       properties:
         student_id:
@@ -4645,6 +5253,39 @@ components:
       - answer_snippet
       - rating
       title: QAFeedbackRequest
+    RecommendationAction:
+      properties:
+        action:
+          type: string
+          pattern: ^(accept|reject|complete|edit)$
+          title: Action
+        suggested_target:
+          anyOf:
+          - type: integer
+            maximum: 500.0
+            minimum: 1.0
+          - type: 'null'
+          title: Suggested Target
+        faculty_note:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Faculty Note
+        assign_as_goal:
+          type: boolean
+          title: Assign As Goal
+          default: true
+        due_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Due Date
+      type: object
+      required:
+      - action
+      title: RecommendationAction
     RegisterRequest:
       properties:
         username:
@@ -4830,6 +5471,12 @@ components:
             maxLength: 80
           - type: 'null'
           title: Target Value
+        milestones:
+          items:
+            type: string
+          type: array
+          maxItems: 15
+          title: Milestones
       type: object
       required:
       - title
@@ -4857,6 +5504,36 @@ components:
           title: Evidence Text
       type: object
       title: StudentGoalUpdate
+    StudentMentorshipActionUpdate:
+      properties:
+        status:
+          type: string
+          pattern: ^(pending|in_progress|completed)$
+          title: Status
+      type: object
+      required:
+      - status
+      title: StudentMentorshipActionUpdate
+    StudentMilestoneCreate:
+      properties:
+        title:
+          type: string
+          maxLength: 180
+          minLength: 2
+          title: Title
+      type: object
+      required:
+      - title
+      title: StudentMilestoneCreate
+    StudentMilestoneUpdate:
+      properties:
+        is_completed:
+          type: boolean
+          title: Is Completed
+      type: object
+      required:
+      - is_completed
+      title: StudentMilestoneUpdate
     StudentProfileUpdate:
       properties:
         full_name:
@@ -4997,6 +5674,73 @@ components:
           title: Is Active
       type: object
       title: TenantUpdateRequest
+    TopicTargetCreate:
+      properties:
+        topic_name:
+          type: string
+          maxLength: 80
+          minLength: 2
+          title: Topic Name
+        target_count:
+          type: integer
+          maximum: 500.0
+          minimum: 1.0
+          title: Target Count
+        difficulty_focus:
+          type: string
+          pattern: ^(easy|medium|hard|mixed)$
+          title: Difficulty Focus
+          default: medium
+        comment:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Comment
+        due_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Due Date
+        assign_as_goal:
+          type: boolean
+          title: Assign As Goal
+          default: true
+      type: object
+      required:
+      - topic_name
+      - target_count
+      title: TopicTargetCreate
+    TopicTargetUpdate:
+      properties:
+        target_count:
+          anyOf:
+          - type: integer
+            maximum: 500.0
+            minimum: 1.0
+          - type: 'null'
+          title: Target Count
+        comment:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Comment
+        status:
+          anyOf:
+          - type: string
+            pattern: ^(active|completed|dismissed)$
+          - type: 'null'
+          title: Status
+        due_date:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Due Date
+      type: object
+      title: TopicTargetUpdate
     UpdateProfileRequest:
       properties:
         full_name:
