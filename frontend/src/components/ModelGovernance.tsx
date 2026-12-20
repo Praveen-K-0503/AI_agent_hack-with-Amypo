@@ -217,8 +217,58 @@ export function ModelGovernance() {
         </div>
       </div>
 
+      {/* Performance & Risk Threshold Strip */}
+      {activeModelObj && (
+        <section className="stagger-2 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start pb-6" style={{ borderBottom: "1px solid var(--border)" }}>
+          <div className="lg:col-span-7 space-y-3">
+            <h2 className="text-[14px] font-semibold text-[#122620]">Validation profile</h2>
+            <div className="space-y-2.5">
+              {[
+                { label: "Accuracy", val: activeModelObj.metrics?.accuracy, color: "#0F6B5B" },
+                { label: "F1 score", val: activeModelObj.metrics?.f1, color: "#122620" },
+                { label: "False allow rate", val: activeModelObj.metrics?.false_allow_rate, color: "#B43434" },
+                { label: "False block rate", val: activeModelObj.metrics?.false_block_rate, color: "#B4690E" },
+              ].map((metric) => {
+                const pct = typeof metric.val === "number" ? Math.min(100, Math.max(0, metric.val * 100)) : 0;
+                return (
+                  <div key={metric.label} className="grid grid-cols-[120px_1fr_52px] items-center gap-3 text-[12.5px]">
+                    <span className="text-[#5E706A]">{metric.label}</span>
+                    <div className="h-1.5 rounded-full bg-[#E5DFD3] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-700"
+                        style={{ width: `${pct}%`, background: metric.color }}
+                      />
+                    </div>
+                    <span className="tabular-nums font-medium text-right text-[#122620]">{fmtPct(metric.val)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 space-y-3">
+            <h2 className="text-[14px] font-semibold text-[#122620]">Decision boundaries</h2>
+            <div className="space-y-2 text-[12.5px] text-[#3E524C]">
+              <div className="flex h-2.5 w-full rounded-full overflow-hidden">
+                <div className="bg-[#0F6B5B]" style={{ width: "30%" }} />
+                <div className="bg-[#B4690E]" style={{ width: "20%" }} />
+                <div className="bg-[#B43434]" style={{ width: "50%" }} />
+              </div>
+              <div className="flex justify-between text-[11.5px] text-[#6B7C76] tabular-nums">
+                <span>Allow &lt; 0.30</span>
+                <span>Review 0.30–0.50</span>
+                <span>Block ≥ 0.50</span>
+              </div>
+              <p className="text-[12px] text-[#6B7C76] pt-1">
+                Drift monitoring flags input shifts above <strong>0.10 PSI</strong> (warning) and <strong>0.25 PSI</strong> (critical).
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Versions Table */}
-      <section className="stagger-2 space-y-3">
+      <section className="stagger-3 space-y-3">
         <div className="flex items-baseline justify-between">
           <h2 className="text-[15px] font-semibold text-[#122620]">Versions</h2>
           <span className="text-[12px] text-[#6B7C76]">{models.length} registered</span>

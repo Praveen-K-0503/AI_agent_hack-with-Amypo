@@ -116,6 +116,7 @@ export function SecurityDashboard() {
   const [filterEventType, setFilterEventType] = useState("");
   const [filterAgentId, setFilterAgentId] = useState("");
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+  const [secTab, setSecTab] = useState<"overview" | "incidents" | "audit" | "policies" | "access">("overview");
 
   const showOk = (text: string) => setBanner({ type: "ok", text });
   const showErr = (text: string) => setBanner({ type: "err", text });
@@ -513,6 +514,38 @@ export function SecurityDashboard() {
         </div>
       </div>
 
+      {/* Security Section Sub-Navigation Bar */}
+      <nav
+        className="flex items-center gap-6 overflow-x-auto text-[13.5px]"
+        style={{ borderBottom: "1px solid var(--border)" }}
+        aria-label="Security sections"
+      >
+        {(
+          [
+            { id: "overview", label: "Overview" },
+            { id: "incidents", label: `Incidents (${openIncidents.length})` },
+            { id: "audit", label: "Audit Ledger" },
+            { id: "policies", label: "Policies" },
+            { id: "access", label: "Access & Tenants" },
+          ] as const
+        ).map((tab) => {
+          const active = secTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setSecTab(tab.id)}
+              className="pb-3 whitespace-nowrap font-medium relative transition-colors"
+              style={{ color: active ? "#122620" : "#6B7C76" }}
+            >
+              {tab.label}
+              {active && (
+                <span className="tab-underline-enter absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#0F6B5B]" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Inline Feedback Banner */}
       {banner && (
         <div
@@ -550,7 +583,8 @@ export function SecurityDashboard() {
       )}
 
       {/* Agent Quarantine + Record Integrity Audit */}
-      <div className="grid lg:grid-cols-2 gap-6">
+      {secTab === "overview" && (
+      <div className="page-enter grid lg:grid-cols-2 gap-6">
         {/* Agent Quarantine */}
         <div className="glass-panel rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div>
@@ -780,9 +814,11 @@ export function SecurityDashboard() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Operational Incidents */}
-      <div className="glass-panel rounded-2xl overflow-hidden">
+      {secTab === "incidents" && (
+      <div className="page-enter glass-panel rounded-2xl overflow-hidden">
         <div
           className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
           style={{ borderBottom: "1px solid var(--border)" }}
@@ -957,9 +993,11 @@ export function SecurityDashboard() {
           </div>
         )}
       </div>
+      )}
 
       {/* Security Event Log */}
-      <div className="glass-panel rounded-2xl overflow-hidden">
+      {secTab === "audit" && (
+      <div className="page-enter glass-panel rounded-2xl overflow-hidden">
         <div
           className="px-5 py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
           style={{ borderBottom: "1px solid var(--border)" }}
@@ -1147,6 +1185,7 @@ export function SecurityDashboard() {
           </div>
         )}
       </div>
+      )}
 
       {/* Confirm Lockdown Modal */}
       {confirmLockdown && (
@@ -1352,12 +1391,22 @@ export function SecurityDashboard() {
       )}
 
       {/* Configurable Permission Policy Editor (PS3) */}
-      <PolicyEditor />
+      {secTab === "policies" && (
+        <div className="page-enter">
+          <PolicyEditor />
+        </div>
+      )}
 
-      {/* Admin-only Team & Role Management */}
-      <TeamAccessPanel />
-
-      <TenantManagerPanel />
+      {/* Admin-only Role Access & Multi-College Tenants */}
+      {secTab === "access" && (
+        <div className="page-enter space-y-6">
+          <p className="text-[12.5px] text-[#6B7C76]">
+            Manage platform staff roles and college tenants here. For student and faculty accounts, mentor assignments, and password resets, use the <strong>People</strong> tab.
+          </p>
+          <TeamAccessPanel />
+          <TenantManagerPanel />
+        </div>
+      )}
     </div>
   );
 }
