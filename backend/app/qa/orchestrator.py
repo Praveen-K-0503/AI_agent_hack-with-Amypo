@@ -61,13 +61,19 @@ _DB_WRITE_REQUEST_RE = re.compile(
 )
 
 _OFF_TOPIC_RE = re.compile(
-    r"\b(biriyani|biryani|recipe|how\s+to\s+cook|cook\s+(a|some|the)|ingredients?\s+for|"
-    r"bake\s+a\s+cake|pizza\s+recipe|pasta\s+recipe|curry\s+recipe|make\s+tea|make\s+coffee|"
+    r"\b(biriyani|biryani|recipe|how\s+to\s+cook|how\s+to\s+make\s+(?!a\s+(?:resume|cv|project|portfolio|roadmap|api|app|website|study\s+plan|database))|"
+    r"cook\s+(a|some|the)|ingredients?\s+for|"
+    r"bake\s+a\s+cake|pizza|pasta|curry|dosa|idli|sambar|parotta|fried\s+rice|make\s+tea|make\s+coffee|"
     r"movie\s+review|cricket\s+score|ipl\s+score|football\s+match|betting|horoscope|astrology|"
     r"dating\s+advice|love\s+letter|poem\s+about\s+love|lyrics\s+of|song\s+lyrics|"
     r"stock\s+tip|crypto\s+tip|lottery|celebrity\s+gossip)\b",
     re.I,
 )
+
+
+def is_off_topic_query(text: str) -> bool:
+    """Return True when a query is clearly outside campus, education, tech, and placement scope."""
+    return bool(_OFF_TOPIC_RE.search((text or "").strip()))
 
 _JOKE_RE = re.compile(
     r"\b(tell\s+(me\s+)?a\s+joke|another\s+joke|next\s+joke|one\s+more\s+joke|more\s+jokes?|joke\s+please|funny\s+joke|make\s+me\s+laugh|say\s+something\s+funny|joke)\b",

@@ -1282,11 +1282,13 @@ def multi_agent_chat_stream(
                 is_followup_question,
                 resolve_entity_followup,
             )
+            from app.qa.orchestrator import is_off_topic_query
             conv_state = extract_conversation_state(clean_history)
             ents = extract_thread_entities(clean_history, companies=ctx["companies_data"], students=ctx["students_data"], courses=ctx["courses_data"]) if clean_history else {}
             ent_hit = resolve_entity_followup(question, role, ents, ctx["companies_data"], ctx["students_data"], ctx["courses_data"]) if ents else None
             is_special_structured = (
-                ent_hit is not None
+                is_off_topic_query(question)
+                or ent_hit is not None
                 or is_block_explain_question(question, conv_state)
                 or (conv_state.get("is_diag_context") and is_followup_question(question, conv_state))
             )
