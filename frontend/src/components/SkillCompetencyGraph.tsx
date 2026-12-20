@@ -258,8 +258,8 @@ export function SkillCompetencyGraph({
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const W = 820;
-  const H = compact ? 420 : 500;
+  const W = 860;
+  const H = compact ? 430 : 520;
   const CX = W / 2;
   const CY = H / 2;
 
@@ -333,8 +333,8 @@ export function SkillCompetencyGraph({
     const domainList = Array.from(byDomain.keys());
     const hubsOut: DomainHub[] = [];
     const nodesOut: GraphNode[] = [];
-    const hubRadiusX = compact ? 158 : 185;
-    const hubRadiusY = compact ? 108 : 132;
+    const hubRadiusX = compact ? 150 : 172;
+    const hubRadiusY = compact ? 102 : 118;
 
     domainList.forEach((domain, di) => {
       const group = byDomain.get(domain)!;
@@ -356,8 +356,8 @@ export function SkillCompetencyGraph({
         avgScore,
       });
 
-      const nodeOrbitBase = domainList.length === 1 ? 130 : compact ? 76 : 92;
-      const spread = group.length === 1 ? 0 : Math.min(Math.PI * 1.35, 0.52 * (group.length - 1));
+      const nodeOrbitBase = domainList.length === 1 ? 140 : compact ? 92 : 112;
+      const spread = group.length === 1 ? 0 : Math.min(Math.PI * 1.15, 0.72 * (group.length - 1));
 
       group.forEach((item, gi) => {
         let nx = hx;
@@ -369,10 +369,10 @@ export function SkillCompetencyGraph({
         } else {
           const offset = group.length === 1 ? 0 : -spread / 2 + (gi / (group.length - 1)) * spread;
           const na = angle + offset;
-          const stagger = group.length > 4 && gi % 2 === 1 ? 24 : 0;
+          const stagger = group.length > 3 && gi % 2 === 1 ? 26 : 0;
           const dist = nodeOrbitBase + stagger;
-          nx = Math.max(58, Math.min(W - 58, hx + Math.cos(na) * dist));
-          ny = Math.max(46, Math.min(H - 46, hy + Math.sin(na) * (dist * 0.88)));
+          nx = Math.max(66, Math.min(W - 66, hx + Math.cos(na) * dist));
+          ny = Math.max(52, Math.min(H - 52, hy + Math.sin(na) * (dist * 0.86)));
         }
 
         const r =
@@ -407,15 +407,15 @@ export function SkillCompetencyGraph({
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const dist = Math.hypot(dx, dy) || 0.01;
-          const minDist = a.r + b.r + 32;
+          const minDist = a.r + b.r + 42;
           if (dist < minDist) {
-            const push = (minDist - dist) * 0.35;
+            const push = (minDist - dist) * 0.38;
             const ux = dx / dist;
             const uy = dy / dist;
-            a.x = Math.max(56, Math.min(W - 56, a.x - ux * push));
-            a.y = Math.max(44, Math.min(H - 44, a.y - uy * push));
-            b.x = Math.max(56, Math.min(W - 56, b.x + ux * push));
-            b.y = Math.max(44, Math.min(H - 44, b.y + uy * push));
+            a.x = Math.max(66, Math.min(W - 66, a.x - ux * push));
+            a.y = Math.max(52, Math.min(H - 52, a.y - uy * push));
+            b.x = Math.max(66, Math.min(W - 66, b.x + ux * push));
+            b.y = Math.max(52, Math.min(H - 52, b.y + uy * push));
           }
         }
       }
@@ -542,23 +542,23 @@ export function SkillCompetencyGraph({
         </div>
 
         {/* Summary KPIs */}
-        <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-          <div className="px-2.5 py-1.5 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]">
-            <span className="text-[#6B7B75] mr-1">Index</span>
+        <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 text-[11.5px] shrink-0">
+          <div className="px-3 py-1.5 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3] whitespace-nowrap flex items-center justify-between gap-1.5">
+            <span className="text-[#6B7B75]">Index</span>
             <span className="font-bold text-[#122620]">{stats.competencyIndex}/100</span>
           </div>
-          <div className="px-2.5 py-1.5 rounded-lg bg-[#E3F2EE] border border-[#C5E0D9]">
-            <span className="text-[#0F6B5B] mr-1">Links</span>
+          <div className="px-3 py-1.5 rounded-lg bg-[#E3F2EE] border border-[#C5E0D9] whitespace-nowrap flex items-center justify-between gap-1.5">
+            <span className="text-[#0F6B5B]">Links</span>
             <span className="font-bold text-[#0B5D40]">{stats.synergyCount}</span>
           </div>
-          <div className="px-2.5 py-1.5 rounded-lg bg-[#E3F4ED] border border-[#B7DEC9]">
-            <span className="text-[#0B5D40] mr-1">Goal Match</span>
+          <div className="px-3 py-1.5 rounded-lg bg-[#E3F4ED] border border-[#B7DEC9] whitespace-nowrap flex items-center justify-between gap-1.5">
+            <span className="text-[#0B5D40]">Goal Match</span>
             <span className="font-bold text-[#0B5D40]">{stats.goalReadiness}%</span>
           </div>
           <button
             type="button"
             onClick={() => setShowGaps((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg border text-[11.5px] font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-lg border text-[11.5px] font-medium whitespace-nowrap transition-colors ${
               showGaps
                 ? "bg-[#FBEAEA] border-[#E8C5C5] text-[#962626]"
                 : "bg-white border-[#DDD6C8] text-[#5C6E68] hover:bg-[#FAF8F4]"
@@ -638,6 +638,13 @@ export function SkillCompetencyGraph({
             backgroundSize: "18px 18px",
           }}
         >
+          {!hasAnyRealSkills && showGaps && (
+            <div className="mx-4 mt-3 px-3.5 py-2 rounded-lg bg-white/90 border border-[#E5DFD3] text-[11.5px] text-[#4D5F59] flex items-center justify-between gap-2 shadow-xs">
+              <span>
+                Showing <strong className="text-[#122620]">{careerGoal || "target role"}</strong> readiness gaps — add verified skills or analyze your resume to illuminate your competency links.
+              </span>
+            </div>
+          )}
           {!hasAnyRealSkills && !showGaps ? (
             <div className="py-16 text-center px-6">
               <Network className="w-8 h-8 text-[#9AA6A2] mx-auto mb-2" />
@@ -651,6 +658,10 @@ export function SkillCompetencyGraph({
               role="img"
               aria-label="Connected Skill Intelligence and Competency Graph"
             >
+              {/* Subtle concentric orbit rings for visual structure */}
+              <circle cx={CX} cy={CY} r={120} fill="none" stroke="#E8E2D5" strokeWidth={1} strokeDasharray="3 5" />
+              <circle cx={CX} cy={CY} r={220} fill="none" stroke="#EFEAE0" strokeWidth={1} strokeDasharray="3 6" />
+
               {/* Core -> Domain Hub spokes */}
               {hubs.map((h) => {
                 const dim = selectedDomain !== "all" && selectedDomain !== h.domain;
@@ -694,11 +705,16 @@ export function SkillCompetencyGraph({
                   );
                 }
 
-                // Curved Bezier line for cross-skill synergy edges
+                // Outward-sweeping Bezier curve for cross-skill synergy edges (avoids slicing through hubs)
                 const mx = (p1.x + p2.x) / 2;
                 const my = (p1.y + p2.y) / 2;
-                const curveOffset = e.kind === "gap" ? 14 : -14;
-                const d = `M ${p1.x} ${p1.y} Q ${mx} ${my + curveOffset} ${p2.x} ${p2.y}`;
+                const vx = mx - CX;
+                const vy = my - CY;
+                const vlen = Math.hypot(vx, vy) || 1;
+                const bend = 46;
+                const qx = mx + (vx / vlen) * bend;
+                const qy = my + (vy / vlen) * bend;
+                const d = `M ${p1.x} ${p1.y} Q ${qx} ${qy} ${p2.x} ${p2.y}`;
 
                 return (
                   <path
