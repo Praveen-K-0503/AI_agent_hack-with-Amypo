@@ -14,6 +14,8 @@ import { getApiUrl } from "../config";
 // ── Types ────────────────────────────────────────────────────────────────────
 export interface Operator {
   id: string;
+  tenant_id?: string;
+  tenant_name?: string;
   username: string;
   full_name?: string | null;
   email?: string | null;

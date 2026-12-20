@@ -7,6 +7,7 @@ class Student(Base):
     __tablename__ = "qa_students"
 
     id = Column(String(50), primary_key=True, index=True)  # e.g. STU001
+    tenant_id = Column(String(64), nullable=True, index=True, default="amypo-default")
     name = Column(String(100), nullable=False)
     department = Column(String(100), nullable=False)
     year = Column(Integer, default=4)
@@ -61,6 +62,7 @@ class KnowledgeChunk(Base):
     __tablename__ = "qa_knowledge_chunks"
 
     record_id = Column(String(50), primary_key=True, index=True)  # e.g. DOC-ATTENDANCE-01
+    tenant_id = Column(String(64), nullable=True, index=True, default="amypo-default")
     title = Column(String(200), nullable=False)
     category = Column(String(50), nullable=False)  # policy, faq, syllabus, placement_rules
     content = Column(Text, nullable=False)

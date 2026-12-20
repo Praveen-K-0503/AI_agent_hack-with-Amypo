@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { TeamAccessPanel } from "./TeamAccessPanel";
 import { PolicyEditor } from "./PolicyEditor";
+import { TenantManagerPanel } from "./TenantManagerPanel";
 import { useSecurity } from "../hooks/useSecurity";
 import type { SecurityEventItem, VerifyReport } from "../hooks/useSecurity";
 import { useIncidents } from "../hooks/useIncidents";
@@ -1413,6 +1414,8 @@ export function SecurityDashboard() {
 
       {/* Admin-only Team & Role Management */}
       <TeamAccessPanel />
+
+      <TenantManagerPanel />
     </div>
   );
 }

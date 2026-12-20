@@ -595,6 +595,12 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   };
 
   const setMessageFeedback = (msgId: string, fb: "up" | "down") => {
+    const msgs = activeThread.messages;
+    const idx = msgs.findIndex((m) => m.id === msgId);
+    const targetMsg = idx >= 0 ? msgs[idx] : null;
+    const prevUserMsg = idx > 0 ? [...msgs.slice(0, idx)].reverse().find((m) => m.role === "user") : null;
+    const togglingOff = targetMsg?.feedback === fb;
+
     setThreads((prev) =>
       prev.map((t) =>
         t.id === activeThread.id
@@ -607,6 +613,17 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
           : t
       )
     );
+
+    if (!togglingOff && targetMsg && prevUserMsg) {
+      axios
+        .post(getApiUrl("/api/v1/qa/feedback"), {
+          question: prevUserMsg.content.slice(0, 1000),
+          answer_snippet: targetMsg.content.slice(0, 2000),
+          rating: fb,
+          confidence: typeof targetMsg.confidence === "number" ? targetMsg.confidence : undefined,
+        })
+        .catch(() => {});
+    }
   };
 
   const copyMessage = (id: string, text: string) => {

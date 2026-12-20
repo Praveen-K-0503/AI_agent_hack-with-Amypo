@@ -645,10 +645,11 @@ def _load_qa_runtime_context(db: Session, operator: Operator) -> dict:
 
     user_role = (operator.role or "student").lower()
     user_id = operator.id
+    user_tenant_id = operator.tenant_id or "amypo-default"
     user_name = (operator.full_name or operator.username).strip()
     user_department = operator.department
 
-    hit, db_chunks = app_cache.get("qa:db_chunks")
+    hit, db_chunks = app_cache.get(f"qa:db_chunks:{user_tenant_id}")
     if not hit:
         db_chunks = [
             {
@@ -657,9 +658,11 @@ def _load_qa_runtime_context(db: Session, operator: Operator) -> dict:
                 "category": c.category,
                 "content": c.content,
             }
-            for c in db.query(KnowledgeChunk).all()
+            for c in db.query(KnowledgeChunk)
+            .filter((KnowledgeChunk.tenant_id == user_tenant_id) | (KnowledgeChunk.tenant_id.is_(None)) | (KnowledgeChunk.tenant_id == "amypo-default"))
+            .all()
         ]
-        app_cache.set("qa:db_chunks", db_chunks, ttl_seconds=60.0)
+        app_cache.set(f"qa:db_chunks:{user_tenant_id}", db_chunks, ttl_seconds=60.0)
 
     s_hit, all_students = app_cache.get("placement:students")
     if not s_hit:
@@ -698,9 +701,17 @@ def _load_qa_runtime_context(db: Session, operator: Operator) -> dict:
         ]
         app_cache.set("placement:companies", companies_data, ttl_seconds=120.0)
 
-    f_hit, faculty_data = app_cache.get("directory:faculty")
+    f_hit, faculty_data = app_cache.get(f"directory:faculty:{user_tenant_id}")
     if not f_hit:
-        fac_rows = db.query(Operator).filter(Operator.role == "faculty", Operator.is_active == True).all()  # noqa: E712
+        fac_rows = (
+            db.query(Operator)
+            .filter(
+                Operator.role == "faculty",
+                Operator.is_active == True,  # noqa: E712
+                Operator.tenant_id == user_tenant_id,
+            )
+            .all()
+        )
         faculty_data = [
             {
                 "username": f.username,
@@ -711,7 +722,7 @@ def _load_qa_runtime_context(db: Session, operator: Operator) -> dict:
             }
             for f in fac_rows
         ]
-        app_cache.set("directory:faculty", faculty_data, ttl_seconds=60.0)
+        app_cache.set(f"directory:faculty:{user_tenant_id}", faculty_data, ttl_seconds=60.0)
 
     cr_hit, courses_data = app_cache.get("placement:gap_courses")
     if not cr_hit:
@@ -856,6 +867,7 @@ def _load_qa_runtime_context(db: Session, operator: Operator) -> dict:
     return {
         "user_role": user_role,
         "user_id": user_id,
+        "tenant_id": user_tenant_id,
         "user_name": user_name,
         "user_department": user_department,
         "db_chunks": db_chunks,
@@ -878,9 +890,16 @@ def multi_agent_chat(
     operator: Operator = Depends(require_permission("qa:ask")),
 ):
     from app.qa.orchestrator import get_orchestrator
+    from app.qa.semantic_cache import qa_semantic_cache
+
+    tid = operator.tenant_id or "amypo-default"
+    role = (operator.role or "student").lower()
+    cached_reply = qa_semantic_cache.get(tid, role, body.question)
+    if cached_reply is not None:
+        return cached_reply
 
     ctx = _load_qa_runtime_context(db, operator)
-    return get_orchestrator().run(
+    result = get_orchestrator().run(
         body.question,
         db_chunks=ctx["db_chunks"],
         top_k=3,
@@ -899,6 +918,8 @@ def multi_agent_chat(
         user_mcq_summary=ctx["user_mcq_summary"],
         my_academic_context=ctx["my_academic_context"],
     )
+    qa_semantic_cache.set(tid, role, body.question, result)
+    return result
 
 
 @router.get("/qa/history", summary="Retrieve previously logged student & operator Q&A queries (privacy-scoped)")
@@ -908,8 +929,13 @@ def get_qa_query_history(
     operator: Operator = Depends(require_permission("qa:ask")),
 ):
     caller_role = (operator.role or "student").lower()
+    caller_tid = operator.tenant_id or "amypo-default"
     q = db.query(ActionLog).filter(ActionLog.action == "query_database")
-    if caller_role not in ("admin", "security_analyst", "faculty", "placement_officer"):
+    if caller_role == "admin":
+        pass
+    elif caller_role in ("security_analyst", "faculty", "placement_officer"):
+        q = q.filter(ActionLog.tenant_id == caller_tid)
+    else:
         q = q.filter(ActionLog.requested_by_operator_id == operator.id)
 
     total = q.count()

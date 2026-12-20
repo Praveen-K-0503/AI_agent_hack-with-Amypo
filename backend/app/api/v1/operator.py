@@ -45,6 +45,7 @@ class RegisterRequest(BaseModel):
     department: str = ""
     phone: str = ""
     account_type: str = "student"  # self-registration allows only 'student' or 'faculty'
+    tenant_id: str = "amypo-default"
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -165,7 +166,14 @@ async def register_operator(
     if role not in ("student", "faculty"):
         role = "student"
 
+    # Resolve active college tenant (defaults to amypo-default)
+    from app.models import Tenant
+    req_tid = (body.tenant_id or "amypo-default").strip().lower()
+    tenant = db.query(Tenant).filter(Tenant.id == req_tid, Tenant.is_active == True).first()  # noqa: E712
+    resolved_tid = tenant.id if tenant else "amypo-default"
+
     new_op = Operator(
+        tenant_id=resolved_tid,
         username=username,
         password_hash=hash_password(body.password),
         full_name=full_name,
@@ -192,6 +200,7 @@ async def register_operator(
     logger.info("New operator registered: %s (role=%s)", new_op.username, role)
     return {
         "id": new_op.id,
+        "tenant_id": new_op.tenant_id or "amypo-default",
         "username": new_op.username,
         "full_name": new_op.full_name,
         "email": new_op.email,
@@ -302,6 +311,7 @@ async def login_operator(
         permissions=perms,
         operator={
             "id": operator.id,
+            "tenant_id": operator.tenant_id or "amypo-default",
             "username": operator.username,
             "full_name": operator.full_name,
             "email": operator.email,
@@ -405,6 +415,7 @@ async def refresh_operator_token(
         permissions=perms,
         operator={
             "id": operator.id,
+            "tenant_id": operator.tenant_id or "amypo-default",
             "username": operator.username,
             "full_name": operator.full_name,
             "email": operator.email,
@@ -592,9 +603,17 @@ async def reset_password(
 
 # ── Profile ───────────────────────────────────────────────────────────────────
 @router.get("/me")
-async def get_operator_me(current_operator: Operator = Depends(get_current_operator)):
+async def get_operator_me(
+    db: Session = Depends(get_db),
+    current_operator: Operator = Depends(get_current_operator),
+):
+    from app.models import Tenant
+    tid = current_operator.tenant_id or "amypo-default"
+    t = db.query(Tenant).filter(Tenant.id == tid).first()
     return {
         "id": current_operator.id,
+        "tenant_id": tid,
+        "tenant_name": t.name if t else "AMYPO Institute of Technology",
         "username": current_operator.username,
         "full_name": current_operator.full_name,
         "email": current_operator.email,

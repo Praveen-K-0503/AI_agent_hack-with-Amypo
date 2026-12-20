@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Eye,
   EyeOff,
@@ -31,6 +31,8 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
   const [department, setDepartment] = useState("");
   const [phone, setPhone] = useState("");
   const [accountType, setAccountType] = useState<"student" | "faculty">("student");
+  const [tenantId, setTenantId] = useState("amypo-default");
+  const [colleges, setColleges] = useState<{ id: string; name: string; domain?: string | null }[]>([]);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
@@ -42,6 +44,18 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
     setError("");
     setSuccess("");
   };
+
+  useEffect(() => {
+    fetch(getApiUrl("/api/v1/tenants/public"))
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setColleges(list);
+          setTenantId((cur) => cur || list[0].id);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const switchTab = (next: "login" | "register") => {
     setTab(next);
@@ -192,6 +206,7 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
           department: cleanDept,
           phone: cleanPhone,
           account_type: accountType,
+          tenant_id: tenantId,
         }),
         signal: AbortSignal.timeout(8000),
       });
@@ -598,6 +613,26 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
                     })}
                   </div>
                 </div>
+
+                {colleges.length > 0 && (
+                  <div>
+                    <label htmlFor="amypo-college" className="block text-[12.5px] font-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
+                      College / Institution
+                    </label>
+                    <select
+                      id="amypo-college"
+                      value={tenantId}
+                      onChange={(e) => setTenantId(e.target.value)}
+                      className="input-field h-10 bg-white"
+                    >
+                      {colleges.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}{c.domain ? ` (${c.domain})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>

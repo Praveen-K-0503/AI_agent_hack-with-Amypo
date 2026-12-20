@@ -5,10 +5,46 @@ from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 
+class Tenant(Base):
+    """Multi-college SaaS tenant registry for strict institutional data isolation."""
+    __tablename__ = "tenants"
+
+    id = Column(String(64), primary_key=True, index=True)  # slug id, e.g. "amypo-default"
+    slug = Column(String(64), unique=True, index=True, nullable=False)
+    name = Column(String(160), nullable=False)
+    domain = Column(String(120), nullable=True, index=True)
+    plan = Column(String(30), nullable=False, default="enterprise")  # starter, pro, enterprise
+    max_students = Column(Integer, nullable=False, default=1000)
+    is_active = Column(Boolean, default=True, nullable=False)
+    settings_json = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class QAFeedback(Base):
+    """Continuous AI fine-tuning feedback flywheel (thumbs up/down + comments for LoRA export)."""
+    __tablename__ = "qa_feedback"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id = Column(String(64), ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True, default="amypo-default")
+    operator_id = Column(String, ForeignKey("operators.id", ondelete="SET NULL"), nullable=True, index=True)
+    question = Column(String, nullable=False)
+    answer_snippet = Column(String, nullable=False)
+    intent = Column(String(60), nullable=True, index=True)
+    confidence = Column(String(16), nullable=True)
+    rating = Column(String(8), nullable=False, index=True)  # "up" | "down"
+    comment = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    __table_args__ = (
+        CheckConstraint("rating IN ('up', 'down')", name="ck_qa_feedback_rating"),
+    )
+
+
 class Agent(Base):
     __tablename__ = "agents"
 
     id = Column(String, primary_key=True, index=True)
+    tenant_id = Column(String(64), nullable=True, index=True, default="amypo-default")
     name = Column(String, nullable=False)
     role = Column(String, nullable=False)
     # DEPRECATED: Phase 2 api_key_hash. Use AgentCredential table for Phase 3+.
@@ -37,6 +73,7 @@ class Operator(Base):
     __tablename__ = "operators"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id = Column(String(64), nullable=True, index=True, default="amypo-default")
     username = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
@@ -90,6 +127,7 @@ class ActionLog(Base):
     __tablename__ = "action_logs"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id = Column(String(64), nullable=True, index=True, default="amypo-default")
     agent_id = Column(String, ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
     action = Column(String, nullable=False)
     parameters = Column(JSON, nullable=False)
@@ -200,6 +238,7 @@ class Incident(Base):
     __tablename__ = "incidents"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id = Column(String(64), nullable=True, index=True, default="amypo-default")
     incident_id = Column(String, unique=True, index=True, nullable=False)
     title = Column(String, nullable=False)
     description = Column(String, nullable=False)

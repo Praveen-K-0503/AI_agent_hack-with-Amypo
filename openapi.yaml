@@ -1019,7 +1019,7 @@ paths:
     post:
       summary: Evaluate Action
       description: "Core firewall evaluation endpoint.\n\nPipeline order (Phase 2):\n\
-        \    1. Authentication (X-Agent-Key validation) ← NEW\n    2. Rate limiting\
+        \    1. Authentication (X-Agent-Key validation) \u2190 NEW\n    2. Rate limiting\
         \ (Redis counter)\n    3. Agent DB get-or-create\n    4. ML Risk Engine (SentenceTransformer\
         \ + XGBoost)\n    5. Policy Engine (RBAC)\n    6. PostgreSQL persistence\n\
         \    7. WebSocket broadcast (if human approval required)\n\nAUTH_ENABLED=true:\n\
@@ -1161,10 +1161,12 @@ paths:
     get:
       tags:
       - Question Answering & Placement
-      summary: Get all AMYPO students (real live accounts + cohort records)
-      description: Returns unified directory of students with GPA, attendance, verified
-        skills, and coding scores. Real student edits propagate automatically.
+      summary: Get AMYPO students (strictly role- and class-scoped)
+      description: Admins/Placement Officers see all students; Faculty see assigned/department
+        class; Students see only their own record.
       operationId: get_students_api_v1_placement_students_get
+      security:
+      - OAuth2PasswordBearer: []
       parameters:
       - name: sync
         in: query
@@ -1200,6 +1202,8 @@ paths:
           content:
             application/json:
               schema: {}
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/placement/companies:
     get:
       tags:
@@ -1222,23 +1226,25 @@ paths:
       description: 'Formula: Eligibility = (Normalized GPA * 0.40) + (Skills Match
         % * 0.60). Recommends gap courses if < 60%.'
       operationId: match_placement_api_v1_placement_match_get
+      security:
+      - OAuth2PasswordBearer: []
       parameters:
       - name: student_id
         in: query
         required: true
         schema:
           type: string
-          description: Student ID e.g. STU001
+          description: Student ID (for example STU001)
           title: Student Id
-        description: Student ID e.g. STU001
+        description: Student ID (for example STU001)
       - name: company_id
         in: query
         required: true
         schema:
           type: string
-          description: Company ID e.g. CMP001
+          description: Company ID (for example CMP001)
           title: Company Id
-        description: Company ID e.g. CMP001
+        description: Company ID (for example CMP001)
       responses:
         '200':
           description: Successful Response
@@ -1273,6 +1279,8 @@ paths:
       - Question Answering & Placement
       summary: Rank top suitable students for a company role
       operationId: recommend_students_for_company_api_v1_placement_company__company_id__recommendations_get
+      security:
+      - OAuth2PasswordBearer: []
       parameters:
       - name: company_id
         in: path
@@ -1313,6 +1321,8 @@ paths:
           content:
             application/json:
               schema: {}
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/qa/ingest:
     post:
       tags:
@@ -1337,12 +1347,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/qa/documents/{record_id}:
     delete:
       tags:
       - Question Answering & Placement
       summary: Remove an indexed document from the knowledge base
       operationId: delete_knowledge_document_api_v1_qa_documents__record_id__delete
+      security:
+      - OAuth2PasswordBearer: []
       parameters:
       - name: record_id
         in: path
@@ -1378,23 +1392,15 @@ paths:
     post:
       tags:
       - Question Answering & Placement
-      summary: Run the role-aware 5-agent Hybrid RAG pipeline with full agent trace
+      summary: Run the role- & class-scoped 9-agent Hybrid RAG pipeline with full
+        agent trace
       operationId: multi_agent_chat_api_v1_qa_chat_post
-      parameters:
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
       requestBody:
-        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/AskRequest'
+        required: true
       responses:
         '200':
           description: Successful Response
@@ -1407,12 +1413,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/qa/history:
     get:
       tags:
       - Question Answering & Placement
       summary: Retrieve previously logged student & operator Q&A queries (privacy-scoped)
       operationId: get_qa_query_history_api_v1_qa_history_get
+      security:
+      - OAuth2PasswordBearer: []
       parameters:
       - name: limit
         in: query
@@ -1423,14 +1433,6 @@ paths:
           minimum: 1
           default: 25
           title: Limit
-      - name: authorization
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Authorization
       responses:
         '200':
           description: Successful Response
@@ -2537,7 +2539,7 @@ paths:
     get:
       tags:
       - Faculty Portal
-      summary: Unified Student 360° intelligence profile (assigned students only)
+      summary: "Unified Student 360\xB0 intelligence profile (assigned students only)"
       operationId: get_student_360_api_v1_faculty_students__student_id__360_get
       security:
       - OAuth2PasswordBearer: []
@@ -3004,6 +3006,215 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - OAuth2PasswordBearer: []
+  /api/v1/tenants/public:
+    get:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: List active colleges for registration selector
+      operationId: list_public_tenants_api_v1_tenants_public_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/v1/tenants/current:
+    get:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: Get caller's active college tenant, quota usage & cache stats
+      operationId: get_current_tenant_api_v1_tenants_current_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/tenants/:
+    get:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: 'Admin: List all onboarded colleges with live usage counts'
+      operationId: list_all_tenants_api_v1_tenants__get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: 'Admin: Onboard a new college tenant'
+      operationId: create_tenant_api_v1_tenants__post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantCreateRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/tenants/{tenant_id}:
+    patch:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: 'Admin: Update college plan, quota, or active status'
+      operationId: update_tenant_api_v1_tenants__tenant_id__patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Tenant Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/privacy/export-my-data:
+    get:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: 'DPDP/GDPR: Export all personal data owned by the signed-in user'
+      operationId: export_my_data_api_v1_privacy_export_my_data_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/privacy/delete-my-account:
+    post:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: 'DPDP/GDPR: Password-verified self-service account erasure'
+      operationId: delete_my_account_api_v1_privacy_delete_my_account_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountDeleteRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/qa/feedback:
+    post:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: Record user thumbs-up/down rating for AI fine-tuning
+      operationId: submit_qa_feedback_api_v1_qa_feedback_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAFeedbackRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/qa/feedback/stats:
+    get:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: 'Admin/Faculty: View AI answer satisfaction & tuning priorities'
+      operationId: get_qa_feedback_stats_api_v1_qa_feedback_stats_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/qa/feedback/export-jsonl:
+    get:
+      tags:
+      - Multi-College SaaS, Privacy & AI Feedback
+      summary: 'Admin: Export curated LoRA fine-tuning dataset (JSONL)'
+      operationId: export_qa_feedback_jsonl_api_v1_qa_feedback_export_jsonl_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: rating
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^(up|down|all)$
+          - type: 'null'
+          default: up
+          title: Rating
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /:
     get:
       tags:
@@ -3068,6 +3279,21 @@ components:
       - subject_code
       - subject_name
       title: AcademicRecordCreate
+    AccountDeleteRequest:
+      properties:
+        password:
+          type: string
+          minLength: 1
+          title: Password
+        confirmation:
+          type: string
+          title: Confirmation
+          description: Must equal 'DELETE'
+      type: object
+      required:
+      - password
+      - confirmation
+      title: AccountDeleteRequest
     ActionEvaluationRequest:
       properties:
         agent_id:
@@ -3196,8 +3422,8 @@ components:
         api_key:
           type: string
           title: Api Key
-          description: Plaintext API key — shown ONCE. Store it securely. Pass it
-            in X-Agent-Key header.
+          description: "Plaintext API key \u2014 shown ONCE. Store it securely. Pass\
+            \ it in X-Agent-Key header."
         message:
           type: string
           title: Message
@@ -4232,6 +4458,45 @@ components:
           title: Notes
       type: object
       title: PolicyUpdateRequest
+    QAFeedbackRequest:
+      properties:
+        question:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Question
+        answer_snippet:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Answer Snippet
+        rating:
+          type: string
+          pattern: ^(up|down)$
+          title: Rating
+        intent:
+          anyOf:
+          - type: string
+            maxLength: 60
+          - type: 'null'
+          title: Intent
+        confidence:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Confidence
+        comment:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Comment
+      type: object
+      required:
+      - question
+      - answer_snippet
+      - rating
+      title: QAFeedbackRequest
     RegisterRequest:
       properties:
         username:
@@ -4260,6 +4525,10 @@ components:
           type: string
           title: Account Type
           default: student
+        tenant_id:
+          type: string
+          title: Tenant Id
+          default: amypo-default
       type: object
       required:
       - username
@@ -4502,6 +4771,73 @@ components:
           title: Bio
       type: object
       title: StudentProfileUpdate
+    TenantCreateRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 160
+          minLength: 3
+          title: Name
+        slug:
+          type: string
+          maxLength: 64
+          minLength: 3
+          title: Slug
+        domain:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Domain
+        plan:
+          type: string
+          title: Plan
+          default: pro
+        max_students:
+          type: integer
+          maximum: 200000.0
+          minimum: 10.0
+          title: Max Students
+          default: 1000
+      type: object
+      required:
+      - name
+      - slug
+      title: TenantCreateRequest
+    TenantUpdateRequest:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 160
+            minLength: 3
+          - type: 'null'
+          title: Name
+        domain:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Domain
+        plan:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Plan
+        max_students:
+          anyOf:
+          - type: integer
+            maximum: 200000.0
+            minimum: 10.0
+          - type: 'null'
+          title: Max Students
+        is_active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Is Active
+      type: object
+      title: TenantUpdateRequest
     UpdateProfileRequest:
       properties:
         full_name:

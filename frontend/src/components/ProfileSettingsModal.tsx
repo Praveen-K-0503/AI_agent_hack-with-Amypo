@@ -3,18 +3,21 @@ import axios from "axios";
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   KeyRound,
   Laptop,
   LogOut,
+  ShieldCheck,
+  Trash2,
   User,
   X,
 } from "lucide-react";
 import { getApiUrl } from "../config";
 import { useAuth, type Operator } from "../context/AuthContext";
 
-type SettingsTab = "profile" | "password" | "sessions";
+type SettingsTab = "profile" | "password" | "sessions" | "privacy";
 
 interface SessionItem {
   id: string;
@@ -57,6 +60,8 @@ export function ProfileSettingsModal({
 
   // Shared UI state
   const [saving, setSaving] = useState(false);
+  const [deletePwd, setDeletePwd] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
@@ -251,6 +256,7 @@ export function ProfileSettingsModal({
               { id: "profile", label: "Profile", icon: User },
               { id: "password", label: "Password", icon: KeyRound },
               { id: "sessions", label: "Active sessions", icon: Laptop },
+              { id: "privacy", label: "Privacy & data", icon: ShieldCheck },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -504,6 +510,94 @@ export function ProfileSettingsModal({
                   Done
                 </button>
               </div>
+            </div>
+          )}
+
+          {tab === "privacy" && (
+            <div className="space-y-4">
+              <div className="rounded-xl p-4 bg-[#FAF8F4] border border-[#E6E0D4] space-y-2">
+                <div className="text-[13px] font-semibold text-[#122620]">Institution &amp; Data Isolation</div>
+                <p className="text-[12px] text-[#5E706A]">
+                  Signed in under <strong>{operator?.tenant_name || "AMYPO Institute of Technology"}</strong>.
+                  Your marks, attendance, chat history, and resumes are strictly isolated to your account and institution.
+                </p>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    setBanner(null);
+                    try {
+                      const res = await axios.get(getApiUrl("/api/v1/privacy/export-my-data"));
+                      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: "application/json" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `amypo_my_data_${operator?.username || "account"}.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      setBanner({ type: "success", text: "Your personal data export has been downloaded." });
+                    } catch {
+                      setBanner({ type: "error", text: "Unable to export personal data." });
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[12.5px] font-semibold bg-[#E3F2EE] text-[#0F6B5B] hover:bg-[#D2EAE3] transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download my data (JSON)</span>
+                </button>
+              </div>
+
+              {operator?.role !== "admin" && (
+                <div className="rounded-xl p-4 bg-[#FBEAEA] border border-[#EBC2C2] space-y-2.5">
+                  <div className="text-[13px] font-semibold text-[#962626] flex items-center gap-1.5">
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Erase &amp; Deactivate Account (DPDP / GDPR)</span>
+                  </div>
+                  <p className="text-[11.5px] text-[#7A2323]">
+                    Permanently anonymizes your name, email, and phone and revokes all active sessions.
+                  </p>
+                  <input
+                    type="password"
+                    value={deletePwd}
+                    onChange={(e) => setDeletePwd(e.target.value)}
+                    placeholder="Enter current password"
+                    className="input-field h-9 bg-white text-[12.5px]"
+                  />
+                  <input
+                    type="text"
+                    value={deleteConfirm}
+                    onChange={(e) => setDeleteConfirm(e.target.value)}
+                    placeholder="Type DELETE to confirm"
+                    className="input-field h-9 bg-white text-[12.5px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={saving || deleteConfirm.trim().toUpperCase() !== "DELETE" || !deletePwd}
+                    onClick={async () => {
+                      setSaving(true);
+                      setBanner(null);
+                      try {
+                        await axios.post(getApiUrl("/api/v1/privacy/delete-my-account"), {
+                          password: deletePwd,
+                          confirmation: deleteConfirm,
+                        });
+                        setBanner({ type: "success", text: "Account anonymized. Signing out…" });
+                        setTimeout(() => window.location.reload(), 1200);
+                      } catch (err: any) {
+                        setBanner({ type: "error", text: err?.response?.data?.detail || "Account erasure failed." });
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg text-[12.5px] font-semibold bg-[#962626] text-white disabled:opacity-40"
+                  >
+                    Erase my account
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

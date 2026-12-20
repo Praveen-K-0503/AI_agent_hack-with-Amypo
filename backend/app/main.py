@@ -307,8 +307,18 @@ def _migrate_security_upgrade_tables():
     is_sqlite = engine.dialect.name == "sqlite"
 
     table_columns = {
-        "operators": [("is_active", "BOOLEAN DEFAULT 1 NOT NULL", "BOOLEAN DEFAULT TRUE NOT NULL")],
-        "action_logs": [("requested_by_operator_id", "VARCHAR", "VARCHAR")],
+        "operators": [
+            ("is_active", "BOOLEAN DEFAULT 1 NOT NULL", "BOOLEAN DEFAULT TRUE NOT NULL"),
+            ("tenant_id", "VARCHAR(64) DEFAULT 'amypo-default'", "VARCHAR(64) DEFAULT 'amypo-default'"),
+        ],
+        "agents": [("tenant_id", "VARCHAR(64) DEFAULT 'amypo-default'", "VARCHAR(64) DEFAULT 'amypo-default'")],
+        "action_logs": [
+            ("requested_by_operator_id", "VARCHAR", "VARCHAR"),
+            ("tenant_id", "VARCHAR(64) DEFAULT 'amypo-default'", "VARCHAR(64) DEFAULT 'amypo-default'"),
+        ],
+        "incidents": [("tenant_id", "VARCHAR(64) DEFAULT 'amypo-default'", "VARCHAR(64) DEFAULT 'amypo-default'")],
+        "qa_students": [("tenant_id", "VARCHAR(64) DEFAULT 'amypo-default'", "VARCHAR(64) DEFAULT 'amypo-default'")],
+        "qa_knowledge_chunks": [("tenant_id", "VARCHAR(64) DEFAULT 'amypo-default'", "VARCHAR(64) DEFAULT 'amypo-default'")],
         "pending_approvals": [
             ("reviewed_by", "VARCHAR", "VARCHAR"),
             ("reviewed_by_id", "VARCHAR", "VARCHAR"),
@@ -359,6 +369,24 @@ async def lifespan(app: FastAPI):
     # 2. Apply indexes and constraints to pre-existing tables
     _apply_idempotent_migrations()
     _migrate_security_upgrade_tables()
+
+    # 2b. Seed default multi-college SaaS tenant idempotently
+    try:
+        from app.models import Tenant
+        with next(get_db()) as t_db:
+            if not t_db.query(Tenant).filter(Tenant.id == "amypo-default").first():
+                t_db.add(Tenant(
+                    id="amypo-default",
+                    slug="amypo-default",
+                    name="AMYPO Institute of Technology",
+                    domain="amypo.edu",
+                    plan="enterprise",
+                    max_students=5000,
+                    is_active=True,
+                ))
+                t_db.commit()
+    except Exception as t_err:
+        print(f"[AMYPO] Warning seeding default tenant: {t_err}")
     
     # 3. Seed default admin operator
     if settings.AUTH_ENABLED and not settings.INITIAL_ADMIN_PASSWORD:
@@ -483,6 +511,8 @@ app.include_router(student_router, prefix="/api/v1")
 app.include_router(faculty_router, prefix="/api/v1")
 from app.api.v1.faculty import router as faculty_portal_router
 app.include_router(faculty_portal_router, prefix="/api/v1")
+from app.api.v1.tenants import router as tenants_router
+app.include_router(tenants_router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Root"])
