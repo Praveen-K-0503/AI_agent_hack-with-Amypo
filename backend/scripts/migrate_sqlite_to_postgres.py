@@ -40,13 +40,15 @@ from app.core.config import normalize_database_url, settings
 from app.core.database import Base
 import app.models  # noqa: F401
 import app.qa.models  # noqa: F401
+import app.student_models  # noqa: F401
+import app.faculty_models  # noqa: F401
 
 # Strict FK dependency order (parents before children)
 TABLE_ORDER: List[str] = [
+    "tenants",
     "agents",
     "agent_credentials",
     "operators",
-    "refresh_sessions",
     "action_logs",
     "pending_approvals",
     "policies",
@@ -59,6 +61,18 @@ TABLE_ORDER: List[str] = [
     "qa_companies",
     "qa_course_catalog",
     "qa_knowledge_chunks",
+    "qa_feedback",
+    "chat_sessions",
+    "chat_messages",
+    "student_profiles",
+    "faculty_student_assignments",
+    "student_early_warnings",
+    "student_learning_roadmaps",
+    "student_learning_progress",
+    "student_mcq_history",
+    "student_mock_interview_attempts",
+    "student_notifications",
+    "student_resumes",
 ]
 
 
@@ -117,6 +131,7 @@ def migrate(source_url: str, target_url: str, dry_run: bool = False) -> Tuple[bo
             raise ValueError("Source and target database URLs must be different.")
 
         target_engine = _make_engine(norm_target)
+        Base.metadata.create_all(bind=target_engine)
         is_pg = norm_target.startswith("postgresql")
         is_sq = norm_target.startswith("sqlite")
 
@@ -167,6 +182,11 @@ def migrate(source_url: str, target_url: str, dry_run: bool = False) -> Tuple[bo
                 dst_conn.execute(p_stmt, placeholder_rows)
                 print(f"  [FIX] agents                   ensured {len(placeholder_rows)} referenced FK record(s): {sorted(orphan_agent_ids)}")
 
+            op_id_map: dict[str, str] = {}
+            valid_dst_op_ids: set[str] = set()
+            valid_dst_roadmap_ids: set[str] = set()
+            op_fk_cols = ("operator_id", "faculty_id", "student_id", "requested_by_operator_id")
+
             for name in TABLE_ORDER:
                 if src_counts[name] <= 0:
                     copied[name] = 0
@@ -174,6 +194,32 @@ def migrate(source_url: str, target_url: str, dry_run: bool = False) -> Tuple[bo
 
                 table = Base.metadata.tables[name]
                 rows = [dict(r._mapping) for r in src_conn.execute(select(table)).fetchall()]
+
+                if name != "operators" and valid_dst_op_ids:
+                    filtered_rows = []
+                    for row in rows:
+                        skip_row = False
+                        for fk_col in op_fk_cols:
+                            if fk_col in row and row[fk_col] is not None:
+                                if row[fk_col] in op_id_map:
+                                    row[fk_col] = op_id_map[row[fk_col]]
+                                if row[fk_col] not in valid_dst_op_ids:
+                                    if table.c[fk_col].nullable:
+                                        row[fk_col] = None
+                                    else:
+                                        skip_row = True
+                                        break
+                        if not skip_row and name == "student_learning_progress" and valid_dst_roadmap_ids:
+                            if row.get("roadmap_id") not in valid_dst_roadmap_ids:
+                                skip_row = True
+                        if not skip_row:
+                            filtered_rows.append(row)
+                    rows = filtered_rows
+
+                if not rows:
+                    copied[name] = 0
+                    print(f"  [SKIP] {name:<23} 0 valid row(s)")
+                    continue
 
                 # Idempotent insert: skip any row whose PK / unique constraint already exists
                 if is_pg:
@@ -186,6 +232,22 @@ def migrate(source_url: str, target_url: str, dry_run: bool = False) -> Tuple[bo
                 dst_conn.execute(stmt, rows)
                 copied[name] = len(rows)
                 print(f"  [OK] {name:<24} processed {len(rows)} row(s)")
+
+                if name == "operators":
+                    dst_ops = dst_conn.execute(select(table.c.id, table.c.username)).fetchall()
+                    valid_dst_op_ids = {oid for oid, _ in dst_ops}
+                    dst_by_user = {u: oid for oid, u in dst_ops}
+                    op_id_map = {
+                        r["id"]: dst_by_user[r["username"]]
+                        for r in rows
+                        if r.get("username") in dst_by_user and r["id"] != dst_by_user[r["username"]]
+                    }
+                    if op_id_map:
+                        print(f"  [MAP] operators               remapped {len(op_id_map)} existing username ID(s)")
+                elif name == "student_learning_roadmaps":
+                    valid_dst_roadmap_ids = {
+                        r[0] for r in dst_conn.execute(select(table.c.id)).fetchall()
+                    }
 
         # Post-migration verification
         with target_engine.connect() as dst_conn:
