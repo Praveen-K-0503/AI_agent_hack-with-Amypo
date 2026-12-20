@@ -302,7 +302,7 @@ export function AdminPeoplePanel() {
       {/* Open Hairline Figures */}
       {summary && (
         <div
-          className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x"
+          className="stagger-1 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x"
           style={{ borderBottom: "1px solid var(--border)", borderColor: "var(--border)" }}
         >
           {[
@@ -364,7 +364,7 @@ export function AdminPeoplePanel() {
                   style={{ color: active ? "#122620" : "#6B7C76" }}
                 >
                   {tab.label}
-                  {active && <span className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#0F6B5B]" />}
+                  {active && <span className="tab-underline-enter absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#0F6B5B]" />}
                 </button>
               );
             })}
@@ -429,7 +429,7 @@ export function AdminPeoplePanel() {
                   </tr>
                 ) : (
                   filteredStudents.map((s) => (
-                    <tr key={s.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                    <tr key={s.id} className="row-interactive">
                       <td className="py-3.5 pr-4">
                         <button
                           onClick={() => openStudentDetail(s.id)}
@@ -532,7 +532,7 @@ export function AdminPeoplePanel() {
                   </tr>
                 ) : (
                   filteredFaculty.map((f) => (
-                    <tr key={f.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                    <tr key={f.id} className="row-interactive">
                       <td className="py-3.5 pr-4">
                         <div className="font-medium text-[#122620]">{f.full_name}</div>
                         <div className="text-[12px] text-[#6B7C76]">{f.email || f.username}</div>
@@ -596,8 +596,8 @@ export function AdminPeoplePanel() {
 
       {/* Assign Modal */}
       {assignModal && (
-        <div className="fixed inset-0 z-50 bg-[#122620]/35 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-5" style={{ border: "1px solid var(--border)" }}>
+        <div className="modal-backdrop-enter fixed inset-0 z-50 bg-[#122620]/35 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="modal-panel-enter bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-5" style={{ border: "1px solid var(--border)" }}>
             <div className="flex items-center justify-between">
               <h3 className="text-[16px] font-semibold text-[#122620]">Assign faculty mentor</h3>
               <button onClick={() => setAssignModal(null)} className="text-[#5E706A] hover:text-[#122620]"><X className="w-4 h-4" /></button>
@@ -655,8 +655,8 @@ export function AdminPeoplePanel() {
 
       {/* Password Reset Modal */}
       {resetModal && (
-        <div className="fixed inset-0 z-50 bg-[#122620]/35 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4" style={{ border: "1px solid var(--border)" }}>
+        <div className="modal-backdrop-enter fixed inset-0 z-50 bg-[#122620]/35 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="modal-panel-enter bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4" style={{ border: "1px solid var(--border)" }}>
             <div className="flex items-center justify-between">
               <h3 className="text-[16px] font-semibold text-[#122620]">Reset password</h3>
               <button onClick={() => setResetModal(null)} className="text-[#5E706A] hover:text-[#122620]"><X className="w-4 h-4" /></button>
@@ -687,8 +687,8 @@ export function AdminPeoplePanel() {
 
       {/* Student Detail Drawer */}
       {(detailLoading || detail) && (
-        <div className="fixed inset-0 z-50 bg-[#122620]/30 backdrop-blur-xs flex justify-end">
-          <div className="bg-[#FAF8F4] h-full max-w-md w-full shadow-2xl p-6 overflow-y-auto space-y-6" style={{ borderLeft: "1px solid var(--border)" }}>
+        <div className="modal-backdrop-enter fixed inset-0 z-50 bg-[#122620]/30 backdrop-blur-xs flex justify-end">
+          <div className="drawer-enter bg-[#FAF8F4] h-full max-w-md w-full shadow-2xl p-6 overflow-y-auto space-y-6" style={{ borderLeft: "1px solid var(--border)" }}>
             <div className="flex items-center justify-between pb-4" style={{ borderBottom: "1px solid var(--border)" }}>
               <h3 className="text-[15px] font-semibold text-[#122620]">Student record</h3>
               <button onClick={() => { setDetail(null); setDetailLoading(false); }} className="text-[#5E706A] hover:text-[#122620]">

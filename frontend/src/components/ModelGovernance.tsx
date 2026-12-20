@@ -173,7 +173,7 @@ export function ModelGovernance() {
 
       {/* Open Hairline Figures */}
       <div
-        className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x"
+        className="stagger-1 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x"
         style={{ borderBottom: "1px solid var(--border)", borderColor: "var(--border)" }}
       >
         <div className="pb-6 pt-2 lg:pr-8" style={{ borderColor: "var(--border)" }}>
@@ -218,7 +218,7 @@ export function ModelGovernance() {
       </div>
 
       {/* Versions Table */}
-      <section className="space-y-3">
+      <section className="stagger-2 space-y-3">
         <div className="flex items-baseline justify-between">
           <h2 className="text-[15px] font-semibold text-[#122620]">Versions</h2>
           <span className="text-[12px] text-[#6B7C76]">{models.length} registered</span>
@@ -241,7 +241,7 @@ export function ModelGovernance() {
               {models.map((m) => {
                 const verCheck = verifyMap[m.model_version];
                 return (
-                  <tr key={m.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                  <tr key={m.id} className="row-interactive">
                     <td className="py-3.5 pr-4 mono font-medium text-[#122620]">v{m.model_version}</td>
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center gap-1.5 text-[12.5px] capitalize">
@@ -308,7 +308,7 @@ export function ModelGovernance() {
       </section>
 
       {/* Audit History */}
-      <section className="space-y-3 pt-2">
+      <section className="stagger-3 space-y-3 pt-2">
         <h2 className="text-[15px] font-semibold text-[#122620]">History</h2>
         {auditEvents.length === 0 ? (
           <p className="text-[13px] text-[#7A8C86] py-4">No events logged yet.</p>
@@ -333,8 +333,8 @@ export function ModelGovernance() {
 
       {/* Confirm Modal */}
       {showConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/35 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl p-6 space-y-4 shadow-xl bg-white" style={{ border: "1px solid var(--border)" }}>
+        <div className="modal-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/35 backdrop-blur-xs p-4">
+          <div className="modal-panel-enter w-full max-w-md rounded-xl p-6 space-y-4 shadow-xl bg-white" style={{ border: "1px solid var(--border)" }}>
             <h4 className="text-[16px] font-semibold text-[#122620]">
               {confirmType === "activate"
                 ? `Activate v${selectedModel}?`

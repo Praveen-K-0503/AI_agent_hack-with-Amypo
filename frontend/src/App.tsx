@@ -202,7 +202,7 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className="px-3.5 py-2 rounded-lg text-[13.5px] font-medium transition-colors whitespace-nowrap"
+                  className="nav-pill px-3.5 py-2 rounded-lg text-[13.5px] font-medium whitespace-nowrap"
                   style={{
                     color: active ? "#0F6B5B" : "#3E524C",
                     background: active ? "#E3F2EE" : "transparent",
@@ -225,7 +225,7 @@ export default function App() {
               }}
               title={systemHealthy ? "All campus services are operational" : "Reconnecting to campus services"}
             >
-              <span className={`status-dot ${systemHealthy ? "online" : "warning"}`} />
+              <span className={`status-dot ${systemHealthy ? "online pulse-live" : "warning"}`} />
               <span>{systemHealthy ? "Operational" : "Connecting"}</span>
             </div>
 
@@ -398,33 +398,35 @@ export default function App() {
       <main className="flex-1 w-full">
         <Suspense fallback={<PortalLoader />}>
         {activeTab === "overview" && (
-          <LandingPage
-            onLaunchDashboard={() => setActiveTab(canAccessTab("monitor") ? "monitor" : "overview")}
-            onGoToQA={() => setActiveTab(canAccessTab("qa") ? "qa" : "overview")}
-          />
+          <div className="page-enter">
+            <LandingPage
+              onLaunchDashboard={() => setActiveTab(canAccessTab("monitor") ? "monitor" : "overview")}
+              onGoToQA={() => setActiveTab(canAccessTab("qa") ? "qa" : "overview")}
+            />
+          </div>
         )}
 
         {activeTab === "qa" && canAccessTab("qa") && (
-          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
             <QAPortal />
             <KnowledgeHubPanel />
           </div>
         )}
 
         {activeTab === "attendance" && canAccessTab("attendance") && (
-          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <FacultyAttendance />
           </div>
         )}
 
         {activeTab === "people" && canAccessTab("people") && (
-          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <AdminPeoplePanel />
           </div>
         )}
 
         {activeTab === "monitor" && canAccessTab("monitor") && (
-          <div className="animate-scale-in">
+          <div className="page-enter">
             <MonitorView
               logs={logs}
               logsLoading={logsLoading}
@@ -442,19 +444,19 @@ export default function App() {
         )}
 
         {activeTab === "agents" && canAccessTab("agents") && (
-          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <AgentManagement />
           </div>
         )}
 
         {activeTab === "models" && canAccessTab("models") && (
-          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <ModelGovernance />
           </div>
         )}
 
         {activeTab === "security" && canAccessTab("security") && (
-          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <SecurityDashboard />
           </div>
         )}
@@ -478,7 +480,7 @@ export default function App() {
 
           <div className="flex items-center gap-5">
             <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: systemHealthy ? "#0B5D40" : "#8A4F07" }}>
-              <span className={`status-dot ${systemHealthy ? "online" : "warning"}`} />
+              <span className={`status-dot ${systemHealthy ? "online pulse-live" : "warning"}`} />
               <span>{systemHealthy ? "Systems operational" : "Reconnecting"}</span>
             </span>
             {hasPermission("audit:verify") && (

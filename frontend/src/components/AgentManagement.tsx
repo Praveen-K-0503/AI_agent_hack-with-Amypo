@@ -198,7 +198,7 @@ export function AgentManagement() {
       )}
 
       {/* Clean Editorial Table */}
-      <div className="overflow-x-auto">
+      <div className="stagger-1 overflow-x-auto">
         {loading ? (
           <div className="py-12 text-center text-[13px] text-[#6B7C76]">Loading agents…</div>
         ) : agents.length === 0 ? (
@@ -219,7 +219,7 @@ export function AgentManagement() {
             </thead>
             <tbody className="divide-y" style={{ borderColor: "#EAE4D9" }}>
               {agents.map((agent) => (
-                <tr key={agent.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                <tr key={agent.id} className="row-interactive">
                   <td className="py-3.5 pr-4">
                     <div className="font-medium text-[#122620]">{agent.name}</div>
                     <div className="mono text-[11.5px] text-[#6B7C76]">{agent.id}</div>
@@ -255,8 +255,8 @@ export function AgentManagement() {
 
       {/* Register Modal */}
       {showRegister && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/35 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl p-6 space-y-5 shadow-xl bg-white" style={{ border: "1px solid var(--border)" }}>
+        <div className="modal-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/35 backdrop-blur-xs p-4">
+          <div className="modal-panel-enter w-full max-w-md rounded-xl p-6 space-y-5 shadow-xl bg-white" style={{ border: "1px solid var(--border)" }}>
             <div className="flex items-center justify-between">
               <h3 className="text-[16px] font-semibold text-[#122620]">Register agent</h3>
               <button onClick={() => setShowRegister(false)} className="text-[#5E706A] hover:text-[#122620]"><X className="w-4 h-4" /></button>

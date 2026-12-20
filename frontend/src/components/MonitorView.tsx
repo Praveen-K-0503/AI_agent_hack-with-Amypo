@@ -311,7 +311,7 @@ export function MonitorView({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6" style={{ borderBottom: "1px solid var(--border)" }}>
         <div>
           <div className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-[0.1em] text-[#0F6B5B]">
-            <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? "bg-[#0F6B5B]" : "bg-[#B4690E]"}`} />
+            <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? "bg-[#0F6B5B] pulse-live" : "bg-[#B4690E]"}`} />
             <span>{wsConnected ? "Real-time sync" : "Auto-sync active"}</span>
           </div>
           <h1 className="text-3xl font-semibold tracking-[-0.028em] text-[#122620] mt-1.5">
@@ -403,7 +403,7 @@ export function MonitorView({
 
       {/* ── SEAMLESS HORIZONTAL KPI RIBBON (no separate boxes!) ─────────── */}
       <section
-        className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x py-1"
+        className="stagger-1 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x py-1"
         style={{ borderColor: "var(--border)" }}
       >
         {[
@@ -627,7 +627,7 @@ export function MonitorView({
                     {t.label}
                     {active && (
                       <span
-                        className="absolute left-0 right-0 -bottom-[1px] h-[2px]"
+                        className="tab-underline-enter absolute left-0 right-0 -bottom-[1px] h-[2px]"
                         style={{ background: "#0F6B5B" }}
                       />
                     )}
@@ -660,7 +660,7 @@ export function MonitorView({
                         <Fragment key={log.id}>
                           <tr
                             onClick={() => setExpandedId(open ? null : log.id)}
-                            className="cursor-pointer transition-colors hover:bg-[#ECE7DC]/55"
+                            className="row-interactive cursor-pointer"
                           >
                             <td className="py-3 pr-3 font-medium text-[#122620] whitespace-nowrap">
                               {log.agent_id}
