@@ -3,58 +3,7 @@ import axios from "axios";
 import { useModels } from "../hooks/useModels";
 import { useAuth } from "../context/AuthContext";
 import { getApiUrl } from "../config";
-import {
-  Activity,
-  CheckCircle2,
-  AlertTriangle,
-  RefreshCw,
-  Cpu,
-  Shield,
-  ShieldCheck,
-  Lock,
-  RotateCcw,
-  X,
-  History,
-  Copy,
-  ShieldAlert,
-} from "lucide-react";
-
-interface AiStackStatus {
-  risk_engine: {
-    name: string;
-    version: string;
-    loaded: boolean;
-    sync_status: string;
-    high_threshold: number;
-    medium_threshold: number;
-    fail_closed: boolean;
-  };
-  generative_llm: {
-    provider: string;
-    model: string;
-    base_url: string | null;
-    ready: boolean;
-    mode: string;
-  };
-  rag_engine: {
-    name: string;
-    knowledge_chunks: number;
-    embeddings: string;
-    ready: boolean;
-  };
-  policy_engine: {
-    name: string;
-    version: string;
-    drift_monitoring: boolean;
-    warning_threshold: number;
-    critical_threshold: number;
-  };
-  registry_stats: {
-    total_models: number;
-    total_audit_events: number;
-    failed_events: number;
-  };
-}
+import { CheckCircle2, AlertTriangle, X, Copy } from "lucide-react";
 
 interface ModelAuditEventItem {
   id: string;
@@ -71,22 +20,16 @@ interface VerifyResult {
   model_version: string;
   artifact_exists: boolean;
   file_size_kb: number;
-  expected_sha256: string;
-  actual_sha256: string | null;
   checksum_valid: boolean;
-  checked_at: string;
 }
 
-const fmtPct = (v?: number) =>
-  typeof v === "number" ? `${(v * 100).toFixed(1)}%` : "—";
+const fmtPct = (v?: number) => (typeof v === "number" ? `${(v * 100).toFixed(1)}%` : "—");
 
 export function ModelGovernance() {
-  const { models, health, loading, error, refresh, activateModel, rollbackModel } =
-    useModels();
+  const { models, health, loading, error, refresh, activateModel, rollbackModel } = useModels();
   const { operator } = useAuth();
   const isAdmin = operator?.role === "admin";
 
-  const [aiStack, setAiStack] = useState<AiStackStatus | null>(null);
   const [auditEvents, setAuditEvents] = useState<ModelAuditEventItem[]>([]);
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyResult>>({});
   const [verifyingVersion, setVerifyingVersion] = useState<string | null>(null);
@@ -98,26 +41,22 @@ export function ModelGovernance() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadGovernanceExtras = useCallback(async () => {
+  const loadAuditEvents = useCallback(async () => {
     try {
-      const [stackRes, auditRes] = await Promise.all([
-        axios.get<AiStackStatus>(getApiUrl("/api/v1/models/ai-stack")),
-        axios.get<ModelAuditEventItem[]>(getApiUrl("/api/v1/models/audit-events?limit=25")),
-      ]);
-      setAiStack(stackRes.data);
-      setAuditEvents(Array.isArray(auditRes.data) ? auditRes.data : []);
+      const res = await axios.get<ModelAuditEventItem[]>(getApiUrl("/api/v1/models/audit-events?limit=20"));
+      setAuditEvents(Array.isArray(res.data) ? res.data : []);
     } catch {
-      // Non-fatal; core registry still renders
+      // Non-fatal
     }
   }, []);
 
   useEffect(() => {
-    loadGovernanceExtras();
-  }, [loadGovernanceExtras]);
+    loadAuditEvents();
+  }, [loadAuditEvents]);
 
   const syncAll = async () => {
     setLocalError(null);
-    await Promise.all([refresh(), loadGovernanceExtras()]);
+    await Promise.all([refresh(), loadAuditEvents()]);
   };
 
   const activeModelObj = models.find((m) => m.status === "active");
@@ -136,13 +75,13 @@ export function ModelGovernance() {
     try {
       if (confirmType === "activate" && selectedModel) {
         const res = await activateModel(selectedModel);
-        setNotice(res?.message || `Activated model v${selectedModel}.`);
+        setNotice(res?.message || `Activated v${selectedModel}.`);
       } else if (confirmType === "rollback") {
         const res = await rollbackModel();
-        setNotice(res?.message || "Rollback completed.");
-      } else if (confirmType === "retire") {
+        setNotice(res?.message || "Rollback complete.");
+      } else {
         const res = await axios.post(getApiUrl("/api/v1/models/emergency-retire"));
-        setNotice(res.data?.message || "Emergency retirement completed.");
+        setNotice(res.data?.message || "Model retired.");
       }
       await syncAll();
     } catch (err: any) {
@@ -161,10 +100,10 @@ export function ModelGovernance() {
       setVerifyMap((prev) => ({ ...prev, [version]: res.data }));
       setNotice(
         res.data.checksum_valid
-          ? `Model v${version} integrity verified (${res.data.file_size_kb} KB, SHA-256 match).`
-          : `Model v${version} failed integrity check.`
+          ? `v${version} verified (${res.data.file_size_kb} KB, checksum match).`
+          : `v${version} failed integrity check.`
       );
-      await loadGovernanceExtras();
+      await loadAuditEvents();
     } catch (err: any) {
       setLocalError(err?.response?.data?.detail || `Failed to verify v${version}.`);
     } finally {
@@ -176,438 +115,243 @@ export function ModelGovernance() {
     if (!hash) return;
     try {
       await navigator.clipboard.writeText(hash);
-      setNotice("Copied SHA-256 checksum to clipboard.");
+      setNotice("SHA-256 checksum copied.");
     } catch {
-      // Clipboard unavailable
+      // ignore
     }
   };
 
   if (loading && models.length === 0) {
-    return (
-      <div className="py-6 space-y-4">
-        <div className="skeleton h-10 w-64" />
-        <div className="grid md:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="skeleton h-28 rounded-xl" />
-          ))}
-        </div>
-        <div className="skeleton h-52 rounded-xl" />
-      </div>
-    );
+    return <div className="py-16 text-center text-[13px] text-[#6B7C76]">Loading models…</div>;
   }
 
   return (
-    <div className="py-2 space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6" style={{ borderBottom: "1px solid var(--border)" }}>
         <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#122620]">
-            Model Registry
-          </h1>
-          <p className="text-[13.5px] mt-1" style={{ color: "var(--text-secondary)" }}>
-            Version control, SHA-256 checksum verification, drift monitoring (PSI), and safe rollback for the risk classifier.
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-[#122620]">Models</h1>
+          <p className="text-[13.5px] mt-1" style={{ color: "var(--text-muted)" }}>
+            Risk classifier versions, integrity checks, and rollbacks.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={syncAll} className="btn-ghost">
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Sync</span>
+        <div className="flex items-center gap-4 text-[13px]">
+          <button onClick={syncAll} className="font-medium text-[#5E706A] hover:text-[#122620]">
+            Refresh
           </button>
           <button
             onClick={() => openConfirm("rollback")}
             disabled={!isAdmin}
-            title={isAdmin ? "Roll back to previous compatible model" : "Admin required"}
-            className="btn-ghost disabled:opacity-40 disabled:cursor-not-allowed"
+            className="font-medium text-[#122620] hover:text-[#0F6B5B] disabled:opacity-40"
           >
-            {isAdmin ? <RotateCcw className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-            <span>Rollback</span>
+            Rollback
           </button>
           <button
             onClick={() => openConfirm("retire")}
             disabled={!isAdmin || !activeModelObj}
-            title={isAdmin ? "Emergency retire active model with safe fallback or lockdown" : "Admin required"}
-            className="btn-danger disabled:opacity-40 disabled:cursor-not-allowed"
+            className="font-medium text-[#962626] hover:underline disabled:opacity-40"
           >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Emergency Retire</span>
+            Emergency retire
           </button>
         </div>
-      </div>
+      </header>
 
       {/* Banners */}
       {(error || localError) && (
-        <div
-          className="px-4 py-3 rounded-lg text-[13px] flex items-center justify-between gap-3"
-          style={{
-            background: "#FBEAEA",
-            border: "1px solid #EBC2C2",
-            color: "#962626",
-          }}
-        >
-          <span className="inline-flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-            {error || localError}
-          </span>
-          <button onClick={() => setLocalError(null)}>
-            <X className="w-4 h-4" />
-          </button>
+        <div className="px-4 py-2.5 rounded-lg text-[13px] flex items-center justify-between bg-[#FBEAEA] text-[#8F2424]">
+          <span className="inline-flex items-center gap-2"><AlertTriangle className="w-4 h-4" />{error || localError}</span>
+          <button onClick={() => setLocalError(null)}><X className="w-4 h-4" /></button>
         </div>
       )}
-
       {notice && (
-        <div
-          className="px-4 py-3 rounded-lg text-[13px] flex items-center justify-between gap-3"
-          style={{
-            background: "#E3F4ED",
-            border: "1px solid #B7DEC9",
-            color: "#0B5D40",
-          }}
-        >
-          <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-            {notice}
-          </span>
-          <button onClick={() => setNotice(null)}>
-            <X className="w-4 h-4" />
-          </button>
+        <div className="px-4 py-2.5 rounded-lg text-[13px] flex items-center justify-between bg-[#E6F3EE] text-[#0E5B42]">
+          <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4" />{notice}</span>
+          <button onClick={() => setNotice(null)}><X className="w-4 h-4" /></button>
         </div>
       )}
 
-      {/* 3 Metric Summary Cards */}
-      <div className="grid gap-5 md:grid-cols-3">
-        {/* Runtime Health */}
-        <div className="glass-panel rounded-xl p-5 space-y-3.5">
-          <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.06em]" style={{ color: "var(--text-muted)" }}>
-            <Cpu className="w-4 h-4 text-[#0F6B5B]" />
-            Runtime Health
+      {/* Open Hairline Figures */}
+      <div
+        className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x"
+        style={{ borderBottom: "1px solid var(--border)", borderColor: "var(--border)" }}
+      >
+        <div className="pb-6 pt-2 lg:pr-8" style={{ borderColor: "var(--border)" }}>
+          <div className="text-[12px] text-[#6B7C76]">Active version</div>
+          <div className="text-[30px] font-semibold tracking-[-0.03em] mono text-[#122620] mt-1">
+            v{health?.active_model || "—"}
           </div>
-          {health ? (
-            <div className="space-y-2.5 text-[13px]">
-              <div className="flex justify-between">
-                <span style={{ color: "var(--text-muted)" }}>Active version</span>
-                <span className="mono font-semibold text-[#122620]">v{health.active_model}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span style={{ color: "var(--text-muted)" }}>Sync status</span>
-                <span
-                  className={`badge ${
-                    health.instance_sync === "synchronized" ? "badge-allow" : "badge-warning"
-                  }`}
-                >
-                  {health.instance_sync}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span style={{ color: "var(--text-muted)" }}>Integrity check</span>
-                <span className={health.checksum_valid ? "text-[#0B5D40] font-semibold" : "text-[#962626] font-semibold"}>
-                  {health.checksum_valid ? "Valid" : "Mismatch"}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span style={{ color: "var(--text-muted)" }}>Artifact</span>
-                <span className={health.artifact_loaded ? "text-[#0B5D40] font-semibold" : "text-[#962626] font-semibold"}>
-                  {health.artifact_loaded ? "Loaded" : "Missing"}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <p className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
-              No telemetry available yet.
-            </p>
-          )}
+          <div className="text-[12px] text-[#6B7C76] mt-0.5">
+            {health?.checksum_valid ? "Checksum valid" : "Unverified"} · {health?.artifact_loaded ? "Loaded" : "Missing"}
+          </div>
         </div>
 
-        {/* Drift Monitor */}
-        <div className="glass-panel rounded-xl p-5 space-y-3.5">
-          <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.06em]" style={{ color: "var(--text-muted)" }}>
-            <Activity className="w-4 h-4 text-[#0F6B5B]" />
-            Drift Monitor (PSI)
+        <div className="pb-6 pt-2 pl-6 lg:px-8" style={{ borderColor: "var(--border)" }}>
+          <div className="text-[12px] text-[#6B7C76]">Drift (PSI)</div>
+          <div className="text-[30px] font-semibold tracking-[-0.03em] tabular-nums text-[#122620] mt-1">
+            {health ? Number(health.drift_score ?? 0).toFixed(3) : "—"}
           </div>
-          {health ? (
-            <div className="space-y-3">
-              <div className="flex items-baseline justify-between">
-                <span className="text-3xl font-bold mono text-[#122620]">
-                  {Number(health.drift_score ?? 0).toFixed(3)}
-                </span>
-                <span
-                  className={`badge ${
-                    health.drift_status === "critical"
-                      ? "badge-block"
-                      : health.drift_status === "warning"
-                      ? "badge-warning"
-                      : "badge-allow"
-                  }`}
-                >
-                  {health.drift_status}
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-[#ECE7DC] overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.min(100, Math.max(4, (health.drift_score ?? 0) * 100))}%`,
-                    background:
-                      health.drift_status === "critical"
-                        ? "#B43434"
-                        : health.drift_status === "warning"
-                        ? "#B4690E"
-                        : "#0F6B5B",
-                  }}
-                />
-              </div>
-              <p className="text-[11.5px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                Warning at {aiStack?.policy_engine.warning_threshold ?? 0.10} · Critical at {aiStack?.policy_engine.critical_threshold ?? 0.25} compared to baseline input distribution.
-              </p>
-            </div>
-          ) : (
-            <p className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
-              No drift data available.
-            </p>
-          )}
+          <div className="text-[12px] mt-0.5" style={{ color: health?.drift_status === "critical" ? "#962626" : health?.drift_status === "warning" ? "#8A4F07" : "#0E5B42" }}>
+            {health?.drift_status || "normal"} (warn 0.10 · crit 0.25)
+          </div>
         </div>
 
-        {/* Active Metrics */}
-        <div className="glass-panel rounded-xl p-5 space-y-3.5">
-          <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.06em]" style={{ color: "var(--text-muted)" }}>
-            <Shield className="w-4 h-4 text-[#0F6B5B]" />
-            Validation Metrics
+        <div className="pb-6 pt-2 lg:px-8" style={{ borderColor: "var(--border)" }}>
+          <div className="text-[12px] text-[#6B7C76]">Accuracy / F1</div>
+          <div className="text-[30px] font-semibold tracking-[-0.03em] tabular-nums text-[#122620] mt-1">
+            {fmtPct(activeModelObj?.metrics?.accuracy)}
           </div>
-          {activeModelObj ? (
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { label: "Accuracy", value: fmtPct(activeModelObj.metrics?.accuracy), color: "#122620" },
-                { label: "F1 Score", value: fmtPct(activeModelObj.metrics?.f1), color: "#0F6B5B" },
-                { label: "False Allow", value: fmtPct(activeModelObj.metrics?.false_allow_rate), color: "#B43434" },
-                { label: "False Block", value: fmtPct(activeModelObj.metrics?.false_block_rate), color: "#B4690E" },
-              ].map((stat) => (
-                <div
-                  key={stat.label}
-                  className="p-3 rounded-lg"
-                  style={{ background: "#F4F1EA", border: "1px solid var(--border)" }}
-                >
-                  <div className="text-[10.5px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                    {stat.label}
-                  </div>
-                  <div className="text-[16px] font-semibold mono mt-0.5" style={{ color: stat.color }}>
-                    {stat.value}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
-              No active model registered.
-            </p>
-          )}
+          <div className="text-[12px] text-[#6B7C76] mt-0.5">
+            F1 {fmtPct(activeModelObj?.metrics?.f1)}
+          </div>
+        </div>
+
+        <div className="pb-6 pt-2 pl-6 lg:pl-8" style={{ borderColor: "var(--border)" }}>
+          <div className="text-[12px] text-[#6B7C76]">Error rates</div>
+          <div className="text-[30px] font-semibold tracking-[-0.03em] tabular-nums text-[#122620] mt-1">
+            {fmtPct(activeModelObj?.metrics?.false_allow_rate)}
+          </div>
+          <div className="text-[12px] text-[#6B7C76] mt-0.5">
+            False allow · {fmtPct(activeModelObj?.metrics?.false_block_rate)} false block
+          </div>
         </div>
       </div>
 
-      {/* Registry Table */}
-      <div className="glass-panel rounded-xl overflow-hidden">
-        <div
-          className="px-5 py-4 flex items-center justify-between"
-          style={{ borderBottom: "1px solid var(--border)" }}
-        >
-          <h3 className="text-[15px] font-semibold text-[#122620]">Registered Versions</h3>
-          <span className="mono text-[11.5px]" style={{ color: "var(--text-muted)" }}>
-            {models.length} total
-          </span>
+      {/* Versions Table */}
+      <section className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[15px] font-semibold text-[#122620]">Versions</h2>
+          <span className="text-[12px] text-[#6B7C76]">{models.length} registered</span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[12.5px] border-collapse">
+          <table className="w-full text-left border-collapse text-[13px]">
             <thead>
-              <tr
-                className="text-[11px] uppercase tracking-[0.06em]"
-                style={{ color: "var(--text-muted)", borderBottom: "1px solid var(--border)" }}
-              >
-                <th className="px-5 py-3">Version</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Schema / Dataset</th>
-                <th className="px-5 py-3">Acc / F1 / False Allow</th>
-                <th className="px-5 py-3">SHA-256</th>
-                <th className="px-5 py-3">Activated</th>
-                <th className="px-5 py-3 text-right">Controls</th>
+              <tr className="text-[11.5px] font-medium text-[#6B7C76]" style={{ borderBottom: "1px solid var(--border)" }}>
+                <th className="py-2.5 pr-4 font-medium">Version</th>
+                <th className="py-2.5 px-4 font-medium">Status</th>
+                <th className="py-2.5 px-4 font-medium">Dataset</th>
+                <th className="py-2.5 px-4 font-medium">Metrics</th>
+                <th className="py-2.5 px-4 font-medium">SHA-256</th>
+                <th className="py-2.5 px-4 font-medium">Activated</th>
+                <th className="py-2.5 pl-4 text-right font-medium">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+            <tbody className="divide-y" style={{ borderColor: "#EAE4D9" }}>
               {models.map((m) => {
                 const verCheck = verifyMap[m.model_version];
                 return (
-                  <tr key={m.id} className="hover:bg-[#F7F4EE] transition-colors">
-                    <td className="px-5 py-3.5 mono font-semibold text-[#122620]">v{m.model_version}</td>
-                    <td className="px-5 py-3.5">
-                      <span
-                        className={`badge ${
-                          m.status === "active"
-                            ? "badge-allow"
-                            : m.status === "candidate"
-                            ? "badge-warning"
-                            : ""
-                        }`}
-                      >
+                  <tr key={m.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                    <td className="py-3.5 pr-4 mono font-medium text-[#122620]">v{m.model_version}</td>
+                    <td className="py-3.5 px-4">
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] capitalize">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ background: m.status === "active" ? "#0F6B5B" : m.status === "candidate" ? "#B4690E" : "#9AA7A2" }}
+                        />
                         {m.status}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 mono text-[12px]" style={{ color: "var(--text-secondary)" }}>
+                    <td className="py-3.5 px-4 mono text-[12px] text-[#5E706A]">
                       v{m.feature_schema_version} · {m.dataset_version}
                     </td>
-                    <td className="px-5 py-3.5 mono" style={{ color: "var(--text-secondary)" }}>
-                      {fmtPct(m.metrics?.accuracy)} · {fmtPct(m.metrics?.f1)} ·{" "}
-                      {fmtPct(m.metrics?.false_allow_rate)}
+                    <td className="py-3.5 px-4 tabular-nums text-[#3E524C]">
+                      {fmtPct(m.metrics?.accuracy)} · {fmtPct(m.metrics?.f1)}
                     </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="mono text-[11px]" style={{ color: "var(--text-muted)" }}>
-                          {m.sha256 ? `${m.sha256.slice(0, 10)}…` : "—"}
-                        </span>
+                    <td className="py-3.5 px-4">
+                      <span className="inline-flex items-center gap-1.5 mono text-[11.5px] text-[#6B7C76]">
+                        {m.sha256 ? `${m.sha256.slice(0, 12)}…` : "—"}
                         {m.sha256 && (
-                          <button
-                            onClick={() => copyHash(m.sha256)}
-                            title="Copy full SHA-256"
-                            className="text-[#5E706A] hover:text-[#0F6B5B]"
-                          >
+                          <button onClick={() => copyHash(m.sha256)} className="hover:text-[#122620]" title="Copy checksum">
                             <Copy className="w-3 h-3" />
                           </button>
                         )}
                         {verCheck && (
-                          <span
-                            className="text-[10.5px] font-semibold"
-                            style={{ color: verCheck.checksum_valid ? "#0B5D40" : "#962626" }}
-                          >
-                            {verCheck.checksum_valid ? "✓ OK" : "✕ FAIL"}
+                          <span className="font-sans text-[11.5px] font-medium" style={{ color: verCheck.checksum_valid ? "#0E5B42" : "#962626" }}>
+                            {verCheck.checksum_valid ? "Verified" : "Mismatch"}
                           </span>
                         )}
-                      </div>
+                      </span>
                     </td>
-                    <td className="px-5 py-3.5 mono text-[11.5px]" style={{ color: "var(--text-muted)" }}>
-                      {m.activated_at ? new Date(m.activated_at).toLocaleString() : "—"}
+                    <td className="py-3.5 px-4 text-[12px] text-[#6B7C76]">
+                      {m.activated_at ? new Date(m.activated_at).toLocaleDateString() : "—"}
                     </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="py-3.5 pl-4 text-right whitespace-nowrap space-x-3 text-[12.5px]">
+                      <button
+                        disabled={!isAdmin || verifyingVersion === m.model_version}
+                        onClick={() => handleVerifyIntegrity(m.model_version)}
+                        className="font-medium text-[#5E706A] hover:text-[#122620] disabled:opacity-40"
+                      >
+                        {verifyingVersion === m.model_version ? "Checking…" : "Verify"}
+                      </button>
+                      {m.status !== "active" && (
                         <button
-                          disabled={!isAdmin || verifyingVersion === m.model_version}
-                          onClick={() => handleVerifyIntegrity(m.model_version)}
-                          title="Run SHA-256 integrity check"
-                          className="btn-ghost py-1 px-2 text-[11px] disabled:opacity-40"
+                          disabled={!isAdmin}
+                          onClick={() => openConfirm("activate", m.model_version)}
+                          className="font-medium text-[#0F6B5B] hover:underline disabled:opacity-40"
                         >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>{verifyingVersion === m.model_version ? "…" : "Verify"}</span>
+                          Activate
                         </button>
-                        {m.status === "active" ? (
-                          <span className="text-[11.5px] font-semibold text-[#0B5D40] px-1.5">Active</span>
-                        ) : (
-                          <button
-                            disabled={!isAdmin}
-                            onClick={() => openConfirm("activate", m.model_version)}
-                            className="btn-ghost py-1 px-2.5 text-[11.5px] disabled:opacity-40"
-                          >
-                            Activate
-                          </button>
-                        )}
-                      </div>
+                      )}
                     </td>
                   </tr>
                 );
               })}
               {models.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10 text-center" style={{ color: "var(--text-muted)" }}>
-                    No models found in registry.
-                  </td>
+                  <td colSpan={7} className="py-12 text-center text-[#7A8C86]">No models registered yet.</td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      {/* Model Governance Audit Trail */}
-      <div className="glass-panel rounded-xl overflow-hidden">
-        <div
-          className="px-5 py-4 flex items-center justify-between"
-          style={{ borderBottom: "1px solid var(--border)" }}
-        >
-          <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-[#0F6B5B]" />
-            <h3 className="text-[15px] font-semibold text-[#122620]">Governance Audit Trail</h3>
-          </div>
-          <span className="mono text-[11.5px]" style={{ color: "var(--text-muted)" }}>
-            Latest {auditEvents.length} events
-          </span>
-        </div>
-
-        <div className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
-          {auditEvents.length === 0 ? (
-            <div className="px-5 py-8 text-center text-[12.5px]" style={{ color: "var(--text-muted)" }}>
-              No model governance events recorded yet. Run Verify Integrity or activate a model to log events.
-            </div>
-          ) : (
-            auditEvents.map((ev) => (
-              <div key={ev.id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12.5px]">
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`badge ${ev.success ? "badge-allow" : "badge-block"}`}>
-                      {ev.event_type.replace(/_/g, " ")}
-                    </span>
-                    <span className="mono font-semibold text-[#122620]">v{ev.model_version}</span>
-                    {ev.previous_model_version && (
-                      <span className="text-[11.5px]" style={{ color: "var(--text-muted)" }}>
-                        (from v{ev.previous_model_version})
-                      </span>
-                    )}
-                    {ev.operator_id && (
-                      <span className="text-[11.5px]" style={{ color: "var(--text-muted)" }}>
-                        by <strong>{ev.operator_id}</strong>
-                      </span>
-                    )}
-                  </div>
-                  {ev.reason && (
-                    <div className="text-[12px]" style={{ color: "var(--text-secondary)" }}>
-                      {ev.reason}
-                    </div>
-                  )}
+      {/* Audit History */}
+      <section className="space-y-3 pt-2">
+        <h2 className="text-[15px] font-semibold text-[#122620]">History</h2>
+        {auditEvents.length === 0 ? (
+          <p className="text-[13px] text-[#7A8C86] py-4">No events logged yet.</p>
+        ) : (
+          <div className="divide-y" style={{ borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)", borderColor: "#EAE4D9" }}>
+            {auditEvents.map((ev) => (
+              <div key={ev.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px]">
+                <div>
+                  <span className="font-medium text-[#122620] capitalize">{ev.event_type.replace(/_/g, " ")}</span>
+                  <span className="mono text-[12px] text-[#5E706A] ml-2">v{ev.model_version}</span>
+                  {ev.operator_id && <span className="text-[#6B7C76]"> · {ev.operator_id}</span>}
+                  {ev.reason && <span className="text-[#6B7C76]"> — {ev.reason}</span>}
                 </div>
-                <div className="mono text-[11px] flex-shrink-0" style={{ color: "var(--text-muted)" }}>
+                <span className="text-[12px] text-[#7A8C86] tabular-nums whitespace-nowrap">
                   {ev.timestamp ? new Date(ev.timestamp).toLocaleString() : "—"}
-                </div>
+                </span>
               </div>
-            ))
-          )}
-        </div>
-      </div>
+            ))}
+          </div>
+        )}
+      </section>
 
-      {/* Confirmation Modal */}
+      {/* Confirm Modal */}
       {showConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/40 backdrop-blur-sm p-4">
-          <div
-            className="w-full max-w-md rounded-xl p-6 space-y-4 shadow-2xl bg-white"
-            style={{ border: "1px solid var(--border)" }}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/35 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-xl p-6 space-y-4 shadow-xl bg-white" style={{ border: "1px solid var(--border)" }}>
             <h4 className="text-[16px] font-semibold text-[#122620]">
               {confirmType === "activate"
-                ? `Activate model v${selectedModel}?`
+                ? `Activate v${selectedModel}?`
                 : confirmType === "rollback"
                 ? "Roll back active model?"
-                : "Emergency retire active model?"}
+                : "Retire active model?"}
             </h4>
-            <p className="text-[13px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+            <p className="text-[13px] text-[#5E706A] leading-relaxed">
               {confirmType === "activate"
-                ? "This validates model integrity (SHA-256) and atomically swaps the active classifier across all running instances."
+                ? "Verifies the SHA-256 checksum and swaps the active classifier immediately."
                 : confirmType === "rollback"
-                ? "This restores the most recently retired compatible model version."
-                : "Immediately retires the active model and automatically falls back to the latest verified compatible model. If none exists, system lockdown is activated."}
+                ? "Restores the previously active compatible model version."
+                : "Retires the active model and falls back to the latest verified model, or enables lockdown if none exists."}
             </p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setShowConfirm(false)} className="btn-ghost">
-                Cancel
-              </button>
-              <button
-                onClick={handleConfirm}
-                disabled={busy}
-                className={confirmType === "retire" ? "btn-danger" : "btn-primary"}
-              >
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setShowConfirm(false)} className="btn-ghost">Cancel</button>
+              <button onClick={handleConfirm} disabled={busy} className={confirmType === "retire" ? "btn-danger" : "btn-primary"}>
                 {busy ? "Applying…" : "Confirm"}
               </button>
             </div>

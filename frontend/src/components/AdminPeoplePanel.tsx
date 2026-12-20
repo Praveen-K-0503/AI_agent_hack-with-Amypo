@@ -1,23 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import {
-  Users,
-  GraduationCap,
-  Briefcase,
-  Link2,
-  AlertTriangle,
-  Search,
-  RefreshCw,
-  UserCheck,
-  UserX,
-  KeyRound,
-  Eye,
-  X,
-  Plus,
-  CheckCircle2,
-  AlertCircle,
-  Code2,
-} from "lucide-react";
+import { Search, Plus, X, CheckCircle2, AlertCircle } from "lucide-react";
 import { getApiUrl } from "../config";
 import { useAuth } from "../context/AuthContext";
 
@@ -128,7 +111,6 @@ export function AdminPeoplePanel() {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Modals
   const [detail, setDetail] = useState<StudentDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
@@ -147,8 +129,8 @@ export function AdminPeoplePanel() {
       setStudents(Array.isArray(res.data.students) ? res.data.students : []);
       setFaculty(Array.isArray(res.data.faculty) ? res.data.faculty : []);
     } catch (err: any) {
-      const detail = err?.response?.data?.detail;
-      setBanner({ type: "error", text: typeof detail === "string" ? detail : "Unable to load campus directory." });
+      const detailMsg = err?.response?.data?.detail;
+      setBanner({ type: "error", text: typeof detailMsg === "string" ? detailMsg : "Unable to load directory." });
     } finally {
       setLoading(false);
     }
@@ -206,13 +188,11 @@ export function AdminPeoplePanel() {
       await axios.patch(getApiUrl(`/api/v1/operator/${id}/status`), { is_active: !currentlyActive });
       setBanner({
         type: "success",
-        text: currentlyActive
-          ? `Suspended "${name}" and revoked active sessions.`
-          : `Reactivated "${name}".`,
+        text: currentlyActive ? `Suspended ${name}. Active sessions revoked.` : `Reactivated ${name}.`,
       });
       await loadDirectory();
     } catch (err: any) {
-      setBanner({ type: "error", text: err?.response?.data?.detail || "Failed to update account status." });
+      setBanner({ type: "error", text: err?.response?.data?.detail || "Could not update status." });
     } finally {
       setBusyId(null);
     }
@@ -225,7 +205,7 @@ export function AdminPeoplePanel() {
       const res = await axios.get<StudentDetail>(getApiUrl(`/api/v1/admin/students/${studentId}`));
       setDetail(res.data);
     } catch (err: any) {
-      setBanner({ type: "error", text: err?.response?.data?.detail || "Unable to load student details." });
+      setBanner({ type: "error", text: err?.response?.data?.detail || "Unable to load profile." });
     } finally {
       setDetailLoading(false);
     }
@@ -241,12 +221,12 @@ export function AdminPeoplePanel() {
         faculty_id: assignModal.facultyId,
         course_name: assignCourse.trim() || undefined,
       });
-      setBanner({ type: "success", text: "Faculty mentor assigned successfully." });
+      setBanner({ type: "success", text: "Mentor assigned." });
       setAssignModal(null);
       setAssignCourse("");
       await loadDirectory();
     } catch (err: any) {
-      setBanner({ type: "error", text: err?.response?.data?.detail || "Failed to assign faculty." });
+      setBanner({ type: "error", text: err?.response?.data?.detail || "Failed to assign mentor." });
     } finally {
       setBusyId(null);
     }
@@ -257,13 +237,11 @@ export function AdminPeoplePanel() {
     setBanner(null);
     try {
       await axios.delete(getApiUrl(`/api/v1/admin/assignments/${facultyId}/${studentId}`));
-      setBanner({ type: "success", text: "Mentor assignment removed." });
+      setBanner({ type: "success", text: "Mentor removed." });
       await loadDirectory();
-      if (detail?.student.id === studentId) {
-        await openStudentDetail(studentId);
-      }
+      if (detail?.student.id === studentId) await openStudentDetail(studentId);
     } catch (err: any) {
-      setBanner({ type: "error", text: err?.response?.data?.detail || "Failed to remove assignment." });
+      setBanner({ type: "error", text: err?.response?.data?.detail || "Failed to remove mentor." });
     } finally {
       setBusyId(null);
     }
@@ -271,7 +249,7 @@ export function AdminPeoplePanel() {
 
   const submitPasswordReset = async () => {
     if (!resetModal || newPassword.length < 8) {
-      setBanner({ type: "error", text: "Temporary password must be at least 8 characters." });
+      setBanner({ type: "error", text: "Use at least 8 characters." });
       return;
     }
     setBusyId(resetModal.id);
@@ -282,7 +260,7 @@ export function AdminPeoplePanel() {
       });
       setBanner({
         type: "success",
-        text: `Password reset for "${resetModal.name}". Revoked ${res.data.revoked_sessions} active session(s).`,
+        text: `Password reset for ${resetModal.name}. ${res.data.revoked_sessions} session(s) revoked.`,
       });
       setResetModal(null);
       setNewPassword("");
@@ -294,74 +272,70 @@ export function AdminPeoplePanel() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6" style={{ borderBottom: "1px solid var(--border)" }}>
         <div>
-          <h1 className="text-[24px] font-bold tracking-tight text-[#122620] flex items-center gap-2.5">
-            <Users className="w-6 h-6 text-[#0F6B5B]" />
-            <span>Students & Faculty Oversight</span>
-          </h1>
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-[#122620]">People</h1>
           <p className="text-[13.5px] mt-1" style={{ color: "var(--text-muted)" }}>
-            Inspect campus accounts, manage faculty-student mentorship links, suspend access, and reset passwords.
+            Students, faculty, and mentor assignments.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setAssignModal({})}
-            className="btn-primary py-2 px-3.5 text-[12.5px]"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Assign mentor</span>
-          </button>
+        <div className="flex items-center gap-3">
           <button
             onClick={loadDirectory}
             disabled={loading}
-            className="btn-ghost py-2 px-3 text-[12.5px]"
+            className="text-[13px] font-medium text-[#5E706A] hover:text-[#122620] transition-colors"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
+            {loading ? "Refreshing…" : "Refresh"}
+          </button>
+          <button
+            onClick={() => setAssignModal({})}
+            className="btn-primary h-9 px-4 text-[13px]"
+          >
+            Assign mentor
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* KPI Row */}
+      {/* Open Hairline Figures */}
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        <div
+          className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x"
+          style={{ borderBottom: "1px solid var(--border)", borderColor: "var(--border)" }}
+        >
           {[
-            { label: "Students", value: summary.total_students, sub: `${summary.active_students} active`, icon: GraduationCap, color: "#0F6B5B" },
-            { label: "Faculty", value: summary.total_faculty, sub: `${summary.active_faculty} active`, icon: Briefcase, color: "#1F4E79" },
-            { label: "Mentor Links", value: summary.total_assignments, sub: "active pairs", icon: Link2, color: "#433878" },
-            { label: "Early Warnings", value: summary.active_warnings, sub: "open alerts", icon: AlertTriangle, color: summary.active_warnings > 0 ? "#962626" : "#0B5D40" },
-            { label: "Avg GPA", value: summary.avg_gpa ?? "—", sub: "10-pt scale", icon: Users, color: "#0F6B5B" },
-            { label: "Avg Attendance", value: summary.avg_attendance != null ? `${summary.avg_attendance}%` : "—", sub: "cohort mean", icon: CheckCircle2, color: "#0B5D40" },
-          ].map((kpi) => (
-            <div key={kpi.label} className="glass-panel rounded-xl p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[11.5px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                  {kpi.label}
-                </span>
-                <kpi.icon className="w-4 h-4" style={{ color: kpi.color }} />
+            { label: "Students", value: summary.total_students, note: `${summary.active_students} active` },
+            { label: "Faculty", value: summary.total_faculty, note: `${summary.active_faculty} active` },
+            { label: "Mentor pairs", value: summary.total_assignments, note: "Active links" },
+            { label: "Open alerts", value: summary.active_warnings, note: summary.avg_gpa ? `Avg GPA ${summary.avg_gpa}` : "Early warnings" },
+          ].map((stat, idx) => (
+            <div
+              key={stat.label}
+              className={`pb-6 pt-2 ${idx === 0 ? "sm:pr-8" : "sm:px-8"} ${idx % 2 === 1 ? "pl-6 sm:pl-8" : ""}`}
+              style={{ borderColor: "var(--border)" }}
+            >
+              <div className="text-[12px]" style={{ color: "var(--text-muted)" }}>{stat.label}</div>
+              <div className="text-[32px] font-semibold tracking-[-0.03em] tabular-nums text-[#122620] mt-1">
+                {stat.value}
               </div>
-              <div className="text-[22px] font-bold mt-1.5 text-[#122620]">{kpi.value}</div>
-              <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{kpi.sub}</div>
+              <div className="text-[12px] mt-0.5" style={{ color: "var(--text-muted)" }}>{stat.note}</div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Status Banner */}
+      {/* Feedback */}
       {banner && (
         <div
-          className="px-4 py-3 rounded-xl text-[13px] font-medium flex items-center justify-between gap-3"
+          className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg text-[13px]"
           style={{
-            background: banner.type === "error" ? "#FBEAEA" : "#E3F4ED",
-            color: banner.type === "error" ? "#962626" : "#0B5D40",
-            border: `1px solid ${banner.type === "error" ? "#F2C6C6" : "#B7DEC9"}`,
+            background: banner.type === "error" ? "#FBEAEA" : "#E6F3EE",
+            color: banner.type === "error" ? "#8F2424" : "#0E5B42",
           }}
         >
-          <span className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-2">
             {banner.type === "error" ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
             {banner.text}
           </span>
@@ -371,40 +345,39 @@ export function AdminPeoplePanel() {
         </div>
       )}
 
-      {/* Main Card */}
-      <div className="glass-panel rounded-xl overflow-hidden">
-        {/* Controls Toolbar */}
-        <div
-          className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-          style={{ borderBottom: "1px solid var(--border)" }}
-        >
-          <div className="inline-flex rounded-lg p-1 bg-[#F1ECE3] self-start">
-            <button
-              onClick={() => setView("students")}
-              className={`px-3.5 py-1.5 rounded-md text-[12.5px] font-semibold transition-colors ${
-                view === "students" ? "bg-white text-[#0F6B5B] shadow-sm" : "text-[#5E706A]"
-              }`}
-            >
-              Students ({filteredStudents.length})
-            </button>
-            <button
-              onClick={() => setView("faculty")}
-              className={`px-3.5 py-1.5 rounded-md text-[12.5px] font-semibold transition-colors ${
-                view === "faculty" ? "bg-white text-[#0F6B5B] shadow-sm" : "text-[#5E706A]"
-              }`}
-            >
-              Faculty ({filteredFaculty.length})
-            </button>
+      {/* Tabs + Filters */}
+      <div className="space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4" style={{ borderBottom: "1px solid var(--border)" }}>
+          <div className="flex gap-6 text-[13.5px]">
+            {(
+              [
+                { id: "students", label: `Students (${filteredStudents.length})` },
+                { id: "faculty", label: `Faculty (${filteredFaculty.length})` },
+              ] as const
+            ).map((tab) => {
+              const active = view === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setView(tab.id)}
+                  className="pb-3 font-medium relative transition-colors"
+                  style={{ color: active ? "#122620" : "#6B7C76" }}
+                >
+                  {tab.label}
+                  {active && <span className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#0F6B5B]" />}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3 pb-2.5">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#7A8C86]" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${view}...`}
-                className="pl-8 pr-3 py-1.5 text-[12.5px] rounded-lg border bg-white focus:outline-none focus:ring-2 focus:ring-[#0F6B5B]/20"
+                placeholder="Search name or email"
+                className="pl-8 pr-3 h-8 text-[12.5px] rounded-md border bg-white focus:outline-none focus:border-[#0F6B5B]"
                 style={{ borderColor: "var(--border)" }}
               />
             </div>
@@ -412,152 +385,128 @@ export function AdminPeoplePanel() {
             <select
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
-              className="px-3 py-1.5 text-[12.5px] rounded-lg border bg-white text-[#122620]"
+              className="h-8 px-2.5 text-[12.5px] rounded-md border bg-white text-[#122620]"
               style={{ borderColor: "var(--border)" }}
             >
               <option value="all">All departments</option>
-              {departments.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
+              {departments.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-3 py-1.5 text-[12.5px] rounded-lg border bg-white text-[#122620]"
+              className="h-8 px-2.5 text-[12.5px] rounded-md border bg-white text-[#122620]"
               style={{ borderColor: "var(--border)" }}
             >
-              <option value="all">All status</option>
+              <option value="all">Any status</option>
               <option value="active">Active</option>
               <option value="inactive">Suspended</option>
             </select>
           </div>
         </div>
 
-        {/* Table */}
+        {/* Borderless Editorial Table */}
         <div className="overflow-x-auto">
           {loading ? (
-            <div className="p-12 text-center text-[13px] text-[#5E706A]">Loading campus directory…</div>
+            <div className="py-12 text-center text-[13px] text-[#6B7C76]">Loading directory…</div>
           ) : view === "students" ? (
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-[13px]">
               <thead>
-                <tr className="text-[11px] uppercase tracking-wider text-[#5E706A] bg-[#FAF8F4]" style={{ borderBottom: "1px solid var(--border)" }}>
-                  <th className="py-3 px-4 font-semibold">Student</th>
-                  <th className="py-3 px-4 font-semibold">Department</th>
-                  <th className="py-3 px-4 font-semibold">Academics</th>
-                  <th className="py-3 px-4 font-semibold">LeetCode</th>
-                  <th className="py-3 px-4 font-semibold">Assigned Mentor</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold text-right">Controls</th>
+                <tr className="text-[11.5px] font-medium text-[#6B7C76]" style={{ borderBottom: "1px solid var(--border)" }}>
+                  <th className="py-2.5 pr-4 font-medium">Name</th>
+                  <th className="py-2.5 px-4 font-medium">Department</th>
+                  <th className="py-2.5 px-4 font-medium">GPA</th>
+                  <th className="py-2.5 px-4 font-medium">Attendance</th>
+                  <th className="py-2.5 px-4 font-medium">Mentor</th>
+                  <th className="py-2.5 px-4 font-medium">Status</th>
+                  <th className="py-2.5 pl-4 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y" style={{ borderColor: "#EAE4D9" }}>
                 {filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-[13px] text-[#7A8C86]">No students match your filters.</td>
+                    <td colSpan={7} className="py-12 text-center text-[#7A8C86]">No matching students.</td>
                   </tr>
                 ) : (
                   filteredStudents.map((s) => (
-                    <tr key={s.id} className="hover:bg-[#FAF8F4]/70 transition-colors" style={{ borderBottom: "1px solid var(--border)" }}>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[13.5px] text-[#122620]">{s.full_name}</div>
-                        <div className="text-[11.5px] text-[#5E706A]">{s.email || s.username}</div>
-                        {s.reg_no && <div className="text-[10.5px] mono text-[#7A8C86]">{s.reg_no}</div>}
+                    <tr key={s.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                      <td className="py-3.5 pr-4">
+                        <button
+                          onClick={() => openStudentDetail(s.id)}
+                          className="font-medium text-[#122620] hover:text-[#0F6B5B] text-left"
+                        >
+                          {s.full_name}
+                        </button>
+                        <div className="text-[12px] text-[#6B7C76]">{s.email || s.username}</div>
                       </td>
-                      <td className="py-3 px-4 text-[12.5px] text-[#3E524C]">
+                      <td className="py-3.5 px-4 text-[#3E524C]">
                         {s.department}
-                        {s.semester && <div className="text-[11px] text-[#7A8C86]">Sem {s.semester}</div>}
+                        {s.semester ? <span className="text-[#7A8C86]"> · S{s.semester}</span> : null}
                       </td>
-                      <td className="py-3 px-4 text-[12.5px]">
-                        <div>GPA: <strong className="text-[#122620]">{s.gpa ?? "—"}</strong></div>
-                        <div className="text-[11.5px] text-[#5E706A]">
-                          Att: {s.attendance_pct != null ? `${s.attendance_pct}%` : "—"}
-                          {s.active_warnings > 0 && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded bg-[#FBEAEA] text-[#962626] text-[10.5px] font-semibold">
-                              {s.active_warnings} alert{s.active_warnings > 1 ? "s" : ""}
-                            </span>
-                          )}
-                        </div>
+                      <td className="py-3.5 px-4 tabular-nums text-[#122620]">
+                        {s.gpa != null ? s.gpa.toFixed(2) : "—"}
                       </td>
-                      <td className="py-3 px-4 text-[12px]">
-                        {s.leetcode_username ? (
-                          <div className="inline-flex items-center gap-1 text-[#0F6B5B] font-medium">
-                            <Code2 className="w-3.5 h-3.5" />
-                            <span>{s.leetcode_username}</span>
-                            {s.leetcode_solved != null && <span className="text-[#5E706A]">({s.leetcode_solved})</span>}
-                          </div>
-                        ) : (
-                          <span className="text-[#8A9994]">Not linked</span>
+                      <td className="py-3.5 px-4 tabular-nums text-[#3E524C]">
+                        {s.attendance_pct != null ? `${s.attendance_pct}%` : "—"}
+                        {s.active_warnings > 0 && (
+                          <span className="ml-2 text-[11.5px] font-medium text-[#962626]">
+                            {s.active_warnings} alert{s.active_warnings > 1 ? "s" : ""}
+                          </span>
                         )}
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap gap-1.5">
-                          {s.assigned_faculty.map((m) => (
-                            <span
-                              key={m.faculty_id}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#EBF1F6] text-[#1F4E79] border border-[#C4D6E6]"
-                            >
-                              {m.name}
-                              <button
-                                onClick={() => removeAssignment(m.faculty_id, s.id)}
-                                disabled={busyId === `${m.faculty_id}-${s.id}`}
-                                title="Unassign mentor"
-                                className="hover:text-[#962626]"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </span>
-                          ))}
+                      <td className="py-3.5 px-4 text-[#3E524C]">
+                        {s.assigned_faculty.length === 0 ? (
                           <button
                             onClick={() => setAssignModal({ studentId: s.id })}
-                            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-medium border border-dashed border-[#0F6B5B] text-[#0F6B5B] hover:bg-[#E3F2EE]"
+                            className="text-[12px] text-[#0F6B5B] hover:underline inline-flex items-center gap-1"
                           >
                             <Plus className="w-3 h-3" /> Assign
                           </button>
-                        </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {s.assigned_faculty.map((m) => (
+                              <span key={m.faculty_id} className="inline-flex items-center gap-1 text-[12.5px] text-[#122620]">
+                                {m.name}
+                                <button
+                                  onClick={() => removeAssignment(m.faculty_id, s.id)}
+                                  disabled={busyId === `${m.faculty_id}-${s.id}`}
+                                  className="text-[#8A9994] hover:text-[#962626]"
+                                  title="Unassign"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                          style={{
-                            background: s.is_active ? "#E3F4ED" : "#FBEAEA",
-                            color: s.is_active ? "#0B5D40" : "#962626",
-                          }}
-                        >
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-[12.5px]" style={{ color: s.is_active ? "#122620" : "#962626" }}>
+                          <span className="w-1.5 h-1.5 rounded-full" style={{ background: s.is_active ? "#0F6B5B" : "#B43434" }} />
                           {s.is_active ? "Active" : "Suspended"}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => openStudentDetail(s.id)}
-                            title="View student details"
-                            className="p-1.5 rounded-lg border hover:bg-[#E3F2EE] text-[#0F6B5B]"
-                            style={{ borderColor: "var(--border)" }}
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => { setResetModal({ id: s.id, name: s.full_name }); setNewPassword(""); }}
-                            title="Reset password"
-                            className="p-1.5 rounded-lg border hover:bg-[#FDF2DF] text-[#8A4F07]"
-                            style={{ borderColor: "var(--border)" }}
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => toggleStatus(s.id, s.full_name, s.is_active)}
-                            disabled={busyId === s.id}
-                            title={s.is_active ? "Suspend account" : "Reactivate account"}
-                            className="p-1.5 rounded-lg border hover:opacity-80"
-                            style={{
-                              borderColor: "var(--border)",
-                              color: s.is_active ? "#962626" : "#0B5D40",
-                            }}
-                          >
-                            {s.is_active ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
+                      <td className="py-3.5 pl-4 text-right whitespace-nowrap space-x-3 text-[12.5px]">
+                        <button
+                          onClick={() => openStudentDetail(s.id)}
+                          className="font-medium text-[#122620] hover:text-[#0F6B5B]"
+                        >
+                          View
+                        </button>
+                        <button
+                          onClick={() => { setResetModal({ id: s.id, name: s.full_name }); setNewPassword(""); }}
+                          className="font-medium text-[#5E706A] hover:text-[#122620]"
+                        >
+                          Reset password
+                        </button>
+                        <button
+                          onClick={() => toggleStatus(s.id, s.full_name, s.is_active)}
+                          disabled={busyId === s.id}
+                          className="font-medium hover:underline"
+                          style={{ color: s.is_active ? "#962626" : "#0F6B5B" }}
+                        >
+                          {s.is_active ? "Suspend" : "Restore"}
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -565,99 +514,76 @@ export function AdminPeoplePanel() {
               </tbody>
             </table>
           ) : (
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-[13px]">
               <thead>
-                <tr className="text-[11px] uppercase tracking-wider text-[#5E706A] bg-[#FAF8F4]" style={{ borderBottom: "1px solid var(--border)" }}>
-                  <th className="py-3 px-4 font-semibold">Faculty Member</th>
-                  <th className="py-3 px-4 font-semibold">Department</th>
-                  <th className="py-3 px-4 font-semibold">Assigned Students</th>
-                  <th className="py-3 px-4 font-semibold">Mentorship Sessions</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold text-right">Controls</th>
+                <tr className="text-[11.5px] font-medium text-[#6B7C76]" style={{ borderBottom: "1px solid var(--border)" }}>
+                  <th className="py-2.5 pr-4 font-medium">Name</th>
+                  <th className="py-2.5 px-4 font-medium">Department</th>
+                  <th className="py-2.5 px-4 font-medium">Assigned students</th>
+                  <th className="py-2.5 px-4 font-medium">Sessions</th>
+                  <th className="py-2.5 px-4 font-medium">Status</th>
+                  <th className="py-2.5 pl-4 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y" style={{ borderColor: "#EAE4D9" }}>
                 {filteredFaculty.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-[13px] text-[#7A8C86]">No faculty match your filters.</td>
+                    <td colSpan={6} className="py-12 text-center text-[#7A8C86]">No matching faculty.</td>
                   </tr>
                 ) : (
                   filteredFaculty.map((f) => (
-                    <tr key={f.id} className="hover:bg-[#FAF8F4]/70 transition-colors" style={{ borderBottom: "1px solid var(--border)" }}>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[13.5px] text-[#122620]">{f.full_name}</div>
-                        <div className="text-[11.5px] text-[#5E706A]">{f.email || f.username}</div>
+                    <tr key={f.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                      <td className="py-3.5 pr-4">
+                        <div className="font-medium text-[#122620]">{f.full_name}</div>
+                        <div className="text-[12px] text-[#6B7C76]">{f.email || f.username}</div>
                       </td>
-                      <td className="py-3 px-4 text-[12.5px] text-[#3E524C]">{f.department}</td>
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap gap-1.5 items-center">
-                          <span className="text-[12px] font-semibold text-[#122620] mr-1">
-                            {f.assigned_students_count}
-                          </span>
-                          {f.assigned_students.slice(0, 4).map((st) => (
-                            <span
-                              key={st.student_id}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#E3F2EE] text-[#0F6B5B] border border-[#B7DEC9]"
-                            >
+                      <td className="py-3.5 px-4 text-[#3E524C]">{f.department}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex flex-wrap items-center gap-2 text-[#122620]">
+                          <span className="tabular-nums font-medium">{f.assigned_students_count}</span>
+                          {f.assigned_students.slice(0, 3).map((st) => (
+                            <span key={st.student_id} className="inline-flex items-center gap-1 text-[12px] text-[#5E706A]">
                               {st.name}
                               <button
                                 onClick={() => removeAssignment(f.id, st.student_id)}
                                 disabled={busyId === `${f.id}-${st.student_id}`}
-                                title="Unassign student"
                                 className="hover:text-[#962626]"
+                                title="Unassign"
                               >
                                 <X className="w-3 h-3" />
                               </button>
                             </span>
                           ))}
-                          {f.assigned_students_count > 4 && (
-                            <span className="text-[11px] text-[#5E706A]">+{f.assigned_students_count - 4} more</span>
-                          )}
                           <button
                             onClick={() => setAssignModal({ facultyId: f.id })}
-                            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-medium border border-dashed border-[#0F6B5B] text-[#0F6B5B] hover:bg-[#E3F2EE]"
+                            className="text-[12px] text-[#0F6B5B] hover:underline"
                           >
-                            <Plus className="w-3 h-3" /> Add
+                            + Add
                           </button>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-[12.5px] font-medium text-[#122620]">
-                        {f.mentorship_sessions_count}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                          style={{
-                            background: f.is_active ? "#E3F4ED" : "#FBEAEA",
-                            color: f.is_active ? "#0B5D40" : "#962626",
-                          }}
-                        >
+                      <td className="py-3.5 px-4 tabular-nums text-[#3E524C]">{f.mentorship_sessions_count}</td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-[12.5px]" style={{ color: f.is_active ? "#122620" : "#962626" }}>
+                          <span className="w-1.5 h-1.5 rounded-full" style={{ background: f.is_active ? "#0F6B5B" : "#B43434" }} />
                           {f.is_active ? "Active" : "Suspended"}
                         </span>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => { setResetModal({ id: f.id, name: f.full_name }); setNewPassword(""); }}
-                            title="Reset password"
-                            className="p-1.5 rounded-lg border hover:bg-[#FDF2DF] text-[#8A4F07]"
-                            style={{ borderColor: "var(--border)" }}
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => toggleStatus(f.id, f.full_name, f.is_active)}
-                            disabled={busyId === f.id}
-                            title={f.is_active ? "Suspend account" : "Reactivate account"}
-                            className="p-1.5 rounded-lg border hover:opacity-80"
-                            style={{
-                              borderColor: "var(--border)",
-                              color: f.is_active ? "#962626" : "#0B5D40",
-                            }}
-                          >
-                            {f.is_active ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
+                      <td className="py-3.5 pl-4 text-right whitespace-nowrap space-x-3 text-[12.5px]">
+                        <button
+                          onClick={() => { setResetModal({ id: f.id, name: f.full_name }); setNewPassword(""); }}
+                          className="font-medium text-[#5E706A] hover:text-[#122620]"
+                        >
+                          Reset password
+                        </button>
+                        <button
+                          onClick={() => toggleStatus(f.id, f.full_name, f.is_active)}
+                          disabled={busyId === f.id}
+                          className="font-medium hover:underline"
+                          style={{ color: f.is_active ? "#962626" : "#0F6B5B" }}
+                        >
+                          {f.is_active ? "Suspend" : "Restore"}
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -668,62 +594,57 @@ export function AdminPeoplePanel() {
         </div>
       </div>
 
-      {/* Assign Faculty <-> Student Modal */}
+      {/* Assign Modal */}
       {assignModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#122620]/35 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-5" style={{ border: "1px solid var(--border)" }}>
             <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-bold text-[#122620]">Assign Faculty Mentor</h3>
-              <button onClick={() => setAssignModal(null)} className="text-[#5E706A] hover:text-[#122620]">
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="text-[16px] font-semibold text-[#122620]">Assign faculty mentor</h3>
+              <button onClick={() => setAssignModal(null)} className="text-[#5E706A] hover:text-[#122620]"><X className="w-4 h-4" /></button>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <div>
-                <label className="text-[12px] font-semibold text-[#3E524C] block mb-1">Faculty Member</label>
+                <label className="text-[12px] font-medium text-[#5E706A] block mb-1">Faculty</label>
                 <select
                   value={assignModal.facultyId || ""}
                   onChange={(e) => setAssignModal({ ...assignModal, facultyId: e.target.value })}
-                  className="w-full px-3 py-2 text-[13px] rounded-lg border bg-white"
-                  style={{ borderColor: "var(--border)" }}
+                  className="input-field h-10"
                 >
-                  <option value="">Select faculty...</option>
+                  <option value="">Choose faculty member</option>
                   {faculty.filter((f) => f.is_active).map((f) => (
-                    <option key={f.id} value={f.id}>{f.full_name} ({f.department})</option>
+                    <option key={f.id} value={f.id}>{f.full_name} — {f.department}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="text-[12px] font-semibold text-[#3E524C] block mb-1">Student</label>
+                <label className="text-[12px] font-medium text-[#5E706A] block mb-1">Student</label>
                 <select
                   value={assignModal.studentId || ""}
                   onChange={(e) => setAssignModal({ ...assignModal, studentId: e.target.value })}
-                  className="w-full px-3 py-2 text-[13px] rounded-lg border bg-white"
-                  style={{ borderColor: "var(--border)" }}
+                  className="input-field h-10"
                 >
-                  <option value="">Select student...</option>
+                  <option value="">Choose student</option>
                   {students.filter((s) => s.is_active).map((s) => (
-                    <option key={s.id} value={s.id}>{s.full_name} ({s.department})</option>
+                    <option key={s.id} value={s.id}>{s.full_name} — {s.department}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="text-[12px] font-semibold text-[#3E524C] block mb-1">Course / Focus (optional)</label>
+                <label className="text-[12px] font-medium text-[#5E706A] block mb-1">Subject or focus (optional)</label>
                 <input
                   value={assignCourse}
                   onChange={(e) => setAssignCourse(e.target.value)}
-                  placeholder="e.g., Data Structures & Placement Prep"
-                  className="w-full px-3 py-2 text-[13px] rounded-lg border"
-                  style={{ borderColor: "var(--border)" }}
+                  placeholder="Placement preparation"
+                  className="input-field h-10"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setAssignModal(null)} className="btn-ghost py-2 px-4 text-[12.5px]">Cancel</button>
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setAssignModal(null)} className="btn-ghost">Cancel</button>
               <button
                 onClick={submitAssignment}
                 disabled={!assignModal.facultyId || !assignModal.studentId || busyId === "assign"}
-                className="btn-primary py-2 px-4 text-[12.5px] disabled:opacity-50"
+                className="btn-primary disabled:opacity-50"
               >
                 Save assignment
               </button>
@@ -734,104 +655,91 @@ export function AdminPeoplePanel() {
 
       {/* Password Reset Modal */}
       {resetModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-[#122620]/35 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4" style={{ border: "1px solid var(--border)" }}>
             <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-bold text-[#122620]">Reset Password</h3>
-              <button onClick={() => setResetModal(null)} className="text-[#5E706A] hover:text-[#122620]">
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="text-[16px] font-semibold text-[#122620]">Reset password</h3>
+              <button onClick={() => setResetModal(null)} className="text-[#5E706A] hover:text-[#122620]"><X className="w-4 h-4" /></button>
             </div>
-            <p className="text-[12.5px] text-[#5E706A]">
-              Set a temporary password for <strong>{resetModal.name}</strong>. All active sessions will be revoked immediately and this action is logged in the audit chain.
+            <p className="text-[13px] text-[#5E706A]">
+              Set a temporary password for <strong>{resetModal.name}</strong>. Existing sessions will be signed out immediately.
             </p>
             <input
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Minimum 8 characters"
-              className="w-full px-3 py-2 text-[13px] rounded-lg border"
-              style={{ borderColor: "var(--border)" }}
+              className="input-field h-10"
             />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setResetModal(null)} className="btn-ghost py-2 px-4 text-[12.5px]">Cancel</button>
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setResetModal(null)} className="btn-ghost">Cancel</button>
               <button
                 onClick={submitPasswordReset}
                 disabled={newPassword.length < 8 || busyId === resetModal.id}
-                className="btn-primary py-2 px-4 text-[12.5px] disabled:opacity-50"
+                className="btn-primary disabled:opacity-50"
               >
-                Reset & revoke sessions
+                Reset password
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Student Detail Modal */}
+      {/* Student Detail Drawer */}
       {(detailLoading || detail) && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-end">
-          <div className="bg-white h-full max-w-lg w-full shadow-2xl p-6 overflow-y-auto space-y-5">
-            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "var(--border)" }}>
-              <h3 className="text-[17px] font-bold text-[#122620]">Student Oversight Profile</h3>
+        <div className="fixed inset-0 z-50 bg-[#122620]/30 backdrop-blur-xs flex justify-end">
+          <div className="bg-[#FAF8F4] h-full max-w-md w-full shadow-2xl p-6 overflow-y-auto space-y-6" style={{ borderLeft: "1px solid var(--border)" }}>
+            <div className="flex items-center justify-between pb-4" style={{ borderBottom: "1px solid var(--border)" }}>
+              <h3 className="text-[15px] font-semibold text-[#122620]">Student record</h3>
               <button onClick={() => { setDetail(null); setDetailLoading(false); }} className="text-[#5E706A] hover:text-[#122620]">
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {detailLoading && !detail ? (
-              <div className="py-12 text-center text-[13px] text-[#5E706A]">Loading student profile…</div>
+              <div className="py-12 text-center text-[13px] text-[#6B7C76]">Loading…</div>
             ) : detail && (
               <>
-                <div className="space-y-1">
-                  <div className="text-[19px] font-bold text-[#122620]">{detail.student.full_name}</div>
-                  <div className="text-[13px] text-[#5E706A]">{detail.student.email}</div>
-                  <div className="text-[12px] text-[#7A8C86]">
+                <div>
+                  <div className="text-[20px] font-semibold text-[#122620]">{detail.student.full_name}</div>
+                  <div className="text-[13px] text-[#5E706A] mt-0.5">{detail.student.email}</div>
+                  <div className="text-[12.5px] text-[#7A8C86] mt-1">
                     {detail.student.department}
                     {detail.student.semester ? ` · Semester ${detail.student.semester}` : ""}
                     {detail.student.reg_no ? ` · ${detail.student.reg_no}` : ""}
                   </div>
                 </div>
 
-                {/* LeetCode */}
                 {detail.leetcode && (
-                  <div className="p-4 rounded-xl bg-[#FAF8F4] border" style={{ borderColor: "var(--border)" }}>
-                    <div className="text-[12px] font-semibold text-[#0F6B5B] uppercase tracking-wider mb-2">
-                      LeetCode Snapshot (@{detail.leetcode.username})
-                    </div>
-                    <div className="grid grid-cols-4 gap-2 text-center">
-                      <div><div className="text-[18px] font-bold">{detail.leetcode.total_solved}</div><div className="text-[10.5px] text-[#5E706A]">Total</div></div>
-                      <div><div className="text-[18px] font-bold text-[#0B5D40]">{detail.leetcode.easy_solved}</div><div className="text-[10.5px] text-[#5E706A]">Easy</div></div>
-                      <div><div className="text-[18px] font-bold text-[#8A4F07]">{detail.leetcode.medium_solved}</div><div className="text-[10.5px] text-[#5E706A]">Medium</div></div>
-                      <div><div className="text-[18px] font-bold text-[#962626]">{detail.leetcode.hard_solved}</div><div className="text-[10.5px] text-[#5E706A]">Hard</div></div>
+                  <div className="pt-4 space-y-2" style={{ borderTop: "1px solid var(--border)" }}>
+                    <div className="text-[12px] font-medium text-[#5E706A]">LeetCode · @{detail.leetcode.username}</div>
+                    <div className="grid grid-cols-4 gap-3 text-[13px] tabular-nums">
+                      <div><div className="text-[18px] font-semibold text-[#122620]">{detail.leetcode.total_solved}</div><div className="text-[11px] text-[#6B7C76]">Total</div></div>
+                      <div><div className="text-[18px] font-semibold text-[#0F6B5B]">{detail.leetcode.easy_solved}</div><div className="text-[11px] text-[#6B7C76]">Easy</div></div>
+                      <div><div className="text-[18px] font-semibold text-[#8A4F07]">{detail.leetcode.medium_solved}</div><div className="text-[11px] text-[#6B7C76]">Medium</div></div>
+                      <div><div className="text-[18px] font-semibold text-[#962626]">{detail.leetcode.hard_solved}</div><div className="text-[11px] text-[#6B7C76]">Hard</div></div>
                     </div>
                   </div>
                 )}
 
-                {/* Mentors */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-[13px] font-semibold text-[#122620]">Assigned Mentors</h4>
-                    <button
-                      onClick={() => setAssignModal({ studentId: detail.student.id })}
-                      className="text-[12px] font-semibold text-[#0F6B5B] hover:underline"
-                    >
+                <div className="pt-4 space-y-2.5" style={{ borderTop: "1px solid var(--border)" }}>
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-[12.5px] font-medium text-[#5E706A]">Assigned mentors</h4>
+                    <button onClick={() => setAssignModal({ studentId: detail.student.id })} className="text-[12px] font-medium text-[#0F6B5B] hover:underline">
                       + Assign
                     </button>
                   </div>
                   {detail.assigned_faculty.length === 0 ? (
-                    <div className="text-[12.5px] text-[#7A8C86]">No faculty mentor assigned yet.</div>
+                    <p className="text-[13px] text-[#7A8C86]">None assigned.</p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="divide-y" style={{ borderColor: "#EAE4D9" }}>
                       {detail.assigned_faculty.map((m) => (
-                        <div key={m.faculty_id} className="flex items-center justify-between p-2.5 rounded-lg border" style={{ borderColor: "var(--border)" }}>
+                        <div key={m.faculty_id} className="py-2 flex items-center justify-between text-[13px]">
                           <div>
-                            <div className="text-[13px] font-semibold text-[#122620]">{m.name}</div>
-                            <div className="text-[11px] text-[#5E706A]">{m.email} · {m.department}</div>
+                            <div className="font-medium text-[#122620]">{m.name}</div>
+                            <div className="text-[11.5px] text-[#6B7C76]">{m.email}</div>
                           </div>
-                          <button
-                            onClick={() => removeAssignment(m.faculty_id, detail.student.id)}
-                            className="text-[11.5px] text-[#962626] font-semibold hover:underline"
-                          >
+                          <button onClick={() => removeAssignment(m.faculty_id, detail.student.id)} className="text-[12px] text-[#962626] hover:underline">
                             Remove
                           </button>
                         </div>
@@ -840,42 +748,35 @@ export function AdminPeoplePanel() {
                   )}
                 </div>
 
-                {/* Early Warnings */}
-                <div>
-                  <h4 className="text-[13px] font-semibold text-[#122620] mb-2">Early Warnings ({detail.warnings.length})</h4>
+                <div className="pt-4 space-y-2.5" style={{ borderTop: "1px solid var(--border)" }}>
+                  <h4 className="text-[12.5px] font-medium text-[#5E706A]">Early warnings ({detail.warnings.length})</h4>
                   {detail.warnings.length === 0 ? (
-                    <div className="text-[12.5px] text-[#7A8C86]">No early warnings recorded.</div>
+                    <p className="text-[13px] text-[#7A8C86]">No alerts recorded.</p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="divide-y" style={{ borderColor: "#EAE4D9" }}>
                       {detail.warnings.map((w) => (
-                        <div key={w.id} className="p-2.5 rounded-lg bg-[#FBEAEA]/60 border border-[#F2C6C6]">
-                          <div className="flex items-center justify-between text-[11.5px] font-semibold text-[#962626]">
-                            <span className="uppercase">{w.category} · {w.severity}</span>
-                            <span>{w.status}</span>
+                        <div key={w.id} className="py-2.5 text-[12.5px]">
+                          <div className="flex justify-between font-medium text-[#962626]">
+                            <span className="capitalize">{w.category} · {w.severity}</span>
+                            <span className="text-[#6B7C76] font-normal">{w.status}</span>
                           </div>
-                          <div className="text-[12px] text-[#3E524C] mt-1">{w.reason}</div>
+                          <div className="text-[#3E524C] mt-0.5">{w.reason}</div>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* Goals */}
-                <div>
-                  <h4 className="text-[13px] font-semibold text-[#122620] mb-2">Goals ({detail.goals.length})</h4>
+                <div className="pt-4 space-y-2.5" style={{ borderTop: "1px solid var(--border)" }}>
+                  <h4 className="text-[12.5px] font-medium text-[#5E706A]">Goals ({detail.goals.length})</h4>
                   {detail.goals.length === 0 ? (
-                    <div className="text-[12.5px] text-[#7A8C86]">No student goals created yet.</div>
+                    <p className="text-[13px] text-[#7A8C86]">No goals added yet.</p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="divide-y" style={{ borderColor: "#EAE4D9" }}>
                       {detail.goals.map((g) => (
-                        <div key={g.id} className="p-2.5 rounded-lg border" style={{ borderColor: "var(--border)" }}>
-                          <div className="flex justify-between text-[12.5px] font-medium text-[#122620]">
-                            <span>{g.title}</span>
-                            <span className="text-[#0F6B5B]">{Math.round(g.progress_pct)}%</span>
-                          </div>
-                          <div className="w-full h-1.5 rounded-full bg-[#ECE7DE] mt-1.5 overflow-hidden">
-                            <div className="h-full bg-[#0F6B5B]" style={{ width: `${Math.min(100, Math.max(0, g.progress_pct))}%` }} />
-                          </div>
+                        <div key={g.id} className="py-2 flex justify-between text-[13px]">
+                          <span className="text-[#122620]">{g.title}</span>
+                          <span className="tabular-nums text-[#0F6B5B] font-medium">{Math.round(g.progress_pct)}%</span>
                         </div>
                       ))}
                     </div>

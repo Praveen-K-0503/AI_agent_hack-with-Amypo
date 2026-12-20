@@ -1,17 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../context/AuthContext";
-import {
-  Users,
-  ShieldAlert,
-  CheckCircle2,
-  RotateCcw,
-  Plus,
-  Copy,
-  Check,
-  X,
-  Power,
-  RefreshCw,
-} from "lucide-react";
+import { CheckCircle2, Copy, Check, X } from "lucide-react";
 import { getApiUrl } from "../config";
 
 interface AgentInfo {
@@ -38,7 +27,6 @@ export function AgentManagement() {
   const [newKey, setNewKey] = useState<{ agent_id: string; key: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Register modal state
   const [showRegister, setShowRegister] = useState(false);
   const [regId, setRegId] = useState("");
   const [regName, setRegName] = useState("");
@@ -55,7 +43,7 @@ export function AgentManagement() {
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        throw new Error(d.detail || "Unable to load registered agents.");
+        throw new Error(d.detail || "Unable to load agents.");
       }
       setAgents(await res.json());
     } catch (err: any) {
@@ -86,7 +74,7 @@ export function AgentManagement() {
         body: JSON.stringify({ is_active: !currentStatus }),
       });
       if (!res.ok) throw new Error("Failed to update agent status.");
-      setNotice(`Agent "${agentId}" ${!currentStatus ? "enabled" : "disabled"}.`);
+      setNotice(`${agentId} ${!currentStatus ? "enabled" : "disabled"}.`);
       await fetchAgents();
     } catch (err: any) {
       setError(err.message);
@@ -123,20 +111,18 @@ export function AgentManagement() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          agent_id: regId.trim(),
-          name: regName.trim(),
-          role: regRole,
-        }),
+        body: JSON.stringify({ agent_id: regId.trim(), name: regName.trim(), role: regRole }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || "Registration failed.");
-      setNewKey({ agent_id: data.agent_id, key: data.api_key });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.detail || "Registration failed.");
+      }
+      const data = await res.json();
+      setNewKey({ agent_id: data.agent_id || regId.trim(), key: data.api_key });
       setCopied(false);
-      setShowRegister(false);
       setRegId("");
       setRegName("");
-      setRegRole("ResearchAgent");
+      setShowRegister(false);
       await fetchAgents();
     } catch (err: any) {
       setError(err.message);
@@ -145,288 +131,156 @@ export function AgentManagement() {
     }
   };
 
-  const copyKey = () => {
+  const copyKey = async () => {
     if (!newKey) return;
-    navigator.clipboard.writeText(newKey.key).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(newKey.key);
+      setCopied(true);
+    } catch {
+      // ignore
+    }
   };
 
-  if (operator?.role !== "admin") {
-    return (
-      <div
-        className="rounded-xl p-12 text-center max-w-lg mx-auto mt-10"
-        style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
-      >
-        <ShieldAlert className="w-8 h-8 mx-auto mb-3" style={{ color: "#B4690E" }} />
-        <h2 className="text-lg font-semibold text-[#122620]">Administrator access required</h2>
-        <p className="text-[13px] mt-1.5" style={{ color: "var(--text-secondary)" }}>
-          Sign in with an admin account to register agents, toggle status, or rotate credentials.
-        </p>
-      </div>
-    );
-  }
+  const activeCount = agents.filter((a) => a.is_active).length;
 
   return (
-    <div className="py-2 space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6" style={{ borderBottom: "1px solid var(--border)" }}>
         <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#122620]">
-            Agents &amp; Access
-          </h1>
-          <p className="text-[13.5px] mt-1" style={{ color: "var(--text-secondary)" }}>
-            Manage registered service agents, assigned roles, and API credentials.
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-[#122620]">Agents</h1>
+          <p className="text-[13.5px] mt-1" style={{ color: "var(--text-muted)" }}>
+            {agents.length} registered · {activeCount} active.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button onClick={fetchAgents} className="btn-ghost">
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Refresh</span>
+        <div className="flex items-center gap-3">
+          <button onClick={fetchAgents} className="text-[13px] font-medium text-[#5E706A] hover:text-[#122620]">
+            Refresh
           </button>
-          <button onClick={() => setShowRegister(true)} className="btn-primary">
-            <Plus className="w-4 h-4" />
-            <span>Register agent</span>
+          <button onClick={() => setShowRegister(true)} className="btn-primary h-9 px-4 text-[13px]">
+            Register agent
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Feedback Banners */}
       {error && (
-        <div
-          className="px-4 py-3 rounded-lg text-[13px] flex items-center justify-between gap-3"
-          style={{
-            background: "#FBEAEA",
-            border: "1px solid #EBC2C2",
-            color: "#962626",
-          }}
-        >
+        <div className="px-4 py-2.5 rounded-lg text-[13px] flex items-center justify-between bg-[#FBEAEA] text-[#8F2424]">
           <span>{error}</span>
           <button onClick={() => setError("")}><X className="w-4 h-4" /></button>
         </div>
       )}
 
       {notice && (
-        <div
-          className="px-4 py-3 rounded-lg text-[13px] flex items-center justify-between gap-3"
-          style={{
-            background: "#E3F4ED",
-            border: "1px solid #B7DEC9",
-            color: "#0B5D40",
-          }}
-        >
-          <span className="inline-flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
-            {notice}
-          </span>
+        <div className="px-4 py-2.5 rounded-lg text-[13px] flex items-center justify-between bg-[#E6F3EE] text-[#0E5B42]">
+          <span className="inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4" />{notice}</span>
           <button onClick={() => setNotice("")}><X className="w-4 h-4" /></button>
         </div>
       )}
 
-      {/* One-time Key Display */}
       {newKey && (
-        <div
-          className="rounded-xl p-5 space-y-3"
-          style={{
-            background: "#E3F4ED",
-            border: "1px solid #B7DEC9",
-          }}
-        >
+        <div className="rounded-lg p-4 space-y-2.5 bg-[#E6F3EE]" style={{ border: "1px solid #B7DEC9" }}>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-[14px] font-semibold text-[#0B5D40] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4" />
-                API key issued for {newKey.agent_id}
-              </h3>
-              <p className="text-[12.5px] mt-0.5 text-[#225C47]">
-                Copy and store this key now. For security, it will not be shown again.
-              </p>
+              <h3 className="text-[13.5px] font-semibold text-[#0E5B42]">API key issued for {newKey.agent_id}</h3>
+              <p className="text-[12px] text-[#225C47]">Copy it now — it won't be shown again.</p>
             </div>
-            <button
-              onClick={() => setNewKey(null)}
-              className="text-[#0B5D40] hover:text-[#122620]"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <button onClick={() => setNewKey(null)} className="text-[#0E5B42]"><X className="w-4 h-4" /></button>
           </div>
-
-          <div
-            className="flex items-center gap-2 p-3 rounded-lg bg-white"
-            style={{ border: "1px solid #B7DEC9" }}
-          >
-            <code className="mono text-[12px] text-[#122620] break-all flex-1 select-all">
-              {newKey.key}
-            </code>
-            <button onClick={copyKey} className="btn-ghost py-1.5 px-3 text-[12px]">
-              {copied ? <Check className="w-3.5 h-3.5 text-[#0F7A54]" /> : <Copy className="w-3.5 h-3.5" />}
+          <div className="flex items-center gap-2 p-2.5 rounded-md bg-white" style={{ border: "1px solid #B7DEC9" }}>
+            <code className="mono text-[12px] text-[#122620] break-all flex-1 select-all">{newKey.key}</code>
+            <button onClick={copyKey} className="btn-ghost py-1 px-2.5 text-[12px]">
+              {copied ? <Check className="w-3.5 h-3.5 text-[#0F6B5B]" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? "Copied" : "Copy"}</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Agent Grid */}
-      {loading ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="skeleton h-44 rounded-xl" />
-          ))}
-        </div>
-      ) : agents.length === 0 ? (
-        <div
-          className="rounded-xl p-12 text-center"
-          style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
-        >
-          <Users className="w-7 h-7 mx-auto mb-3 opacity-30" />
-          <p className="text-[14px] font-medium text-[#122620]">No agents registered yet</p>
-          <p className="text-[12.5px] mt-1 mb-4" style={{ color: "var(--text-muted)" }}>
-            Register your first autonomous agent to issue an API key and enforce role policy.
-          </p>
-          <button onClick={() => setShowRegister(true)} className="btn-primary">
-            <Plus className="w-4 h-4" />
-            <span>Register agent</span>
-          </button>
-        </div>
-      ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {agents.map((agent) => (
-            <div
-              key={agent.id}
-              className="rounded-xl p-5 flex flex-col justify-between hover-card-glow"
-              style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-4">
-                  <div className="min-w-0">
-                    <h3 className="text-[15px] font-semibold text-[#122620] truncate">
-                      {agent.name}
-                    </h3>
-                    <p className="mono text-[11.5px] mt-0.5 truncate" style={{ color: "var(--text-muted)" }}>
-                      {agent.id}
-                    </p>
-                  </div>
-                  <span className={`badge ${agent.is_active ? "badge-allow" : "badge-block"}`}>
-                    {agent.is_active ? "Active" : "Disabled"}
-                  </span>
-                </div>
-
-                <div className="space-y-1.5 text-[12.5px]">
-                  <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Role</span>
-                    <span className="text-[#122620] font-semibold">{agent.role}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Key ID</span>
-                    <span className="mono text-[#3E524C]">
-                      {agent.active_credential_id
-                        ? agent.active_credential_id.slice(0, 10)
-                        : "None"}
+      {/* Clean Editorial Table */}
+      <div className="overflow-x-auto">
+        {loading ? (
+          <div className="py-12 text-center text-[13px] text-[#6B7C76]">Loading agents…</div>
+        ) : agents.length === 0 ? (
+          <div className="py-16 text-center space-y-3">
+            <p className="text-[14px] font-medium text-[#122620]">No agents registered</p>
+            <button onClick={() => setShowRegister(true)} className="btn-primary">Register agent</button>
+          </div>
+        ) : (
+          <table className="w-full text-left border-collapse text-[13px]">
+            <thead>
+              <tr className="text-[11.5px] font-medium text-[#6B7C76]" style={{ borderBottom: "1px solid var(--border)" }}>
+                <th className="py-2.5 pr-4 font-medium">Agent</th>
+                <th className="py-2.5 px-4 font-medium">Role</th>
+                <th className="py-2.5 px-4 font-medium">Key ID</th>
+                <th className="py-2.5 px-4 font-medium">Status</th>
+                <th className="py-2.5 pl-4 text-right font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y" style={{ borderColor: "#EAE4D9" }}>
+              {agents.map((agent) => (
+                <tr key={agent.id} className="hover:bg-[#EFEBE3]/55 transition-colors">
+                  <td className="py-3.5 pr-4">
+                    <div className="font-medium text-[#122620]">{agent.name}</div>
+                    <div className="mono text-[11.5px] text-[#6B7C76]">{agent.id}</div>
+                  </td>
+                  <td className="py-3.5 px-4 text-[#3E524C]">{agent.role}</td>
+                  <td className="py-3.5 px-4 mono text-[12px] text-[#6B7C76]">
+                    {agent.active_credential_id ? agent.active_credential_id.slice(0, 12) : "—"}
+                  </td>
+                  <td className="py-3.5 px-4 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 text-[12.5px]" style={{ color: agent.is_active ? "#122620" : "#962626" }}>
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ background: agent.is_active ? "#0F6B5B" : "#B43434" }} />
+                      {agent.is_active ? "Active" : "Disabled"}
                     </span>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className="flex items-center gap-2 mt-5 pt-4"
-                style={{ borderTop: "1px solid var(--border)" }}
-              >
-                <button
-                  onClick={() => handleToggleStatus(agent.id, agent.is_active)}
-                  className={`flex-1 h-9 rounded-lg text-[12px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    agent.is_active ? "btn-danger" : "btn-accent"
-                  }`}
-                >
-                  <Power className="w-3.5 h-3.5" />
-                  <span>{agent.is_active ? "Disable" : "Enable"}</span>
-                </button>
-                <button
-                  onClick={() => handleRotateKey(agent.id)}
-                  className="flex-1 h-9 btn-ghost justify-center text-[12px]"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Rotate key</span>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                  </td>
+                  <td className="py-3.5 pl-4 text-right whitespace-nowrap space-x-3 text-[12.5px]">
+                    <button onClick={() => handleRotateKey(agent.id)} className="font-medium text-[#5E706A] hover:text-[#122620]">
+                      Rotate key
+                    </button>
+                    <button
+                      onClick={() => handleToggleStatus(agent.id, agent.is_active)}
+                      className="font-medium hover:underline"
+                      style={{ color: agent.is_active ? "#962626" : "#0F6B5B" }}
+                    >
+                      {agent.is_active ? "Disable" : "Enable"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
 
       {/* Register Modal */}
       {showRegister && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/40 backdrop-blur-sm p-4">
-          <div
-            className="w-full max-w-md rounded-xl p-6 space-y-5 shadow-2xl bg-white"
-            style={{ border: "1px solid var(--border)" }}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#122620]/35 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-xl p-6 space-y-5 shadow-xl bg-white" style={{ border: "1px solid var(--border)" }}>
             <div className="flex items-center justify-between">
               <h3 className="text-[16px] font-semibold text-[#122620]">Register agent</h3>
-              <button
-                onClick={() => setShowRegister(false)}
-                className="text-[#5E706A] hover:text-[#122620]"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <button onClick={() => setShowRegister(false)} className="text-[#5E706A] hover:text-[#122620]"><X className="w-4 h-4" /></button>
             </div>
-
             <form onSubmit={handleRegister} className="space-y-4">
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "var(--text-secondary)" }}>
-                  Agent ID
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={regId}
-                  onChange={(e) => setRegId(e.target.value)}
-                  placeholder="Enter unique agent ID"
-                  className="input-field h-10"
-                />
+                <label className="block text-[12px] font-medium mb-1 text-[#5E706A]">Agent ID</label>
+                <input type="text" required value={regId} onChange={(e) => setRegId(e.target.value)} placeholder="e.g. placement-bot" className="input-field h-10" />
               </div>
-
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "var(--text-secondary)" }}>
-                  Display name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="Enter agent display name"
-                  className="input-field h-10"
-                />
+                <label className="block text-[12px] font-medium mb-1 text-[#5E706A]">Display name</label>
+                <input type="text" required value={regName} onChange={(e) => setRegName(e.target.value)} placeholder="Placement Assistant Bot" className="input-field h-10" />
               </div>
-
               <div>
-                <label className="block text-[12px] font-medium mb-1.5" style={{ color: "var(--text-secondary)" }}>
-                  Permission role
-                </label>
-                <select
-                  value={regRole}
-                  onChange={(e) => setRegRole(e.target.value)}
-                  className="input-field h-10"
-                >
+                <label className="block text-[12px] font-medium mb-1 text-[#5E706A]">Role</label>
+                <select value={regRole} onChange={(e) => setRegRole(e.target.value)} className="input-field h-10">
                   {VALID_ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label} — {r.hint}
-                    </option>
+                    <option key={r.value} value={r.value}>{r.label} — {r.hint}</option>
                   ))}
                 </select>
               </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowRegister(false)}
-                  className="btn-ghost"
-                >
-                  Cancel
-                </button>
-                <button type="submit" disabled={regLoading} className="btn-primary">
-                  {regLoading ? "Registering…" : "Create & issue key"}
-                </button>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setShowRegister(false)} className="btn-ghost">Cancel</button>
+                <button type="submit" disabled={regLoading} className="btn-primary">{regLoading ? "Creating…" : "Create agent"}</button>
               </div>
             </form>
           </div>
