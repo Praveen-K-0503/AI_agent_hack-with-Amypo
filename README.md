@@ -20,9 +20,9 @@ Every user query, tool call, and autonomous agent action is evaluated in-line by
 | :--- | :--- | :--- |
 | **Welcome & Auth** | `WelcomePage.tsx`, `LoginPage.tsx` | Clean product entry, email+password sign-in, self-registration (`student`/`faculty`), Forgot/Reset password, rotating `HttpOnly` refresh cookies. |
 | **Home (3D)** | `LandingPage.tsx` | Authenticated scroll- and mouse-parallax showcase of the unified AMYPO Campus workflow. |
-| **Student Portal** | `StudentPortal.tsx`, `VoiceInterviewAgent.tsx` | Dashboard, **Profile + Live LeetCode Stats**, Academics & Attendance, **5-Dimension 100-pt Resume ATS Analyzer**, **Guided Voice Interview Agent → Non-Repeating Skill MCQs → Unified Final Evaluation**, Learning Roadmap, and Private AI Assistant. |
-| **Faculty Portal** | `FacultyPortal.tsx`, `FacultyAttendance.tsx` | Faculty dashboard, attendance marking (auto-syncs to Placement Match & AI Chatbot), Student 360°, academic analytics, mentorship goals, early warnings, and scoped Faculty AI Assistant. |
-| **Ask & Placements** | `QAPortal.tsx`, `KnowledgeHubPanel.tsx` | Per-account private **9-Agent AI Chatbot**, **Live-Synced Placement Match** (with cutoff checks + advisory Voice/ATS readiness), and **40-Course Interactive Curriculum Catalog** (difficulty/domain filters, bookmarks, `Ask AI` tutor). |
+| **Student Portal** | `StudentPortal.tsx`, `VoiceInterviewAgent.tsx` | Dashboard, **Profile + Live LeetCode Stats**, Academics, **Dynamic Adaptive Learning Roadmap**, **5-Dimension 100-pt Resume ATS Analyzer + Placement Sync**, **4-Stage AI Placement Screener (Audio-Only Voice → Unique MCQs → Unique Coding Challenge → Unified Verdict)**, Notifications (`Mark all as read`), and Private AI Assistant. |
+| **Faculty Portal** | `FacultyPortal.tsx`, `FacultyAttendance.tsx` | Faculty dashboard, attendance marking, **Assigned-Student Announcements (In-App + Auto Email)**, **PDF Resume Review**, **Cohort CSV Export**, Student 360°, academic analytics, mentorship goals, early warnings, and scoped AI Campus Assistant. |
+| **Ask & Placements** | `QAPortal.tsx`, `KnowledgeHubPanel.tsx` | Per-account private **9-Agent AI Chatbot** (role-scoped policies & rate limits), **Live-Synced Placement Match** (with **All-Recruiters Ranking Strip** & **Ask AI Coach**), and **40-Course Interactive Curriculum Catalog** (difficulty/domain/**For Skill Gaps** filters, bookmarks, `Ask AI` tutor). |
 | **Monitor** | `MonitorView.tsx` | Real-time action logs, HITL approval queue (WebSocket + 5s polling fallback), and live system telemetry. |
 | **Agents & Models** | `AgentManagement.tsx`, `ModelGovernance.tsx` | Agent registry, credential lifecycle, model health telemetry, and integrity checks. |
 | **Security & Oversight** | `SecurityDashboard.tsx`, `PolicyEditor.tsx`, `TeamAccessPanel.tsx` | Global lockdown, live-dropdown agent quarantine, incidents console, expandable chained audit log (JSON/CSV export), policy rules editor, and 5-role campus access management. |
@@ -119,7 +119,14 @@ flowchart TB
 6. **`AnalyticsAgent`** — Safe parameterized analytics over live students, companies, faculty directory, course catalog, and campus schedules (`SCH-EXAM-01`, `SCH-PLACE-01`, `SCH-LAB-01`).
 7. **`PlannerAgent`** — Decomposes compound goals into ordered, per-tool RBAC-authorized workflows.
 8. **`CriticVerifierAgent`** — Audits tool outputs for RBAC compliance and source authenticity before synthesis.
-9. **`VoiceInterviewAgent`** — Dedicated Web Speech TTS/STT interviewer running **Voice Q&A → Non-Repeating Skill MCQs → Final Evaluation**.
+9. **`VoiceInterviewAgent`** — Conducts an audio-first placement screening (**Spoken Intro & Unique Questions → Non-Repeating Skill MCQs → Unique Coding Challenge with Isolated Test Runner → Unified Placement Verdict**).
+
+### Chatbot Role Policies & Automated Email Notifications
+- **Role Segregation & Rate Limits:** Student (`30/min`, own records only), Faculty (`60/min`, assigned cohort & department), and Admin (`120/min`, full governance & diagnostics).
+- **Automated Resend HTTPS Emails (`core/notifications.py`):**
+  - High/Critical security incidents & global lockdown → **Admin (`ALERT_EMAIL_TO`)**
+  - Faculty announcements (`POST /api/v1/faculty/announcements`) → **Assigned Students (In-App + Email)**
+  - Admin campus broadcasts (`POST /api/v1/admin/announcements`) → **Students / Faculty / All Campus (In-App + Email)**
 
 > **Third-Party API Key Compliance (PS7):** All core AI/ML/RAG/Voice/ATS/MCQ inference runs **100% locally with ZERO paid third-party API keys** (`XGBoost`, `all-MiniLM-L6-v2`, cached `Qwen/Qwen2.5-0.5B-Instruct` with `local_files_only=True`, and browser Web Speech API). Optional email notifications (`RESEND_API_KEY`, non-AI) are configured strictly via gitignored `backend/.env`. Live LeetCode stats use LeetCode's unauthenticated public GraphQL endpoint with a 10-minute cache and graceful offline fallback.
 
@@ -200,6 +207,6 @@ docker compose up --build
 ## Core API Contract Highlights
 - **PS3 Governance:** `POST /api/v1/evaluate-action`, `GET /api/v1/audit-log?agent_id=`, `GET /api/v1/approvals/pending`, `POST /api/v1/approve-action`, `WS /api/v1/ws/approvals`, `GET /api/v1/security/audit/verify`, `POST /api/v1/security/lockdown`, `GET /api/v1/policies/`
 - **PS7 Q&A & Placements:** `POST /api/v1/ask`, `POST /api/v1/qa/chat`, `GET /api/v1/qa/history`, `GET /api/v1/qa/agents`, `GET /api/v1/qa/llm/status`, `GET /api/v1/placement/students`, `POST /api/v1/placement/sync`, `GET /api/v1/placement/companies`, `GET /api/v1/placement/gap-courses` (40 courses), `GET /api/v1/placement/match`
-- **Student & Faculty Portals:** `/api/v1/student/leetcode`, `/api/v1/student/resumes/{id}/analyze` (100-pt ATS), `/api/v1/student/mcqs/{stats,generate,submit}`, `/api/v1/student/interview-agent/{start,turn,final-report}`, `/api/v1/faculty/*`
+- **Student & Faculty Portals:** `/api/v1/student/leetcode`, `/api/v1/student/resumes/{id}/analyze` (100-pt ATS), `/api/v1/student/roadmap/adapt`, `/api/v1/student/mcqs/{stats,generate,submit}`, `/api/v1/student/interview-agent/{start,turn,coding/start,coding/submit,final-report}`, `/api/v1/student/notifications/read-all`, `/api/v1/faculty/{announcements,export/cohort.csv}`, `/api/v1/admin/{announcements,notifications/config,notifications/test-email}`
 
 *(Full schema for all endpoints is documented in [openapi.yaml](./openapi.yaml).)*
