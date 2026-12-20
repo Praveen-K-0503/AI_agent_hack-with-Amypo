@@ -14,8 +14,6 @@ import {
   Lock,
   RotateCcw,
   X,
-  Sparkles,
-  Database,
   History,
   Copy,
   ShieldAlert,
@@ -204,10 +202,10 @@ export function ModelGovernance() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#122620]">
-            Model Registry & AI Stack
+            Model Registry
           </h1>
           <p className="text-[13.5px] mt-1" style={{ color: "var(--text-secondary)" }}>
-            Monitor active ML/LLM engines, drift (PSI), SHA-256 integrity, safe rollbacks, and governance audit logs.
+            Version control, SHA-256 checksum verification, drift monitoring (PSI), and safe rollback for the risk classifier.
           </p>
         </div>
 
@@ -273,87 +271,6 @@ export function ModelGovernance() {
           <button onClick={() => setNotice(null)}>
             <X className="w-4 h-4" />
           </button>
-        </div>
-      )}
-
-      {/* Live AI Stack Overview (4 cards) */}
-      {aiStack && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="glass-panel rounded-xl p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-[0.06em]" style={{ color: "var(--text-muted)" }}>
-                Risk Classifier
-              </span>
-              <Cpu className="w-4 h-4 text-[#0F6B5B]" />
-            </div>
-            <div className="text-[15px] font-semibold text-[#122620]">
-              XGBoost · v{aiStack.risk_engine.version}
-            </div>
-            <div className="flex items-center justify-between text-[11.5px]">
-              <span style={{ color: "var(--text-muted)" }}>
-                Fail-closed: {aiStack.risk_engine.fail_closed ? "ON" : "OFF"}
-              </span>
-              <span className={`badge ${aiStack.risk_engine.loaded ? "badge-allow" : "badge-block"}`}>
-                {aiStack.risk_engine.loaded ? "loaded" : "unloaded"}
-              </span>
-            </div>
-          </div>
-
-          <div className="glass-panel rounded-xl p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-[0.06em]" style={{ color: "var(--text-muted)" }}>
-                Generative LLM
-              </span>
-              <Sparkles className="w-4 h-4 text-[#0F6B5B]" />
-            </div>
-            <div className="text-[15px] font-semibold text-[#122620] truncate" title={aiStack.generative_llm.model}>
-              {aiStack.generative_llm.model}
-            </div>
-            <div className="flex items-center justify-between text-[11.5px]">
-              <span style={{ color: "var(--text-muted)" }}>{aiStack.generative_llm.mode}</span>
-              <span className={`badge ${aiStack.generative_llm.ready ? "badge-allow" : "badge-warning"}`}>
-                {aiStack.generative_llm.ready ? "ready" : "fallback"}
-              </span>
-            </div>
-          </div>
-
-          <div className="glass-panel rounded-xl p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-[0.06em]" style={{ color: "var(--text-muted)" }}>
-                Hybrid RAG Index
-              </span>
-              <Database className="w-4 h-4 text-[#0F6B5B]" />
-            </div>
-            <div className="text-[15px] font-semibold text-[#122620]">
-              {aiStack.rag_engine.knowledge_chunks} chunks
-            </div>
-            <div className="flex items-center justify-between text-[11.5px]">
-              <span style={{ color: "var(--text-muted)" }}>{aiStack.rag_engine.embeddings}</span>
-              <span className={`badge ${aiStack.rag_engine.ready ? "badge-allow" : "badge-warning"}`}>
-                {aiStack.rag_engine.ready ? "ready" : "empty"}
-              </span>
-            </div>
-          </div>
-
-          <div className="glass-panel rounded-xl p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-[0.06em]" style={{ color: "var(--text-muted)" }}>
-                PS3 Policy Firewall
-              </span>
-              <Shield className="w-4 h-4 text-[#0F6B5B]" />
-            </div>
-            <div className="text-[15px] font-semibold text-[#122620]">
-              Rules v{aiStack.policy_engine.version}
-            </div>
-            <div className="flex items-center justify-between text-[11.5px]">
-              <span style={{ color: "var(--text-muted)" }}>
-                {aiStack.registry_stats.total_audit_events} audits
-              </span>
-              <span className={`badge ${aiStack.registry_stats.failed_events > 0 ? "badge-warning" : "badge-allow"}`}>
-                {aiStack.registry_stats.failed_events} failed
-              </span>
-            </div>
-          </div>
         </div>
       )}
 
