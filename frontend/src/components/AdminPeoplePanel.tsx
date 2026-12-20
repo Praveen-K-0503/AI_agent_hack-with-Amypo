@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { Search, Plus, X, CheckCircle2, AlertCircle } from "lucide-react";
+import { Search, Plus, X, CheckCircle2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { getApiUrl } from "../config";
 import { useAuth } from "../context/AuthContext";
 import { SkeletonCard } from "./ui/PortalPrimitives";
@@ -189,6 +189,7 @@ export function AdminPeoplePanel() {
 
   const [resetModal, setResetModal] = useState<{ id: string; name: string } | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  const [showResetPwd, setShowResetPwd] = useState(false);
 
   const loadDirectory = useCallback(async () => {
     if (!canManage) return;
@@ -833,13 +834,24 @@ export function AdminPeoplePanel() {
             <p className="text-[13px] text-[#5E706A]">
               Set a temporary password for <strong>{resetModal.name}</strong>. Existing sessions will be signed out immediately.
             </p>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              className="input-field h-10"
-            />
+            <div className="relative">
+              <input
+                type={showResetPwd ? "text" : "password"}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                className="input-field h-10 pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowResetPwd((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-[#7A8A84] hover:text-[#122620]"
+                aria-label={showResetPwd ? "Hide password" : "Show password"}
+                tabIndex={-1}
+              >
+                {showResetPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setResetModal(null)} className="btn-ghost">Cancel</button>
               <button

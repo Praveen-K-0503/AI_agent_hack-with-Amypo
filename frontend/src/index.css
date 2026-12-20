@@ -167,6 +167,11 @@
   border-color: #0F6B5B;
   box-shadow: 0 0 0 3px rgba(15, 107, 91, 0.14);
 }
+/* Hide native Edge/IE password reveal button so custom Eye toggle never overlaps */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
 
 /* ── Status / Badges ────────────────────────────────────────────────────────── */
 .status-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }

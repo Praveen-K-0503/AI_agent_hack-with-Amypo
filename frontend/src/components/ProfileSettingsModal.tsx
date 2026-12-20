@@ -413,33 +413,55 @@ export function ProfileSettingsModal({
                   <label htmlFor="pwd-new" className="block text-[12.5px] font-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
                     New password
                   </label>
-                  <input
-                    id="pwd-new"
-                    type={showPwd ? "text" : "password"}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    className="input-field h-10"
-                  />
+                  <div className="relative">
+                    <input
+                      id="pwd-new"
+                      type={showPwd ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className="input-field h-10 pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-[#7A8A84] hover:text-[#122620]"
+                      aria-label={showPwd ? "Hide password" : "Show password"}
+                      tabIndex={-1}
+                    >
+                      {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="pwd-confirm" className="block text-[12.5px] font-semibold mb-1" style={{ color: "var(--text-secondary)" }}>
                     Confirm new password
                   </label>
-                  <input
-                    id="pwd-confirm"
-                    type={showPwd ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm new password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    className="input-field h-10"
-                  />
+                  <div className="relative">
+                    <input
+                      id="pwd-confirm"
+                      type={showPwd ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm new password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className="input-field h-10 pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-[#7A8A84] hover:text-[#122620]"
+                      aria-label={showPwd ? "Hide password" : "Show password"}
+                      tabIndex={-1}
+                    >
+                      {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -559,13 +581,24 @@ export function ProfileSettingsModal({
                   <p className="text-[11.5px] text-[#7A2323]">
                     Permanently anonymizes your name, email, and phone and revokes all active sessions.
                   </p>
-                  <input
-                    type="password"
-                    value={deletePwd}
-                    onChange={(e) => setDeletePwd(e.target.value)}
-                    placeholder="Enter current password"
-                    className="input-field h-9 bg-white text-[12.5px]"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPwd ? "text" : "password"}
+                      value={deletePwd}
+                      onChange={(e) => setDeletePwd(e.target.value)}
+                      placeholder="Enter current password"
+                      className="input-field h-9 bg-white text-[12.5px] pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 z-10 text-[#7A8A84] hover:text-[#122620]"
+                      aria-label={showPwd ? "Hide password" : "Show password"}
+                      tabIndex={-1}
+                    >
+                      {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={deleteConfirm}

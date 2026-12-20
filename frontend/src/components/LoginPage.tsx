@@ -481,17 +481,29 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
                 >
                   New password
                 </label>
-                <input
-                  id="aura-new-password"
-                  type={showPwd ? "text" : "password"}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  className="input-field h-11"
-                />
+                <div className="relative">
+                  <input
+                    id="aura-new-password"
+                    type={showPwd ? "text" : "password"}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className="input-field h-11 pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-10 transition-colors hover:text-[#122620]"
+                    style={{ color: "var(--text-muted)" }}
+                    aria-label={showPwd ? "Hide password" : "Show password"}
+                    tabIndex={-1}
+                  >
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <div>
                 <label
@@ -501,17 +513,29 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
                 >
                   Confirm new password
                 </label>
-                <input
-                  id="aura-confirm-new-password"
-                  type={showPwd ? "text" : "password"}
-                  value={confirmNewPassword}
-                  onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  placeholder="Confirm your new password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  className="input-field h-11"
-                />
+                <div className="relative">
+                  <input
+                    id="aura-confirm-new-password"
+                    type={showPwd ? "text" : "password"}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Confirm your new password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className="input-field h-11 pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-10 transition-colors hover:text-[#122620]"
+                    style={{ color: "var(--text-muted)" }}
+                    aria-label={showPwd ? "Hide password" : "Show password"}
+                    tabIndex={-1}
+                  >
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <button type="submit" disabled={loading} className="btn-primary w-full h-11 justify-center mt-2">
                 {loading ? "Updating…" : "Update password"}
@@ -737,7 +761,7 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
                 <button
                   type="button"
                   onClick={() => setShowPwd((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 transition-colors hover:text-[#122620]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10 transition-colors hover:text-[#122620]"
                   style={{ color: "var(--text-muted)" }}
                   aria-label={showPwd ? "Hide password" : "Show password"}
                   tabIndex={-1}
@@ -756,17 +780,29 @@ export function LoginPage({ onSuccess, initialTab = "login", onBack }: LoginPage
                 >
                   Confirm password
                 </label>
-                <input
-                  id="aura-confirm-password"
-                  type={showPwd ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm your password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  className="input-field h-11"
-                />
+                <div className="relative">
+                  <input
+                    id="aura-confirm-password"
+                    type={showPwd ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm your password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className="input-field h-11 pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-10 transition-colors hover:text-[#122620]"
+                    style={{ color: "var(--text-muted)" }}
+                    aria-label={showPwd ? "Hide password" : "Show password"}
+                    tabIndex={-1}
+                  >
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
             )}
 
