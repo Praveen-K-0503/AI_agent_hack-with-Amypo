@@ -481,326 +481,313 @@ function DashboardView({
     { id: "interviews", title: "AI Mock Interviews", desc: "Practice with rubric feedback", icon: Mic },
   ];
 
+  const initials = (student.full_name || student.username || "S")
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const filledFields = studentDetails.filter((d) => !d.value.startsWith("Not ")).length;
+  const completenessPct = Math.round((filledFields / Math.max(1, studentDetails.length)) * 100);
+
   return (
-    <div className="space-y-6">
-      {/* Welcome */}
-      <section className="bg-white border border-[#DDD6C8] rounded-xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#0F6B5B]">Welcome back</p>
-          <h2 className="text-[22px] font-semibold text-[#122620] mt-0.5">{student.full_name}</h2>
-          <p className="text-[13px] text-[#5C6E68] mt-1">
-            {metaParts.length > 0 ? metaParts.join(" · ") : "Complete your profile to display department, year, and academic period."}
-          </p>
-        </div>
-        <button
-          onClick={() => onNavigate("profile")}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#DDD6C8] bg-[#FAF8F4] hover:bg-[#ECE7DC] text-[13px] font-medium text-[#122620] self-start sm:self-center"
-        >
-          <User className="w-3.5 h-3.5" /> Update profile
-        </button>
-      </section>
-
-      {/* Complete Student Profile Details */}
-      <Card
-        title="Student Details"
-        subtitle={student.bio ? student.bio : "Complete profile, academic, and contact information on record"}
-        action={
-          <button onClick={() => onNavigate("profile")} className="text-[12px] font-medium text-[#0F6B5B] hover:underline">
-            Edit details
-          </button>
-        }
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {studentDetails.map((item) => (
-            <div key={item.label} className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[#6B7B75]">{item.label}</p>
-              <p className={`text-[13px] mt-1 break-words ${item.value.startsWith("Not ") ? "text-[#6B7B75]" : "font-medium text-[#122620]"}`}>
-                {item.value}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 pt-4 border-t border-[#EFEAE0] space-y-4">
-          <SkillCompetencyGraph
-            skills={skills}
-            careerGoal={student.career_goal}
-            studentName={student.full_name}
-            title={`Skill Intelligence & Competency Graph (${skills.length})`}
-            compact
-          />
-          <div>
-            <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#6B7B75] mb-1.5">
-              Latest Resume
+    <div className="page-enter space-y-8">
+      {/* ── Editorial Welcome Header (sits directly on canvas) ────────── */}
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 pb-6 border-b border-[#DDD6C8]">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-12 h-12 rounded-full bg-[#122620] text-[#F4F1EA] flex items-center justify-center text-[15px] font-semibold flex-shrink-0">
+            {initials}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-[26px] font-semibold tracking-[-0.03em] text-[#122620] truncate">
+              {student.full_name}
+            </h2>
+            <p className="text-[13px] text-[#5C6E68] truncate">
+              {metaParts.length > 0 ? metaParts.join(" · ") : `@${student.username}`}
+              {student.career_goal ? ` · Target: ${student.career_goal}` : ""}
             </p>
-            {latest_resume ? (
-              <div className="text-[12.5px] text-[#122620]">
-                <p className="font-medium truncate">{latest_resume.original_filename}</p>
-                <p className="text-[11.5px] text-[#5C6E68] mt-0.5">
-                  {latest_resume.extracted_skills_count} skills detected · {latest_resume.missing_sections.length} missing section(s)
-                </p>
-              </div>
-            ) : (
-              <p className="text-[12.5px] text-[#6B7B75]">No resume uploaded yet.</p>
-            )}
           </div>
         </div>
-      </Card>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpis.map((kpi) => (
+        <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
+          <div className="hidden md:flex items-center gap-2.5 pr-2">
+            <div className="text-right">
+              <div className="text-[11px] font-medium text-[#6B7B75]">Profile</div>
+              <div className="text-[12.5px] font-semibold tabular-nums text-[#122620]">{completenessPct}%</div>
+            </div>
+            <div className="w-16 h-1.5 rounded-full bg-[#E3DDD1] overflow-hidden">
+              <div className="h-full rounded-full bg-[#0F6B5B] transition-all duration-500" style={{ width: `${completenessPct}%` }} />
+            </div>
+          </div>
+          <button
+            onClick={() => onNavigate("profile")}
+            className="btn-ghost h-9 px-3.5 text-[12.5px]"
+          >
+            Edit profile
+          </button>
+          <button
+            onClick={() => onNavigate("assistant")}
+            className="btn-primary h-9 px-4 text-[12.5px]"
+          >
+            Ask assistant
+          </button>
+        </div>
+      </header>
+
+      {/* ── Open Hairline KPI Strip (no boxed cards!) ─────────────────── */}
+      <section className="stagger-1 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#DDD6C8] border-b border-[#DDD6C8]">
+        {kpis.map((kpi, idx) => (
           <button
             key={kpi.label}
             onClick={() => onNavigate(kpi.tab)}
-            className="text-left bg-white border border-[#DDD6C8] hover:border-[#0F6B5B] rounded-xl p-4 shadow-sm transition-colors"
+            className={`text-left py-4 lg:py-2 lg:pb-6 group transition-colors hover:opacity-80 ${
+              idx === 0 ? "lg:pr-8" : "lg:px-8"
+            } ${idx % 2 === 1 ? "pl-6 lg:pl-8" : ""}`}
           >
-            <p className="text-[12px] font-medium text-[#5C6E68]">{kpi.label}</p>
-            <p className={`mt-2 font-semibold text-[#122620] ${kpi.value === "Not yet available" ? "text-[15px] text-[#6B7B75]" : "text-[22px]"}`}>
+            <p className="text-[12px] text-[#5C6E68] group-hover:text-[#0F6B5B] transition-colors">
+              {kpi.label}
+            </p>
+            <p
+              className={`mt-1.5 font-semibold tracking-[-0.03em] tabular-nums ${
+                kpi.value === "Not yet available" ? "text-[16px] text-[#7A8C86]" : "text-[30px] text-[#122620]"
+              }`}
+            >
               {kpi.value}
             </p>
-            <p className="text-[11.5px] text-[#6B7B75] mt-1">{kpi.hint}</p>
+            <p className="text-[11.5px] text-[#6B7B75] mt-0.5 truncate">{kpi.hint}</p>
           </button>
         ))}
-      </div>
+      </section>
 
-      {/* Academic Progress + Career Readiness */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <Card
-          title="Academic Progress"
-          subtitle="Semester-wise GPA trend from recorded data"
-          className="lg:col-span-2"
-          action={
-            <button onClick={() => onNavigate("academics")} className="text-[12px] font-medium text-[#0F6B5B] hover:underline">
-              View details
-            </button>
-          }
-        >
-          {academics.semester_trend.length > 0 ? (
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={academics.semester_trend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E8E2D6" />
-                  <XAxis dataKey="semester" tickFormatter={(v) => `Sem ${v}`} tick={{ fontSize: 12, fill: "#5C6E68" }} />
-                  <YAxis domain={[0, 10]} tick={{ fontSize: 12, fill: "#5C6E68" }} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="gpa" stroke="#0F6B5B" strokeWidth={2.5} dot={{ r: 4 }} />
-                </LineChart>
-              </ResponsiveContainer>
+      {/* ── Main 8 / 4 Workspace Split ────────────────────────────────── */}
+      <div className="stagger-2 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* LEFT 8 COLS: Momentum, Graph & Academics */}
+        <div className="lg:col-span-8 space-y-8 min-w-0">
+          {/* Academic Progress */}
+          <section className="space-y-4">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-[15px] font-semibold text-[#122620]">Academic progress</h3>
+              <button onClick={() => onNavigate("academics")} className="text-[12.5px] font-medium text-[#0F6B5B] hover:underline">
+                View records
+              </button>
             </div>
-          ) : (
-            <EmptyState
-              title="No semester records yet"
-              description="Add your subject marks and grade points in Academic Intelligence to track your semester GPA trend."
-              action={
-                <button onClick={() => onNavigate("academics")} className="px-3.5 py-1.5 rounded-lg bg-[#0F6B5B] text-white text-[12.5px] font-medium">
-                  Go to Academic Intelligence
-                </button>
-              }
-            />
-          )}
-        </Card>
 
-        <Card title="Career Readiness" subtitle="Current preparation status">
-          <div className="space-y-3 text-[13px]">
-            <div className="flex items-center justify-between py-2 border-b border-[#EFEAE0]">
-              <span className="text-[#5C6E68]">Resume</span>
-              <span className={`font-medium ${overview.resume_uploaded ? "text-[#0B5D40]" : "text-[#6B7B75]"}`}>
-                {overview.resume_uploaded ? `${overview.resume_count} uploaded` : "Not uploaded"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-2 border-b border-[#EFEAE0]">
-              <span className="text-[#5C6E68]">Skills listed</span>
-              <span className="font-medium text-[#122620]">{overview.skills_count}</span>
-            </div>
-            <div className="flex items-center justify-between py-2 border-b border-[#EFEAE0]">
-              <span className="text-[#5C6E68]">Roadmap progress</span>
-              <span className="font-medium text-[#122620]">
-                {overview.roadmap_progress_pct !== null ? `${overview.roadmap_progress_pct}%` : "Not started"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-2">
-              <span className="text-[#5C6E68]">Mock interviews</span>
-              <span className="font-medium text-[#122620]">
-                {overview.interview_attempts > 0
-                  ? `${overview.interview_attempts} (avg ${overview.avg_interview_score})`
-                  : "No attempts"}
-              </span>
-            </div>
-          </div>
-          <p className="mt-4 text-[11px] text-[#6B7B75]">
-            Composite readiness scores are intentionally omitted until verified placement records are linked.
-          </p>
-        </Card>
-      </div>
-
-      {/* Recommendations + Upcoming Activities */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Card title="Recommendations" subtitle="Explainable next steps based on your actual records">
-          {recommendations.length > 0 ? (
-            <div className="space-y-2.5">
-              {recommendations.map((rec, idx) => (
-                <button
-                  key={`${rec.type}-${idx}`}
-                  onClick={() => onNavigate(rec.action_tab as StudentTab)}
-                  className="w-full text-left p-3.5 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] hover:border-[#0F6B5B] transition-colors flex items-start justify-between gap-3"
-                >
-                  <div>
-                    <p className="text-[13px] font-semibold text-[#122620]">{rec.title}</p>
-                    <p className="text-[12px] text-[#5C6E68] mt-0.5">{rec.reason}</p>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-[#0F6B5B] flex-shrink-0 mt-0.5" />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <EmptyState title="You're all caught up" description="No pending recommendations based on your current records." />
-          )}
-        </Card>
-
-        <Card
-          title="Upcoming Activities"
-          subtitle="Deadlines and campus notifications"
-          action={
-            <button onClick={() => onNavigate("notifications")} className="text-[12px] font-medium text-[#0F6B5B] hover:underline">
-              See all
-            </button>
-          }
-        >
-          {upcoming_activities.length > 0 ? (
-            <div className="space-y-2.5">
-              {upcoming_activities.map((n) => (
-                <div key={n.id} className="p-3 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4]">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[13px] font-semibold text-[#122620] truncate">{n.title}</p>
-                    <span className="text-[10.5px] font-semibold uppercase text-[#0F6B5B]">{n.category}</span>
-                  </div>
-                  <p className="text-[12px] text-[#5C6E68] mt-0.5">{n.message}</p>
+            <div className="bg-white rounded-xl border border-[#DDD6C8] p-5">
+              {academics.semester_trend.length > 0 ? (
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={academics.semester_trend}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ECE7DC" vertical={false} />
+                      <XAxis dataKey="semester" tickFormatter={(v) => `Sem ${v}`} tick={{ fontSize: 12, fill: "#5C6E68" }} axisLine={false} tickLine={false} />
+                      <YAxis domain={[0, 10]} tick={{ fontSize: 12, fill: "#5C6E68" }} axisLine={false} tickLine={false} />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="gpa" stroke="#0F6B5B" strokeWidth={2.5} dot={{ r: 4, fill: "#0F6B5B" }} />
+                    </LineChart>
+                  </ResponsiveContainer>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState title="No upcoming activities" description="No academic deadlines, assessments, or notifications are recorded yet." />
-          )}
-        </Card>
-      </div>
-
-      {/* Recorded Subjects & Attendance */}
-      {(academics.subjects.length > 0 || academics.attendance.length > 0 || recent_attempts.length > 0) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {academics.subjects.length > 0 && (
-            <Card
-              title="Recent Subject Performance"
-              subtitle="Latest recorded marks and grade points"
-              action={
-                <button onClick={() => onNavigate("academics")} className="text-[12px] font-medium text-[#0F6B5B] hover:underline">
-                  Manage
-                </button>
-              }
-            >
-              <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
-                  <thead>
-                    <tr className="border-b border-[#DDD6C8] text-left text-[#5C6E68]">
-                      <th className="py-1.5 pr-2">Sem</th>
-                      <th className="py-1.5 pr-2">Subject</th>
-                      <th className="py-1.5 pr-2">Internal</th>
-                      <th className="py-1.5">GP</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {academics.subjects.map((r) => (
-                      <tr key={r.id} className="border-b border-[#EFEAE0]">
-                        <td className="py-2 pr-2">{r.semester}</td>
-                        <td className="py-2 pr-2 font-medium text-[#122620]">{r.subject_code} · {r.subject_name}</td>
-                        <td className="py-2 pr-2">{r.internal_marks ?? "—"}</td>
-                        <td className="py-2 font-semibold">{r.grade_point ?? "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
-
-          {academics.attendance.length > 0 && (
-            <Card
-              title="Subject Attendance Summary"
-              subtitle="Recorded classes attended per subject"
-              action={
-                <button onClick={() => onNavigate("academics")} className="text-[12px] font-medium text-[#0F6B5B] hover:underline">
-                  Manage
-                </button>
-              }
-            >
-              <div className="space-y-2.5">
-                {academics.attendance.map((a) => (
-                  <div key={a.id} className="text-[12.5px]">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-medium text-[#122620]">Sem {a.semester} · {a.subject_name}</span>
-                      <span className={`font-semibold ${a.attendance_pct >= 75 ? "text-[#0B5D40]" : "text-[#962626]"}`}>
-                        {a.attendance_pct}% ({a.classes_attended}/{a.classes_held})
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-[#E5DFD3] overflow-hidden">
-                      <div className="h-full rounded-full" style={{ width: `${Math.min(100, a.attendance_pct)}%`, background: a.attendance_pct >= 75 ? "#0F6B5B" : "#B4690E" }} />
-                    </div>
+              ) : (
+                <div className="py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <p className="text-[14px] font-medium text-[#122620]">No semester GPA records yet</p>
+                    <p className="text-[12.5px] text-[#6B7B75] mt-0.5">Add your subject marks in Academic Intelligence to plot your trend.</p>
                   </div>
-                ))}
-              </div>
-            </Card>
+                  <button
+                    onClick={() => onNavigate("academics")}
+                    className="btn-ghost h-9 px-3.5 text-[12.5px] self-start sm:self-center flex-shrink-0"
+                  >
+                    Add marks
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Skill Graph */}
+          <section className="space-y-3">
+            <SkillCompetencyGraph
+              skills={skills}
+              careerGoal={student.career_goal}
+              studentName={student.full_name}
+              title={`Skill Competency Graph (${skills.length})`}
+              compact
+            />
+          </section>
+
+          {/* Recorded Subjects & Attendance (clean hairline tables) */}
+          {(academics.subjects.length > 0 || academics.attendance.length > 0) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {academics.subjects.length > 0 && (
+                <section className="space-y-2.5">
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-[14px] font-semibold text-[#122620]">Recent subjects</h3>
+                    <button onClick={() => onNavigate("academics")} className="text-[12px] text-[#0F6B5B] hover:underline">Manage</button>
+                  </div>
+                  <div className="overflow-x-auto bg-white rounded-xl border border-[#DDD6C8] px-4 py-1">
+                    <table className="w-full text-[12.5px]">
+                      <thead>
+                        <tr className="border-b border-[#ECE7DC] text-left text-[#6B7B75]">
+                          <th className="py-2 pr-2 font-medium">Subject</th>
+                          <th className="py-2 pr-2 font-medium">Int</th>
+                          <th className="py-2 font-medium text-right">GP</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F0EBE1]">
+                        {academics.subjects.map((r) => (
+                          <tr key={r.id} className="row-interactive">
+                            <td className="py-2.5 pr-2 font-medium text-[#122620]">{r.subject_name}</td>
+                            <td className="py-2.5 pr-2 tabular-nums text-[#5C6E68]">{r.internal_marks ?? "—"}</td>
+                            <td className="py-2.5 tabular-nums font-semibold text-right text-[#122620]">{r.grade_point ?? "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {academics.attendance.length > 0 && (
+                <section className="space-y-2.5">
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-[14px] font-semibold text-[#122620]">Attendance</h3>
+                    <button onClick={() => onNavigate("academics")} className="text-[12px] text-[#0F6B5B] hover:underline">Manage</button>
+                  </div>
+                  <div className="bg-white rounded-xl border border-[#DDD6C8] p-4 space-y-3">
+                    {academics.attendance.map((a) => (
+                      <div key={a.id} className="text-[12.5px]">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-medium text-[#122620] truncate pr-2">{a.subject_name}</span>
+                          <span className={`tabular-nums font-semibold flex-shrink-0 ${a.attendance_pct >= 75 ? "text-[#0B5D40]" : "text-[#962626]"}`}>
+                            {a.attendance_pct}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-[#ECE7DC] overflow-hidden">
+                          <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, a.attendance_pct)}%`, background: a.attendance_pct >= 75 ? "#0F6B5B" : "#B4690E" }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
           )}
 
           {recent_attempts.length > 0 && (
-            <Card
-              title="Recent Mock Interviews"
-              subtitle="Latest simulated rubric practice scores"
-              className={academics.subjects.length > 0 && academics.attendance.length > 0 ? "lg:col-span-2" : ""}
-              action={
-                <button onClick={() => onNavigate("interviews")} className="text-[12px] font-medium text-[#0F6B5B] hover:underline">
-                  Practice
-                </button>
-              }
-            >
-              <div className="space-y-2">
+            <section className="space-y-2.5">
+              <div className="flex items-baseline justify-between">
+                <h3 className="text-[14px] font-semibold text-[#122620]">Recent mock interviews</h3>
+                <button onClick={() => onNavigate("interviews")} className="text-[12px] text-[#0F6B5B] hover:underline">Practice</button>
+              </div>
+              <div className="bg-white rounded-xl border border-[#DDD6C8] divide-y divide-[#ECE7DC]">
                 {recent_attempts.map((a) => (
-                  <div key={a.id} className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3] flex items-center justify-between gap-3 text-[12.5px]">
+                  <div key={a.id} className="px-4 py-3 flex items-center justify-between gap-3 text-[12.5px] row-interactive">
                     <div className="min-w-0">
                       <span className="text-[10.5px] font-semibold uppercase text-[#0F6B5B] mr-2">{a.category}</span>
                       <span className="font-medium text-[#122620]">{a.question_text}</span>
                     </div>
-                    <span className="font-semibold text-[#122620] flex-shrink-0">{a.rubric_score}/{a.max_score}</span>
+                    <span className="tabular-nums font-semibold text-[#122620] flex-shrink-0">{a.rubric_score}/{a.max_score}</span>
                   </div>
                 ))}
               </div>
-            </Card>
+            </section>
           )}
         </div>
-      )}
 
-      {/* Quick Access */}
-      <Card title="Quick Access" subtitle="Direct navigation to all six student modules">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {quickModules.map((m) => {
-            const Icon = m.icon;
-            return (
+        {/* RIGHT 4 COLS: Quiet Contextual Rail */}
+        <aside className="lg:col-span-4 space-y-7 lg:border-l lg:border-[#DDD6C8] lg:pl-7">
+          {/* Next Steps */}
+          <section className="space-y-3">
+            <h3 className="text-[13px] font-semibold text-[#122620]">Next steps</h3>
+            {recommendations.length > 0 ? (
+              <div className="divide-y divide-[#E5DFD3] border-t border-b border-[#E5DFD3]">
+                {recommendations.map((rec, idx) => (
+                  <button
+                    key={`${rec.type}-${idx}`}
+                    onClick={() => onNavigate(rec.action_tab as StudentTab)}
+                    className="w-full py-3 text-left flex items-start justify-between gap-3 group"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-[#122620] group-hover:text-[#0F6B5B] transition-colors">{rec.title}</p>
+                      <p className="text-[12px] text-[#6B7B75] mt-0.5 leading-snug">{rec.reason}</p>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#8A9994] group-hover:text-[#0F6B5B] group-hover:translate-x-0.5 transition-all flex-shrink-0 mt-1" />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[12.5px] text-[#6B7B75]">You're all caught up.</p>
+            )}
+          </section>
+
+          {/* Readiness Snapshot */}
+          <section className="space-y-2.5">
+            <h3 className="text-[13px] font-semibold text-[#122620]">Readiness</h3>
+            <div className="divide-y divide-[#E5DFD3] text-[13px]">
+              <div className="py-2.5 flex justify-between">
+                <span className="text-[#5C6E68]">Resume</span>
+                <span className="font-medium text-[#122620]">{overview.resume_uploaded ? `${overview.resume_count} uploaded` : "Missing"}</span>
+              </div>
+              <div className="py-2.5 flex justify-between">
+                <span className="text-[#5C6E68]">Skills</span>
+                <span className="font-medium tabular-nums text-[#122620]">{overview.skills_count}</span>
+              </div>
+              <div className="py-2.5 flex justify-between">
+                <span className="text-[#5C6E68]">Roadmap</span>
+                <span className="font-medium tabular-nums text-[#122620]">{overview.roadmap_progress_pct !== null ? `${overview.roadmap_progress_pct}%` : "Not started"}</span>
+              </div>
+              <div className="py-2.5 flex justify-between">
+                <span className="text-[#5C6E68]">Mock interviews</span>
+                <span className="font-medium tabular-nums text-[#122620]">{overview.interview_attempts > 0 ? `${overview.interview_attempts} (${overview.avg_interview_score})` : "0"}</span>
+              </div>
+            </div>
+            {latest_resume && (
               <button
-                key={m.id}
-                onClick={() => onNavigate(m.id)}
-                className="flex items-center gap-3 p-3.5 rounded-lg border border-[#E5DFD3] bg-white hover:border-[#0F6B5B] hover:bg-[#FAF8F4] transition-colors text-left"
+                onClick={() => onNavigate("resume")}
+                className="w-full text-left pt-2 text-[12px] text-[#0F6B5B] hover:underline truncate block"
               >
-                <div className="w-9 h-9 rounded-lg bg-[#E3F2EE] text-[#0F6B5B] flex items-center justify-center flex-shrink-0">
-                  <Icon className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-[#122620] truncate">{m.title}</p>
-                  <p className="text-[11.5px] text-[#5C6E68] truncate">{m.desc}</p>
-                </div>
+                Latest: {latest_resume.original_filename}
               </button>
-            );
-          })}
+            )}
+          </section>
+
+          {/* Upcoming */}
+          <section className="space-y-2.5">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-[13px] font-semibold text-[#122620]">Updates</h3>
+              <button onClick={() => onNavigate("notifications")} className="text-[12px] text-[#0F6B5B] hover:underline">All</button>
+            </div>
+            {upcoming_activities.length > 0 ? (
+              <div className="divide-y divide-[#E5DFD3]">
+                {upcoming_activities.map((n) => (
+                  <div key={n.id} className="py-2.5 text-[12.5px]">
+                    <p className="font-medium text-[#122620]">{n.title}</p>
+                    <p className="text-[12px] text-[#6B7B75] mt-0.5 line-clamp-2">{n.message}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[12.5px] text-[#6B7B75]">No new updates.</p>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      {/* ── Compact Quick Launch Strip ────────────────────────────────── */}
+      <section className="stagger-3 pt-4 border-t border-[#DDD6C8]">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7A8C86]">Jump to</span>
+          {quickModules.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => onNavigate(m.id)}
+              className="font-medium text-[#3E524C] hover:text-[#0F6B5B] transition-colors inline-flex items-center gap-1.5"
+            >
+              <span>{m.title}</span>
+              <ArrowRight className="w-3 h-3 opacity-45" />
+            </button>
+          ))}
         </div>
-      </Card>
+      </section>
     </div>
   );
 }
@@ -932,259 +919,283 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
 
   if (loading) return <div className="py-12 text-center text-[13px] text-[#5C6E68]">Loading profile…</div>;
 
+  const initials = (profile?.full_name || profile?.username || "S")
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
-    <div className="space-y-5">
+    <div className="page-enter space-y-10">
       <StatusBanner banner={banner} onClose={() => setBanner(null)} />
-      <Card
-        title="Student Profile"
-        subtitle={`Signed in as ${profile?.username}${profile?.email ? ` · ${profile.email}` : ""}`}
-        action={
-          <button
-            onClick={onOpenAccountSettings}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px] font-medium text-[#3E524C] hover:bg-[#FAF8F4]"
-          >
-            <Settings className="w-3.5 h-3.5" /> Password & Sessions
-          </button>
-        }
-      >
-        <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {[
-            { key: "full_name", label: "Full Name", type: "text" },
-            { key: "department", label: "Department", type: "text" },
-            { key: "roll_number", label: "Roll Number", type: "text" },
-            { key: "phone", label: "Phone", type: "text" },
-            { key: "year", label: "Year (1–6)", type: "number" },
-            { key: "semester", label: "Semester (1–12)", type: "number" },
-            { key: "academic_period", label: "Academic Period (2026–27 Odd)", type: "text" },
-            { key: "current_cgpa", label: "Current CGPA (0–10)", type: "number" },
-          ].map((f) => (
-            <label key={f.key} className="block">
-              <span className="text-[12px] font-medium text-[#3E524C]">{f.label}</span>
+
+      {/* ── Clean Identity Header ─────────────────────────────────────── */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#DDD6C8]">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-14 h-14 rounded-full bg-[#122620] text-[#F4F1EA] flex items-center justify-center text-[18px] font-semibold flex-shrink-0">
+            {initials}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-[24px] font-semibold tracking-[-0.025em] text-[#122620] truncate">
+              {profile?.full_name || profile?.username}
+            </h2>
+            <p className="text-[13px] text-[#5C6E68] truncate">
+              @{profile?.username}
+              {profile?.email ? ` · ${profile.email}` : ""}
+              {profile?.department ? ` · ${profile.department}` : ""}
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onOpenAccountSettings}
+          className="btn-ghost h-9 px-3.5 text-[12.5px] self-start sm:self-center flex-shrink-0"
+        >
+          <Settings className="w-3.5 h-3.5" /> Password & sessions
+        </button>
+      </header>
+
+      {/* ── Section 1: Personal & Academic Details (Settings 2-col) ──── */}
+      <section className="stagger-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-10 border-b border-[#DDD6C8]">
+        <div className="lg:col-span-4 space-y-1">
+          <h3 className="text-[15px] font-semibold text-[#122620]">Personal & academic</h3>
+          <p className="text-[13px] text-[#6B7B75] leading-relaxed">
+            Your core campus identity used across attendance, placement eligibility, and faculty mentorship.
+          </p>
+        </div>
+
+        <form onSubmit={handleSave} className="lg:col-span-8 bg-white rounded-xl border border-[#DDD6C8] p-6 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {[
+              { key: "full_name", label: "Full name", type: "text" },
+              { key: "department", label: "Department", type: "text" },
+              { key: "roll_number", label: "Roll number", type: "text" },
+              { key: "phone", label: "Phone", type: "text" },
+              { key: "year", label: "Year (1–6)", type: "number" },
+              { key: "semester", label: "Semester (1–12)", type: "number" },
+              { key: "academic_period", label: "Academic period", type: "text" },
+              { key: "current_cgpa", label: "Current CGPA (0–10)", type: "number" },
+            ].map((f) => (
+              <label key={f.key} className="block">
+                <span className="text-[12px] font-medium text-[#3E524C]">{f.label}</span>
+                <input
+                  type={f.type}
+                  step={f.key === "current_cgpa" ? "0.01" : undefined}
+                  value={form[f.key as keyof typeof form]}
+                  onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  className="input-field mt-1.5 h-10"
+                />
+              </label>
+            ))}
+
+            <label className="block">
+              <span className="text-[12px] font-medium text-[#3E524C]">Career goal</span>
               <input
-                type={f.type}
-                step={f.key === "current_cgpa" ? "0.01" : undefined}
-                value={form[f.key as keyof typeof form]}
-                onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white focus:outline-none focus:border-[#0F6B5B]"
+                type="text"
+                value={form.career_goal}
+                onChange={(e) => setForm((prev) => ({ ...prev, career_goal: e.target.value }))}
+                placeholder="Software Engineer"
+                className="input-field mt-1.5 h-10"
               />
             </label>
-          ))}
-          <label className="block sm:col-span-1">
-            <span className="text-[12px] font-medium text-[#3E524C]">Career Goal</span>
-            <input
-              type="text"
-              value={form.career_goal}
-              onChange={(e) => setForm((prev) => ({ ...prev, career_goal: e.target.value }))}
-              placeholder="Software Engineer, AI / ML Engineer"
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white focus:outline-none focus:border-[#0F6B5B]"
-            />
-          </label>
-          <label className="block sm:col-span-1">
-            <span className="text-[12px] font-medium text-[#3E524C]">LeetCode ID or Profile URL</span>
-            <input
-              type="text"
-              value={form.leetcode_username}
-              onChange={(e) => setForm((prev) => ({ ...prev, leetcode_username: e.target.value }))}
-              placeholder="username or leetcode.com/u/username/"
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white focus:outline-none focus:border-[#0F6B5B]"
-            />
-          </label>
-          <label className="block sm:col-span-2">
-            <span className="text-[12px] font-medium text-[#3E524C]">Short Bio</span>
-            <textarea
-              rows={2}
-              value={form.bio}
-              onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white focus:outline-none focus:border-[#0F6B5B]"
-            />
-          </label>
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[13px] font-medium hover:bg-[#0B5346] disabled:opacity-60"
-            >
-              {saving ? "Saving…" : "Save profile"}
+            <label className="block">
+              <span className="text-[12px] font-medium text-[#3E524C]">LeetCode username or URL</span>
+              <input
+                type="text"
+                value={form.leetcode_username}
+                onChange={(e) => setForm((prev) => ({ ...prev, leetcode_username: e.target.value }))}
+                placeholder="leetcode.com/u/username/"
+                className="input-field mt-1.5 h-10"
+              />
+            </label>
+
+            <label className="block sm:col-span-2">
+              <span className="text-[12px] font-medium text-[#3E524C]">Bio</span>
+              <textarea
+                rows={2}
+                value={form.bio}
+                onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
+                className="input-field mt-1.5"
+              />
+            </label>
+          </div>
+
+          <div className="pt-3 border-t border-[#ECE8E1] flex justify-end">
+            <button type="submit" disabled={saving} className="btn-primary h-9 px-5 text-[13px]">
+              {saving ? "Saving…" : "Save changes"}
             </button>
           </div>
         </form>
-      </Card>
+      </section>
 
-      <Card
-        title="Live LeetCode Progress"
-        subtitle={
-          profile?.leetcode_username
-            ? `Real-time coding stats synced for @${profile.leetcode_username}`
-            : "Link your LeetCode ID above to fetch live problems solved, contest rating, and ask the chatbot anytime."
-        }
-        action={
-          profile?.leetcode_username ? (
-            <div className="flex items-center gap-2">
+      {/* ── Section 2: Live LeetCode Profile (Settings 2-col) ─────────── */}
+      <section className="stagger-2 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pb-10 border-b border-[#DDD6C8]">
+        <div className="lg:col-span-4 space-y-2">
+          <h3 className="text-[15px] font-semibold text-[#122620]">LeetCode coding profile</h3>
+          <p className="text-[13px] text-[#6B7B75] leading-relaxed">
+            {profile?.leetcode_username
+              ? `Live stats synced for @${profile.leetcode_username}. Ask the assistant about your progress anytime.`
+              : "Link your LeetCode handle above to track solved problems, contest rating, and submissions."}
+          </p>
+          {profile?.leetcode_username && (
+            <div className="flex items-center gap-3 pt-1 text-[12.5px]">
+              <button
+                type="button"
+                onClick={() => loadLeetCode(true)}
+                disabled={lcLoading}
+                className="inline-flex items-center gap-1.5 font-medium text-[#0F6B5B] hover:underline disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${lcLoading ? "animate-spin" : ""}`} />
+                {lcLoading ? "Syncing…" : "Refresh stats"}
+              </button>
               {lcStats?.profile_url && (
                 <a
                   href={lcStats.profile_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px] font-medium text-[#3E524C] hover:bg-[#FAF8F4]"
+                  className="inline-flex items-center gap-1 font-medium text-[#5C6E68] hover:text-[#122620]"
                 >
                   Open <ExternalLink className="w-3 h-3" />
                 </a>
               )}
-              <button
-                type="button"
-                onClick={() => loadLeetCode(true)}
-                disabled={lcLoading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122620] text-[#F4F1EA] text-[12px] font-medium hover:bg-[#0F6B5B] disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${lcLoading ? "animate-spin" : ""}`} />
-                {lcLoading ? "Syncing…" : "Refresh Live"}
-              </button>
             </div>
-          ) : undefined
-        }
-      >
-        {!profile?.leetcode_username ? (
-          <div className="flex items-center gap-3 p-4 rounded-xl bg-[#FAF8F4] border border-[#DDD6C8] text-[13px] text-[#5C6E68]">
-            <Code2 className="w-5 h-5 text-[#0F6B5B] flex-shrink-0" />
-            <span>
-              Add your LeetCode username in the profile form above and click <strong className="text-[#122620]">Save profile</strong>.
-              Once saved, you can also ask the AI assistant <em>&ldquo;my leetcode stats&rdquo;</em> for real-time updates.
-            </span>
-          </div>
-        ) : lcLoading && !lcStats?.found ? (
-          <div className="py-6 text-center text-[13px] text-[#5C6E68]">Fetching real-time LeetCode profile…</div>
-        ) : !lcStats?.found ? (
-          <div className="p-4 rounded-xl bg-[#FBEAEA] border border-[#EBC2C2] text-[13px] text-[#962626]">
-            {lcStats?.error || `Could not find LeetCode user "${profile.leetcode_username}".`}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#DDD6C8] rounded-xl border border-[#DDD6C8] bg-[#FAF8F4] overflow-hidden">
-              <div className="p-3.5">
-                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Total Solved</div>
-                <div className="mt-1 text-[20px] font-semibold text-[#122620]">{lcStats.total_solved ?? 0}</div>
-              </div>
-              <div className="p-3.5">
-                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Global Rank</div>
-                <div className="mt-1 text-[17px] font-semibold text-[#122620]">
-                  {lcStats.ranking ? `#${lcStats.ranking.toLocaleString()}` : "—"}
-                </div>
-              </div>
-              <div className="p-3.5">
-                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Contest Rating</div>
-                <div className="mt-1 text-[17px] font-semibold text-[#0F6B5B]">
-                  {lcStats.contest_rating ? lcStats.contest_rating : "Unrated"}
-                </div>
-              </div>
-              <div className="p-3.5">
-                <div className="text-[11px] uppercase tracking-wider text-[#5C6E68]">Acceptance Rate</div>
-                <div className="mt-1 text-[17px] font-semibold text-[#122620]">
-                  {lcStats.acceptance_rate ? `${lcStats.acceptance_rate}%` : "—"}
-                </div>
-              </div>
-            </div>
+          )}
+        </div>
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-3 text-[12px] font-medium">
-                <span className="px-2.5 py-1 rounded-full bg-[#E3F4ED] text-[#0B5D40]">
-                  Easy: {lcStats.easy_solved ?? 0}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-[#FDF2DF] text-[#8A4F07]">
-                  Medium: {lcStats.medium_solved ?? 0}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-[#FBEAEA] text-[#962626]">
-                  Hard: {lcStats.hard_solved ?? 0}
-                </span>
-                {lcStats.top_percentage && (
-                  <span className="text-[#5C6E68]">Top {lcStats.top_percentage}% globally</span>
-                )}
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-[#ECE7DC] overflow-hidden flex">
-                {(() => {
-                  const tot = Math.max(1, lcStats.total_solved ?? 0);
-                  return (
-                    <>
-                      <div style={{ width: `${((lcStats.easy_solved ?? 0) / tot) * 100}%`, background: "#1C8A43" }} />
-                      <div style={{ width: `${((lcStats.medium_solved ?? 0) / tot) * 100}%`, background: "#B4690E" }} />
-                      <div style={{ width: `${((lcStats.hard_solved ?? 0) / tot) * 100}%`, background: "#B43434" }} />
-                    </>
-                  );
-                })()}
-              </div>
+        <div className="lg:col-span-8 bg-white rounded-xl border border-[#DDD6C8] p-6">
+          {!profile?.leetcode_username ? (
+            <div className="flex items-center gap-3 text-[13px] text-[#5C6E68]">
+              <Code2 className="w-5 h-5 text-[#0F6B5B] flex-shrink-0" />
+              <span>Add your LeetCode username in the form above and click <strong className="text-[#122620]">Save changes</strong>.</span>
             </div>
-
-            {lcStats.recent_submissions && lcStats.recent_submissions.length > 0 && (
-              <div>
-                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#5C6E68] mb-2">
-                  Recent Accepted Submissions
+          ) : lcLoading && !lcStats?.found ? (
+            <div className="py-6 text-center text-[13px] text-[#5C6E68]">Syncing live LeetCode profile…</div>
+          ) : !lcStats?.found ? (
+            <div className="text-[13px] text-[#962626]">
+              {lcStats?.error || `Could not find LeetCode user "${profile.leetcode_username}".`}
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#ECE7DC]">
+                <div className="pb-3 sm:pb-0 sm:pr-4">
+                  <div className="text-[11.5px] text-[#6B7B75]">Solved</div>
+                  <div className="mt-1 text-[24px] font-semibold tabular-nums text-[#122620]">{lcStats.total_solved ?? 0}</div>
                 </div>
-                <div className="grid sm:grid-cols-2 gap-1.5">
+                <div className="pb-3 sm:pb-0 pl-4 sm:px-4">
+                  <div className="text-[11.5px] text-[#6B7B75]">Global rank</div>
+                  <div className="mt-1 text-[18px] font-semibold tabular-nums text-[#122620]">{lcStats.ranking ? `#${lcStats.ranking.toLocaleString()}` : "—"}</div>
+                </div>
+                <div className="pt-3 sm:pt-0 sm:px-4">
+                  <div className="text-[11.5px] text-[#6B7B75]">Contest rating</div>
+                  <div className="mt-1 text-[18px] font-semibold tabular-nums text-[#0F6B5B]">{lcStats.contest_rating || "Unrated"}</div>
+                </div>
+                <div className="pt-3 sm:pt-0 pl-4 sm:pl-4">
+                  <div className="text-[11.5px] text-[#6B7B75]">Acceptance</div>
+                  <div className="mt-1 text-[18px] font-semibold tabular-nums text-[#122620]">{lcStats.acceptance_rate ? `${lcStats.acceptance_rate}%` : "—"}</div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-4 text-[12px] font-medium">
+                  <span className="text-[#0B5D40]">Easy {lcStats.easy_solved ?? 0}</span>
+                  <span className="text-[#8A4F07]">Medium {lcStats.medium_solved ?? 0}</span>
+                  <span className="text-[#962626]">Hard {lcStats.hard_solved ?? 0}</span>
+                  {lcStats.top_percentage && <span className="text-[#6B7B75]">Top {lcStats.top_percentage}%</span>}
+                </div>
+                <div className="w-full h-2 rounded-full bg-[#ECE7DC] overflow-hidden flex">
+                  {(() => {
+                    const tot = Math.max(1, lcStats.total_solved ?? 0);
+                    return (
+                      <>
+                        <div style={{ width: `${((lcStats.easy_solved ?? 0) / tot) * 100}%`, background: "#0F6B5B" }} />
+                        <div style={{ width: `${((lcStats.medium_solved ?? 0) / tot) * 100}%`, background: "#B4690E" }} />
+                        <div style={{ width: `${((lcStats.hard_solved ?? 0) / tot) * 100}%`, background: "#B43434" }} />
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {lcStats.recent_submissions && lcStats.recent_submissions.length > 0 && (
+                <div className="divide-y divide-[#ECE7DC] border-t border-[#ECE7DC]">
                   {lcStats.recent_submissions.slice(0, 4).map((sub, i) => (
                     <a
                       key={i}
                       href={sub.url || "#"}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white hover:border-[#0F6B5B] text-[12.5px] text-[#122620] flex items-center justify-between gap-2"
+                      className="py-2.5 flex items-center justify-between gap-2 text-[12.5px] text-[#122620] hover:text-[#0F6B5B] transition-colors"
                     >
                       <span className="truncate">{sub.title}</span>
-                      <ExternalLink className="w-3 h-3 text-[#5C6E68] flex-shrink-0" />
+                      <ExternalLink className="w-3 h-3 text-[#8A9994] flex-shrink-0" />
                     </a>
                   ))}
                 </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Card>
-
-      <Card title="Technical & Soft Skills" subtitle="Used for personalized learning roadmaps and skill-gap tracking">
-        <form onSubmit={handleAddSkill} className="flex flex-col sm:flex-row gap-2 mb-4">
-          <input
-            type="text"
-            value={newSkill}
-            onChange={(e) => setNewSkill(e.target.value)}
-            placeholder="Add a skill (Python, SQL, Docker)"
-            className="flex-1 px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] focus:outline-none focus:border-[#0F6B5B]"
-          />
-          <select
-            value={newProf}
-            onChange={(e) => setNewProf(e.target.value as "beginner" | "intermediate" | "advanced")}
-            className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white"
-          >
-            <option value="beginner">Beginner</option>
-            <option value="intermediate">Intermediate</option>
-            <option value="advanced">Advanced</option>
-          </select>
-          <button type="submit" className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#122620] text-[#F4F1EA] text-[13px] font-medium">
-            <Plus className="w-3.5 h-3.5" /> Add
-          </button>
-        </form>
-
-        {profile?.skills && profile.skills.length > 0 ? (
-          <div className="space-y-4">
-            <SkillCompetencyGraph
-              skills={profile.skills}
-              careerGoal={profile.career_goal}
-              studentName={profile.full_name || profile.username}
-              onRemoveSkill={handleRemoveSkill}
-            />
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#EFEAE0]">
-              {profile.skills.map((s) => (
-                <span key={s.id} className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#FAF8F4] border border-[#DDD6C8] text-[12px]">
-                  <span className="font-medium text-[#122620]">{s.skill_name}</span>
-                  <span className="text-[11px] text-[#5C6E68] capitalize">{s.proficiency}</span>
-                  <button onClick={() => handleRemoveSkill(s.id)} className="text-[#6B7B75] hover:text-[#962626]" aria-label={`Remove ${s.skill_name}`}>
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </span>
-              ))}
+              )}
             </div>
-          </div>
-        ) : (
-          <EmptyState title="No skills added yet" description="Add your current technical or soft skills to unlock accurate gap analysis." />
-        )}
-      </Card>
+          )}
+        </div>
+      </section>
+
+      {/* ── Section 3: Skills (Settings 2-col) ────────────────────────── */}
+      <section className="stagger-3 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-4 space-y-1">
+          <h3 className="text-[15px] font-semibold text-[#122620]">Skills</h3>
+          <p className="text-[13px] text-[#6B7B75] leading-relaxed">
+            Powers your personalized roadmap, placement matching, and competency graph.
+          </p>
+        </div>
+
+        <div className="lg:col-span-8 bg-white rounded-xl border border-[#DDD6C8] p-6 space-y-5">
+          <form onSubmit={handleAddSkill} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={newSkill}
+              onChange={(e) => setNewSkill(e.target.value)}
+              placeholder="Add a skill (Python, SQL, React)"
+              className="input-field h-10 flex-1"
+            />
+            <select
+              value={newProf}
+              onChange={(e) => setNewProf(e.target.value as "beginner" | "intermediate" | "advanced")}
+              className="input-field h-10 sm:w-40"
+            >
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+            </select>
+            <button type="submit" className="btn-primary h-10 px-4 text-[13px] justify-center">
+              <Plus className="w-3.5 h-3.5" /> Add
+            </button>
+          </form>
+
+          {profile?.skills && profile.skills.length > 0 ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {profile.skills.map((s) => (
+                  <span key={s.id} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F4F1EA] text-[12.5px]">
+                    <span className="font-medium text-[#122620]">{s.skill_name}</span>
+                    <span className="text-[11px] text-[#6B7B75] capitalize">{s.proficiency}</span>
+                    <button onClick={() => handleRemoveSkill(s.id)} className="text-[#7A8C86] hover:text-[#962626]" aria-label={`Remove ${s.skill_name}`}>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="pt-4 border-t border-[#ECE7DC]">
+                <SkillCompetencyGraph
+                  skills={profile.skills}
+                  careerGoal={profile.career_goal}
+                  studentName={profile.full_name || profile.username}
+                  onRemoveSkill={handleRemoveSkill}
+                />
+              </div>
+            </div>
+          ) : (
+            <p className="text-[13px] text-[#7A8C86]">No skills added yet.</p>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
