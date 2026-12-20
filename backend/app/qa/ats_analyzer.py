@@ -30,7 +30,7 @@ _SECTION_CHECKS: Dict[str, List[str]] = {
     "Education": [r"\b(education|academic|b\.?tech|b\.?e\.?|bachelor|university|college|cgpa|gpa)\b"],
     "Technical Skills": [r"\b(skills|technologies|tech\s+stack|tools|languages|frameworks)\b"],
     "Projects": [r"\b(projects?|capstone|portfolio)\b"],
-    "Experience / Internships": [r"\b(experience|internship|intern|employment|work\s+history)\b"],
+    "Experience / Internships": [r"\b(experiences?|internships?|interns?|employment|work\s+history|work\s+experience|industrial\s+training|apprenticeship)\b"],
     "Certifications / Achievements": [r"\b(certifications?|achievements?|awards?|hackathons?|publications?|honors?)\b"],
 }
 

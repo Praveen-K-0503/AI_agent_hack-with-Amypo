@@ -88,7 +88,7 @@ RESUME_SECTIONS: Dict[str, str] = {
     "Education": r"\beducation\b|\bacademic\b|\buniversity\b|\bb\.tech\b|\bb\.e\b|\bb\.sc\b",
     "Skills": r"\bskills\b|\btechnical skills\b|\btechnologies\b",
     "Projects": r"\bprojects?\b",
-    "Experience / Internships": r"\bexperience\b|\binternship\b|\bwork history\b",
+    "Experience / Internships": r"\b(experiences?|internships?|interns?|work\s+history|work\s+experience|employment|industrial\s+training|apprenticeship)\b",
     "Certifications": r"\bcertifications?\b|\bcertificates?\b",
     "Contact Information": r"@|\+?\d[\d\s\-]{8,}\d",
 }
@@ -278,7 +278,11 @@ def _analyze_resume_text(text: str) -> Dict[str, Any]:
     education: List[str] = []
     for line in text.splitlines():
         clean = line.strip()
-        if clean and re.search(r"b\.?\s*tech|b\.?\s*e\.?|b\.?\s*sc|m\.?\s*tech|m\.?\s*sc|cgpa|gpa|university|college|institute|bachelor|master", clean, re.I):
+        if (
+            clean
+            and re.search(r"\b(b\.?\s*tech|b\.?\s*e|b\.?\s*sc|m\.?\s*tech|m\.?\s*sc|cgpa|gpa|university|college|bachelor|master|polytechnic|hsc|sslc)\b", clean, re.I)
+            and not re.search(r"\b(tech\s*stack|repo-link|certification|certificate)\b", clean, re.I)
+        ):
             education.append(clean[:160])
             if len(education) >= 6:
                 break
