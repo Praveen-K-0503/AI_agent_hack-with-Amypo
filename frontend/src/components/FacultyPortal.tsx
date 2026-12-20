@@ -819,10 +819,11 @@ function PlacementView() {
   );
 }
 
-/* ── 7. RESUME REVIEW & FEEDBACK ──────────────────────────────────────────── */
+/* ── 7. RESUME REVIEW & UPCOMING PLACEMENT CHECK ─────────────────────────── */
 function ResumesView() {
   const [items, setItems] = useState<FacultyResumeItem[]>([]);
   const [comment, setComment] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<"all" | "placement_ready" | "pending_review" | "approved" | "revision_requested">("all");
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const load = useCallback(async () => { setItems(await facultyApi.getResumes()); }, []);
   useEffect(() => { load(); }, [load]);
@@ -836,26 +837,100 @@ function ResumesView() {
     setBanner({ type: "success", text: `Resume review saved (${status.replace("_", " ")}). Student notified.` });
   };
 
+  const placementSavedCount = items.filter((r) => r.is_placement_ready).length;
+  const filtered = items.filter((r) => {
+    if (filter === "placement_ready") return !!r.is_placement_ready;
+    if (filter === "pending_review") return r.review_status === "pending_review";
+    if (filter === "approved") return r.review_status === "approved";
+    if (filter === "revision_requested") return r.review_status === "revision_requested";
+    return true;
+  });
+
   return (
-    <Card title="Resume Review & Feedback" subtitle="Faculty comments remain strictly separate from automated AI keyword analysis">
-      <Banner banner={banner} onClose={() => setBanner(null)} />
-      {items.length === 0 ? <Empty title="No submitted resumes" desc="Resumes uploaded by assigned students will appear here for review." /> : (
-        <div className="space-y-4">
-          {items.map((r) => (
-            <div key={r.id} className="p-4 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] space-y-2 text-[12.5px]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-[#122620]">{r.student_name} — {r.original_filename}</p>
-                <span className="px-2 py-0.5 rounded bg-[#E3F2EE] text-[#0F6B5B] text-[11px] font-semibold uppercase">{r.review_status.replace("_", " ")}</span>
-              </div>
-              <p className="text-[#5C6E68]">AI-extracted skills: {r.extracted_skills.join(", ") || "None"} · Missing sections: {r.missing_sections.join(", ") || "None"}</p>
-              <textarea rows={2} placeholder="Write faculty feedback…" value={comment[r.id] || ""} onChange={(e) => setComment((p) => ({ ...p, [r.id]: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white" />
-              <div className="flex flex-wrap gap-2">
-                <button onClick={() => submit(r.id, "feedback_provided")} className="px-3 py-1.5 rounded bg-[#0F6B5B] text-white text-[12px]">Send Feedback</button>
-                <button onClick={() => submit(r.id, "revision_requested")} className="px-3 py-1.5 rounded border border-[#EBC2C2] bg-white text-[#962626] text-[12px]">Request Revision</button>
-                <button onClick={() => submit(r.id, "approved")} className="px-3 py-1.5 rounded bg-[#122620] text-[#F4F1EA] text-[12px]">Approve</button>
-              </div>
-            </div>
+    <Card
+      title="Resume Review & Placement Readiness Check"
+      subtitle="Inspect student-saved placement resumes, view ATS scores, download PDFs, and leave faculty verification feedback"
+      action={
+        <div className="flex flex-wrap gap-1 bg-[#FAF8F4] p-0.5 rounded-lg border border-[#DDD6C8] text-[11px]">
+          {[
+            { id: "all", label: `All (${items.length})` },
+            { id: "placement_ready", label: `Saved for Placement (${placementSavedCount})` },
+            { id: "pending_review", label: "Pending" },
+            { id: "approved", label: "Approved" },
+            { id: "revision_requested", label: "Needs Revision" },
+          ].map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setFilter(f.id as typeof filter)}
+              className={`px-2.5 py-1 rounded-md font-medium ${filter === f.id ? "bg-white text-[#0F6B5B] shadow-sm" : "text-[#5C6E68]"}`}
+            >
+              {f.label}
+            </button>
           ))}
+        </div>
+      }
+    >
+      <Banner banner={banner} onClose={() => setBanner(null)} />
+      {filtered.length === 0 ? <Empty title="No matching resumes" desc="Resumes uploaded or saved for placement by assigned students will appear here." /> : (
+        <div className="space-y-4">
+          {filtered.map((r) => {
+            const ats = r.ats_score ?? r.ai_analysis?.score;
+            const grade = r.ats_grade ?? r.ai_analysis?.grade;
+            return (
+              <div
+                key={r.id}
+                className={`p-4 rounded-xl border space-y-2.5 text-[12.5px] ${
+                  r.is_placement_ready ? "border-[#0F6B5B] bg-[#E3F2EE]/30" : "border-[#E5DFD3] bg-[#FAF8F4]"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-[13.5px] text-[#122620]">{r.student_name} — {r.original_filename}</p>
+                    {r.is_placement_ready && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#E3F4ED] text-[#0B5D40] border border-[#B7DEC9] text-[10.5px] font-semibold">
+                        ✓ Saved for Placement{r.placement_target ? ` · ${r.placement_target}` : ""}
+                      </span>
+                    )}
+                    {typeof ats === "number" && (
+                      <span className="px-2 py-0.5 rounded-full bg-white border border-[#DDD6C8] text-[#122620] text-[10.5px] font-semibold">
+                        ATS {ats}/100{grade ? ` (${grade})` : ""}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => facultyApi.downloadResumePdf(r.id, r.original_filename)}
+                      className="px-2.5 py-1 rounded-md border border-[#DDD6C8] bg-white hover:border-[#0F6B5B] text-[11.5px] font-medium text-[#0F6B5B]"
+                    >
+                      Download PDF
+                    </button>
+                    <span className="px-2 py-0.5 rounded bg-[#E3F2EE] text-[#0F6B5B] text-[11px] font-semibold uppercase">
+                      {r.review_status.replace("_", " ")}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[#5C6E68]">
+                  AI-extracted skills: {r.extracted_skills.join(", ") || "None"} · Missing sections: {r.missing_sections.join(", ") || "None"}
+                </p>
+                {r.reviews.length > 0 && (
+                  <div className="bg-white rounded-lg border border-[#E5DFD3] p-2.5 space-y-1">
+                    {r.reviews.slice(0, 2).map((rv) => (
+                      <p key={rv.id} className="text-[11.5px] text-[#3E524C]">
+                        <strong className="uppercase text-[#0F6B5B]">{rv.status.replace("_", " ")}:</strong> {rv.comments}
+                      </p>
+                    ))}
+                  </div>
+                )}
+                <textarea rows={2} placeholder="Write faculty feedback for upcoming placement…" value={comment[r.id] || ""} onChange={(e) => setComment((p) => ({ ...p, [r.id]: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white" />
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => submit(r.id, "feedback_provided")} className="px-3 py-1.5 rounded bg-[#0F6B5B] text-white text-[12px]">Send Feedback</button>
+                  <button onClick={() => submit(r.id, "revision_requested")} className="px-3 py-1.5 rounded border border-[#EBC2C2] bg-white text-[#962626] text-[12px]">Request Revision</button>
+                  <button onClick={() => submit(r.id, "approved")} className="px-3 py-1.5 rounded bg-[#122620] text-[#F4F1EA] text-[12px]">Approve for Placement</button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </Card>

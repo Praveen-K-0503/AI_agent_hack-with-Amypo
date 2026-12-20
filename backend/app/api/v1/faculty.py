@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -747,19 +748,29 @@ def list_assigned_resumes(faculty: Operator = Depends(get_current_faculty), db: 
     if not s_ids:
         return []
     students = {s.id: (s.full_name or s.username) for s in db.query(Operator).filter(Operator.id.in_(s_ids)).all()}
-    resumes = db.query(StudentResume).filter(StudentResume.operator_id.in_(s_ids)).order_by(StudentResume.uploaded_at.desc()).all()
+    resumes = db.query(StudentResume).filter(StudentResume.operator_id.in_(s_ids)).order_by(
+        StudentResume.is_placement_ready.desc(),
+        StudentResume.uploaded_at.desc(),
+    ).all()
     out = []
     for r in resumes:
         reviews = db.query(ResumeReview).filter(ResumeReview.resume_id == r.id).order_by(ResumeReview.reviewed_at.desc()).all()
         latest_rev = reviews[0] if reviews else None
+        analysis = r.last_analysis or {}
         out.append({
             "id": r.id,
             "student_id": r.operator_id,
             "student_name": students.get(r.operator_id, r.operator_id),
             "original_filename": r.original_filename,
+            "size_bytes": r.size_bytes,
             "extracted_skills": r.extracted_skills or [],
             "missing_sections": r.missing_sections or [],
             "ai_analysis": r.last_analysis,
+            "ats_score": analysis.get("score"),
+            "ats_grade": analysis.get("grade"),
+            "is_placement_ready": bool(r.is_placement_ready),
+            "placement_target": r.placement_target,
+            "shared_with_faculty_at": r.shared_with_faculty_at.isoformat() if r.shared_with_faculty_at else None,
             "uploaded_at": r.uploaded_at.isoformat() if r.uploaded_at else None,
             "review_status": latest_rev.status if latest_rev else "pending_review",
             "reviews": [
@@ -774,6 +785,24 @@ def list_assigned_resumes(faculty: Operator = Depends(get_current_faculty), db: 
             ],
         })
     return out
+
+
+@router.get("/resumes/{resume_id}/download", summary="Download an assigned student's saved PDF resume")
+def download_assigned_resume(
+    resume_id: str,
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    from pathlib import Path
+    resume = db.query(StudentResume).filter(StudentResume.id == resume_id).first()
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found.")
+    _assert_assigned(db, faculty.id, resume.operator_id)
+    storage_dir = Path(__file__).resolve().parents[3] / "storage" / "student_resumes"
+    file_path = storage_dir / resume.storage_filename
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="Resume PDF file not found on server.")
+    return FileResponse(path=str(file_path), media_type="application/pdf", filename=resume.original_filename)
 
 
 @router.post("/resumes/{resume_id}/review", status_code=201, summary="Submit faculty resume review (distinct from AI suggestions)")

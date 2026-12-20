@@ -156,6 +156,9 @@ class StudentResume(Base):
     extracted_education = Column(JSON, nullable=False, default=list)
     missing_sections = Column(JSON, nullable=False, default=list)
     last_analysis = Column(JSON, nullable=True)
+    is_placement_ready = Column(Boolean, nullable=False, default=False)
+    placement_target = Column(String(160), nullable=True)
+    shared_with_faculty_at = Column(DateTime, nullable=True)
     uploaded_at = Column(DateTime, default=_utcnow)
 
 

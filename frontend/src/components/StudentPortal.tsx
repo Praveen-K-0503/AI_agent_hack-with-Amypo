@@ -1557,6 +1557,46 @@ function ResumeAnalyzerView() {
   };
 
   const active = resumes.find((r) => r.id === selectedResume) || resumes[0];
+  const [placementTarget, setPlacementTarget] = useState("");
+  const [savingPlacement, setSavingPlacement] = useState(false);
+  const [syncingSkills, setSyncingSkills] = useState(false);
+
+  const handleSaveForPlacement = async () => {
+    if (!active) return;
+    setSavingPlacement(true);
+    try {
+      const targetName =
+        placementTarget.trim() ||
+        (selectedCompany ? companies.find((c) => c.id === selectedCompany)?.name : "") ||
+        active.last_analysis?.target ||
+        "Upcoming Campus Placement";
+      await studentApi.saveResumeForPlacement(active.id, targetName, true);
+      await load();
+      setBanner({ type: "success", text: `Saved "${active.original_filename}" for faculty upcoming placement review (${targetName}).` });
+    } catch (err) {
+      setBanner({ type: "error", text: formatError(err, "Could not save resume for placement.") });
+    } finally {
+      setSavingPlacement(false);
+    }
+  };
+
+  const handleSyncSkills = async () => {
+    if (!active) return;
+    setSyncingSkills(true);
+    try {
+      const res = await studentApi.syncResumeSkills(active.id);
+      setBanner({
+        type: "success",
+        text: res.added_count > 0
+          ? `Synced ${res.added_count} new skill(s) (${res.added_skills.join(", ")}) to your Profile & Placement Match!`
+          : "All detected resume skills are already in your Profile.",
+      });
+    } catch (err) {
+      setBanner({ type: "error", text: formatError(err, "Could not sync skills.") });
+    } finally {
+      setSyncingSkills(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -1587,7 +1627,19 @@ function ResumeAnalyzerView() {
                 }}
               >
                 <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-[#122620] truncate">{r.original_filename}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[13px] font-semibold text-[#122620] truncate">{r.original_filename}</p>
+                    {r.is_placement_ready && (
+                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#E3F4ED] text-[#0B5D40] border border-[#B7DEC9]">
+                        ✓ Saved for Placement{r.placement_target ? ` · ${r.placement_target}` : ""}
+                      </span>
+                    )}
+                    {r.last_analysis && (
+                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">
+                        ATS {r.last_analysis.ats_score ?? r.last_analysis.keyword_coverage_pct}/100
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[11.5px] text-[#5C6E68]">
                     {(r.size_bytes / 1024).toFixed(1)} KB · {r.extracted_skills.length} skills extracted · {r.text_extracted ? "Text parsed" : "No selectable text"}
                   </p>
@@ -1609,8 +1661,60 @@ function ResumeAnalyzerView() {
       </Card>
 
       {active && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <Card title="Extracted Profile Details" subtitle="Parsed locally from your selected resume">
+        <div className="space-y-5">
+          {/* Save for Faculty Placement Check Bar */}
+          <Card
+            title="Share & Save for Faculty Placement Check"
+            subtitle="Mark this resume as your official version so faculty mentors can verify it for upcoming campus placements"
+            action={
+              active.is_placement_ready ? (
+                <span className="px-3 py-1 rounded-full text-[11.5px] font-semibold bg-[#E3F4ED] text-[#0B5D40] border border-[#B7DEC9]">
+                  ✓ Shared with Faculty
+                </span>
+              ) : null
+            }
+          >
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                placeholder="Upcoming placement target (e.g., SDE Intern, TCS Digital, Full-Stack)"
+                value={placementTarget}
+                onChange={(e) => setPlacementTarget(e.target.value)}
+                className="flex-1 px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleSaveForPlacement}
+                disabled={savingPlacement}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[13px] font-medium hover:bg-[#0B5346] disabled:opacity-60 whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {savingPlacement ? "Saving…" : active.is_placement_ready ? "Update Placement Resume" : "Save for Faculty Placement"}
+              </button>
+            </div>
+            {active.is_placement_ready && active.shared_with_faculty_at && (
+              <p className="text-[11.5px] text-[#0B5D40] mt-2">
+                Saved for <strong>{active.placement_target || "Upcoming Campus Placement"}</strong> on {new Date(active.shared_with_faculty_at).toLocaleString()}.
+              </p>
+            )}
+          </Card>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <Card
+              title="Extracted Profile Details"
+              subtitle="Parsed locally from your selected resume"
+              action={
+                active.extracted_skills.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleSyncSkills}
+                    disabled={syncingSkills}
+                    className="px-3 py-1 rounded-lg border border-[#0F6B5B] text-[#0F6B5B] hover:bg-[#E3F2EE] text-[11.5px] font-medium"
+                  >
+                    {syncingSkills ? "Syncing…" : "Sync Skills to Profile"}
+                  </button>
+                ) : null
+              }
+            >
             <div className="space-y-4 text-[12.5px]">
               <div>
                 <p className="font-semibold text-[#122620] mb-1.5">Detected Skills</p>
@@ -1829,6 +1933,32 @@ function ResumeAnalyzerView() {
               })()}
             </div>
           </Card>
+          </div>
+
+          {active.faculty_reviews && active.faculty_reviews.length > 0 && (
+            <Card title={`Faculty Placement Reviews (${active.faculty_reviews.length})`} subtitle="Verified human feedback from your assigned faculty mentor">
+              <div className="space-y-2.5">
+                {active.faculty_reviews.map((rv) => (
+                  <div key={rv.id} className="p-3.5 rounded-lg bg-[#FAF8F4] border border-[#DDD6C8] text-[12.5px] space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#122620]">{rv.faculty_name}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold uppercase ${
+                        rv.status === "approved"
+                          ? "bg-[#E3F4ED] text-[#0B5D40]"
+                          : rv.status === "revision_requested"
+                          ? "bg-[#FBEAEA] text-[#962626]"
+                          : "bg-[#E3F2EE] text-[#0F6B5B]"
+                      }`}>
+                        {rv.status.replace("_", " ")}
+                      </span>
+                    </div>
+                    <p className="text-[#3E524C]">{rv.comments}</p>
+                    {rv.suggestions && <p className="text-[12px] text-[#0F6B5B]"><strong>Suggestion:</strong> {rv.suggestions}</p>}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
       )}
     </div>

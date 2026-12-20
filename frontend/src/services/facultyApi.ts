@@ -165,9 +165,15 @@ export interface FacultyResumeItem {
   student_id: string;
   student_name: string;
   original_filename: string;
+  size_bytes?: number;
   extracted_skills: string[];
   missing_sections: string[];
-  ai_analysis: { keyword_coverage_pct?: number; score_label?: string } | null;
+  ai_analysis: { score?: number; grade?: string; target?: string; keyword_coverage_pct?: number; score_label?: string } | null;
+  ats_score?: number | null;
+  ats_grade?: string | null;
+  is_placement_ready?: boolean;
+  placement_target?: string | null;
+  shared_with_faculty_at?: string | null;
   uploaded_at: string | null;
   review_status: string;
   reviews: { id: string; status: string; comments: string; suggestions: string | null; reviewed_at: string | null }[];
@@ -287,6 +293,15 @@ export const facultyApi = {
   },
   async reviewResume(resumeId: string, payload: { status: string; comments: string; suggestions?: string }): Promise<void> {
     await axios.post(getApiUrl(`/api/v1/faculty/resumes/${resumeId}/review`), payload);
+  },
+  async downloadResumePdf(resumeId: string, filename: string): Promise<void> {
+    const resp = await axios.get(getApiUrl(`/api/v1/faculty/resumes/${resumeId}/download`), { responseType: "blob" });
+    const url = URL.createObjectURL(new Blob([resp.data], { type: "application/pdf" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "resume.pdf";
+    a.click();
+    URL.revokeObjectURL(url);
   },
   async getInterviews(): Promise<FacultyInterviewItem[]> {
     return (await axios.get(getApiUrl("/api/v1/faculty/interviews"))).data;

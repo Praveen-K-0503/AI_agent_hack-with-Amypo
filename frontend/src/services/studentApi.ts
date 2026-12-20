@@ -296,6 +296,17 @@ export interface StudentResumeItem {
   extracted_education: string[];
   missing_sections: string[];
   last_analysis: ResumeAnalysis | null;
+  is_placement_ready?: boolean;
+  placement_target?: string | null;
+  shared_with_faculty_at?: string | null;
+  faculty_reviews?: {
+    id: string;
+    faculty_name: string;
+    status: string;
+    comments: string;
+    suggestions: string | null;
+    reviewed_at: string | null;
+  }[];
   uploaded_at: string | null;
 }
 
@@ -477,6 +488,16 @@ export const studentApi = {
   },
   async deleteResume(id: string): Promise<void> {
     await axios.delete(getApiUrl(`/api/v1/student/resumes/${id}`));
+  },
+  async saveResumeForPlacement(id: string, placement_target?: string, is_placement_ready = true): Promise<void> {
+    await axios.post(getApiUrl(`/api/v1/student/resumes/${id}/save-for-placement`), {
+      placement_target,
+      is_placement_ready,
+    });
+  },
+  async syncResumeSkills(id: string): Promise<{ added_count: number; added_skills: string[] }> {
+    const { data } = await axios.post(getApiUrl(`/api/v1/student/resumes/${id}/sync-skills`));
+    return data;
   },
   async getRoadmap(): Promise<RoadmapResponse> {
     const { data } = await axios.get(getApiUrl("/api/v1/student/roadmap"));

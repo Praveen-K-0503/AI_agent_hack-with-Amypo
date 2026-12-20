@@ -327,6 +327,11 @@ def _migrate_security_upgrade_tables():
         "student_profiles": [
             ("leetcode_username", "VARCHAR(64)", "VARCHAR(64)"),
         ],
+        "student_resumes": [
+            ("is_placement_ready", "BOOLEAN NOT NULL DEFAULT 0", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("placement_target", "VARCHAR(160)", "VARCHAR(160)"),
+            ("shared_with_faculty_at", "DATETIME", "TIMESTAMP"),
+        ],
     }
 
     with engine.connect() as conn:

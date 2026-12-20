@@ -1110,7 +1110,21 @@ def list_resumes(
     student: Operator = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
+    from app.faculty_models import ResumeReview
+
     rows = db.query(StudentResume).filter(StudentResume.operator_id == student.id).order_by(StudentResume.uploaded_at.desc()).all()
+    r_ids = [r.id for r in rows]
+    reviews_by_resume: Dict[str, List[Any]] = {}
+    fac_ids = set()
+    if r_ids:
+        for rv in db.query(ResumeReview).filter(ResumeReview.resume_id.in_(r_ids)).order_by(ResumeReview.reviewed_at.desc()).all():
+            reviews_by_resume.setdefault(rv.resume_id, []).append(rv)
+            fac_ids.add(rv.faculty_id)
+    fac_map = {
+        op.id: (op.full_name or op.username)
+        for op in db.query(Operator).filter(Operator.id.in_(fac_ids)).all()
+    } if fac_ids else {}
+
     return [
         {
             "id": r.id,
@@ -1122,6 +1136,20 @@ def list_resumes(
             "extracted_education": r.extracted_education or [],
             "missing_sections": r.missing_sections or [],
             "last_analysis": r.last_analysis,
+            "is_placement_ready": bool(r.is_placement_ready),
+            "placement_target": r.placement_target,
+            "shared_with_faculty_at": r.shared_with_faculty_at.isoformat() if r.shared_with_faculty_at else None,
+            "faculty_reviews": [
+                {
+                    "id": rv.id,
+                    "faculty_name": fac_map.get(rv.faculty_id, "Faculty Mentor"),
+                    "status": rv.status,
+                    "comments": rv.comments,
+                    "suggestions": rv.suggestions,
+                    "reviewed_at": rv.reviewed_at.isoformat() if rv.reviewed_at else None,
+                }
+                for rv in reviews_by_resume.get(r.id, [])
+            ],
             "uploaded_at": r.uploaded_at.isoformat() if r.uploaded_at else None,
         }
         for r in rows
@@ -1264,6 +1292,84 @@ def delete_resume(
     db.commit()
     _sync_live_student(db, student.id)
     return {"status": "deleted", "id": resume_id}
+
+
+class SavePlacementResumeRequest(BaseModel):
+    placement_target: Optional[str] = Field(default=None, max_length=160)
+    is_placement_ready: bool = True
+
+
+@router.post("/resumes/{resume_id}/save-for-placement", summary="Save and mark a resume for faculty review & upcoming placement checks")
+def save_resume_for_placement(
+    resume_id: str,
+    body: SavePlacementResumeRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    resume = db.query(StudentResume).filter(
+        StudentResume.id == resume_id,
+        StudentResume.operator_id == student.id,
+    ).first()
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found.")
+
+    if body.is_placement_ready:
+        # Mark this resume as the primary placement-saved resume for faculty
+        other_resumes = db.query(StudentResume).filter(
+            StudentResume.operator_id == student.id,
+            StudentResume.id != resume.id,
+        ).all()
+        for o in other_resumes:
+            o.is_placement_ready = False
+        resume.is_placement_ready = True
+        resume.placement_target = (body.placement_target or "").strip() or (resume.last_analysis or {}).get("target") or "Upcoming Campus Placement"
+        resume.shared_with_faculty_at = datetime.now(timezone.utc)
+    else:
+        resume.is_placement_ready = False
+
+    db.commit()
+    return {
+        "id": resume.id,
+        "is_placement_ready": bool(resume.is_placement_ready),
+        "placement_target": resume.placement_target,
+        "shared_with_faculty_at": resume.shared_with_faculty_at.isoformat() if resume.shared_with_faculty_at else None,
+    }
+
+
+@router.post("/resumes/{resume_id}/sync-skills", summary="Sync AI-extracted resume skills into student profile for placement matching")
+def sync_resume_skills(
+    resume_id: str,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    resume = db.query(StudentResume).filter(
+        StudentResume.id == resume_id,
+        StudentResume.operator_id == student.id,
+    ).first()
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found.")
+
+    existing = {
+        s.skill_name.lower()
+        for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()
+    }
+    added: List[str] = []
+    for sk in (resume.extracted_skills or []):
+        name = sk.strip()
+        if name and name.lower() not in existing:
+            db.add(StudentSkill(
+                operator_id=student.id,
+                skill_name=name[:80],
+                proficiency="intermediate",
+                source="resume",
+            ))
+            existing.add(name.lower())
+            added.append(name)
+
+    db.commit()
+    if added:
+        _sync_live_student(db, student.id)
+    return {"added_count": len(added), "added_skills": added}
 
 
 @router.get("/roadmap", summary="Get student's active learning roadmap")
