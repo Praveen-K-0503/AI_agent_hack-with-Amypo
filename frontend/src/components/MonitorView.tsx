@@ -44,7 +44,7 @@ interface MonitorViewProps {
   refetchPending: () => void;
   wsConnected: boolean;
   health: any;
-  onNavigate: (tab: "qa" | "people" | "agents" | "models" | "security") => void;
+  onNavigate: (tab: "qa" | "people" | "agents" | "security") => void;
 }
 
 interface SystemSummary {
@@ -474,20 +474,6 @@ export function MonitorView({
             {summary.agentsActive !== null && summary.agentsTotal !== null
               ? `${summary.agentsActive} / ${summary.agentsTotal} active`
               : "Manage access"}
-          </span>
-          <ArrowUpRight className="w-3.5 h-3.5 opacity-45" />
-        </button>
-
-        <button
-          onClick={() => onNavigate("models")}
-          className="inline-flex items-center gap-2 hover:text-[#0F6B5B] transition-colors text-[#122620]"
-        >
-          <span
-            className={`status-dot ${summary.driftStatus === "critical" ? "offline" : summary.driftStatus === "warning" ? "warning" : "online"}`}
-          />
-          <span className="font-semibold">Model</span>
-          <span style={{ color: "var(--text-muted)" }}>
-            {summary.modelVersion ? `v${summary.modelVersion} · ${summary.driftStatus || "normal"}` : "Registry"}
           </span>
           <ArrowUpRight className="w-3.5 h-3.5 opacity-45" />
         </button>

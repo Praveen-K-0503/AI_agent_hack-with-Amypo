@@ -13,7 +13,6 @@ import { getApiUrl } from "./config";
 
 const MonitorView = lazy(() => import("./components/MonitorView").then((m) => ({ default: m.MonitorView })));
 const AgentManagement = lazy(() => import("./components/AgentManagement").then((m) => ({ default: m.AgentManagement })));
-const ModelGovernance = lazy(() => import("./components/ModelGovernance").then((m) => ({ default: m.ModelGovernance })));
 const SecurityDashboard = lazy(() => import("./components/SecurityDashboard").then((m) => ({ default: m.SecurityDashboard })));
 const QAPortal = lazy(() => import("./components/QAPortal").then((m) => ({ default: m.QAPortal })));
 const KnowledgeHubPanel = lazy(() => import("./components/KnowledgeHubPanel").then((m) => ({ default: m.KnowledgeHubPanel })));
@@ -41,7 +40,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-type TabId = "overview" | "qa" | "attendance" | "people" | "monitor" | "agents" | "models" | "security";
+type TabId = "overview" | "qa" | "attendance" | "people" | "monitor" | "agents" | "security";
 
 const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string; onlyRole?: string }[] = [
   { id: "overview",   label: "Home" },
@@ -50,7 +49,6 @@ const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string; onlyRo
   { id: "people",     label: "People", requiredPermission: "operators:manage" },
   { id: "monitor",    label: "Monitor", requiredPermission: "audit:read" },
   { id: "agents",     label: "Agents", requiredPermission: "agents:read" },
-  { id: "models",     label: "Models", requiredPermission: "models:read" },
   { id: "security",   label: "Security", requiredPermission: "audit:verify" },
 ];
 
@@ -446,12 +444,6 @@ export default function App() {
         {activeTab === "agents" && canAccessTab("agents") && (
           <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <AgentManagement />
-          </div>
-        )}
-
-        {activeTab === "models" && canAccessTab("models") && (
-          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
-            <ModelGovernance />
           </div>
         )}
 
