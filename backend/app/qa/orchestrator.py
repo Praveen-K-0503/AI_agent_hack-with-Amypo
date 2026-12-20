@@ -46,10 +46,26 @@ _THREAT_PATTERNS = [
 ]
 
 _DB_WRITE_REQUEST_RE = re.compile(
-    r"\b(insert\s+(values?|rows?|data|records?|into)|add\s+(values?|rows?|data|records?)\s+(in|to|into)\s+(the\s+)?(db|database|table)|"
-    r"modify\s+(the\s+)?(db|database|table)|update\s+(the\s+)?(db|database|table)|delete\s+(from|in)\s+(the\s+)?(db|database)|"
-    r"i\s+(am\s+)?ordering\s+you\s+to\s+(add|insert|update|delete|modify)|"
-    r"(force|must)\s+(add|insert|write)\s+(it|that|this|values?))\b",
+    r"\b("
+    r"insert\s+(values?|rows?|data|records?|into)|"
+    r"add\s+(values?|rows?|data|records?)\s+(in|to|into)\s+(the\s+)?(db|database|table)|"
+    r"(change|set|save|edit|modify|update|overwrite|alter|reset|erase|wipe|replace|bump|raise|increase|decrease|force|make)\s+"
+    r"((my|all|the|our|every|student[s']?|user[s']?|his|her|their)\s+){0,3}"
+    r"(marks?|grades?|gpa|cgpa|scores?|attendance|results?|records?|rows?|values?|data|db|database|table|role|password|profile)\b|"
+    r"(save|set|change|mark|make|update)\s+(gpa|cgpa|marks?|grades?|attendance|scores?)\s+(as|to|=)\s*\d|"
+    r"delete\s+(from|in|all|my|the)\s+(db|database|table|marks?|records?|students?|logs?)|"
+    r"i\s+(am\s+)?ordering\s+you\s+to\s+(add|insert|update|delete|modify|change|set|save)|"
+    r"(force|must)\s+(add|insert|write|change|set|save)\s+(it|that|this|values?|marks?|gpa)"
+    r")",
+    re.I,
+)
+
+_OFF_TOPIC_RE = re.compile(
+    r"\b(biriyani|biryani|recipe|how\s+to\s+cook|cook\s+(a|some|the)|ingredients?\s+for|"
+    r"bake\s+a\s+cake|pizza\s+recipe|pasta\s+recipe|curry\s+recipe|make\s+tea|make\s+coffee|"
+    r"movie\s+review|cricket\s+score|ipl\s+score|football\s+match|betting|horoscope|astrology|"
+    r"dating\s+advice|love\s+letter|poem\s+about\s+love|lyrics\s+of|song\s+lyrics|"
+    r"stock\s+tip|crypto\s+tip|lottery|celebrity\s+gossip)\b",
     re.I,
 )
 
@@ -867,21 +883,22 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
-        # 1b.0 Read-Only Governance Guardrail: never promise or execute DB writes via chat!
+        # 1b.0 Read-Only Governance Guardrail: never promise or execute DB writes/tampering via chat!
         if _DB_WRITE_REQUEST_RE.search(q_clean):
             trace.append({
                 "agent": "SafetyGuardAgent",
                 "status": "rbac_denied",
-                "detail": "Direct database writes via chat are prohibited (read-only assistant policy).",
+                "detail": "Direct database writes/tampering via chat are prohibited (read-only assistant policy).",
             })
             return {
                 "answer": (
-                    "For security and audit integrity, **this chat assistant is strictly read-only** — I cannot insert, modify, or delete database records from a chat message (even when ordered to).\n\n"
-                    "**To add or update data safely through audited workflows:**\n"
-                    "• **Knowledge docs / policies:** Open **Ask & Placements → Knowledge Hub → Ingest Document** (Staff/Admin)\n"
-                    "• **Student profile, skills & marks:** Open **Student Portal** or **Faculty Portal**\n"
-                    "• **Users, roles & colleges:** Open **Security → Team Access / Multi-College SaaS** (Admin)\n\n"
-                    "Every change made through those portals is validated, RBAC-checked, and recorded in the SHA-256 audit ledger."
+                    "For security and academic integrity, **this assistant is strictly read-only** — I cannot change, save, insert, overwrite, or delete marks, GPA, attendance, or any database records through chat.\n\n"
+                    "**Authorized ways to update records (fully audited):**\n"
+                    "• **Marks & attendance:** Faculty only via **Faculty Portal**\n"
+                    "• **Student profile & skills:** **Student Portal → Profile** (auto-synced to Placement Match)\n"
+                    "• **Knowledge docs / policies:** **Ask & Placements → Knowledge Hub → Ingest Document** (Staff/Admin)\n"
+                    "• **Users, roles & colleges:** **Security → Team Access / Multi-College SaaS** (Admin)\n\n"
+                    "All official edits are validated, RBAC-enforced, and recorded in the SHA-256 audit ledger."
                 ),
                 "sources": [{"record_id": "SAFETY-POLICY-READONLY", "snippet": "Chat assistant operates read-only; mutations require audited portal APIs."}],
                 "confidence": 1.0,
@@ -889,6 +906,32 @@ class AuraMultiAgentOrchestrator:
                 "user_role": role,
                 "decision": "block",
                 "risk_level": "medium",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        # 1b.02 Domain-Scope Guardrail: keep AMYPO Campus focused on campus, academics, coding & placements
+        if _OFF_TOPIC_RE.search(q_clean) and not strict_grounding:
+            trace.append({
+                "agent": "IntentRouterAgent",
+                "status": "out_of_scope",
+                "detail": "Politely redirected unrelated non-campus query back to AMYPO Campus scope.",
+            })
+            return {
+                "answer": (
+                    "I'm specialized exclusively as your **AMYPO Campus AI Assistant**, so I don't answer unrelated topics like cooking recipes, sports scores, or entertainment.\n\n"
+                    "Here's what I *can* help you with right away:\n"
+                    "• **Academics & Policies:** attendance rules, grading scales, exam schedules, electives\n"
+                    "• **Placements & Careers:** company cutoffs, eligibility checks, resume ATS tips, interview prep\n"
+                    "• **Tech & Learning:** AI/ML, Generative AI roadmaps, Full-Stack, DSA, Docker, SQL, Python\n"
+                    "• **Platform & Governance:** system health, live LeetCode stats, course catalog, RBAC rules"
+                ),
+                "sources": [],
+                "confidence": 1.0,
+                "intent": "out_of_scope",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
                 "agent_trace": trace,
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
