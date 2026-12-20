@@ -80,11 +80,27 @@ class LocalLLMEngine:
         }
 
     def warmup_in_background(self) -> None:
-        """Load cached local weights asynchronously right after server startup."""
+        """Load local weights or pre-warm Ollama GPU model asynchronously after server startup."""
         ext_base, ext_model, _ = _external_cfg()
-        if self.is_loaded or self._loading or self._failed:
-            return
         if ext_base and ext_model:
+            def _ext_warm():
+                try:
+                    url = f"{ext_base}/chat/completions"
+                    body = json.dumps({
+                        "model": ext_model,
+                        "messages": [{"role": "user", "content": "hi"}],
+                        "max_tokens": 1,
+                    }).encode("utf-8")
+                    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+                    with urllib.request.urlopen(req, timeout=120):
+                        pass
+                    logger.info("Pre-warmed external GPU LLM '%s' at %s.", ext_model, ext_base)
+                except Exception as exc:
+                    logger.debug("External LLM warmup skipped: %s", exc)
+
+            threading.Thread(target=_ext_warm, name="amypo-ext-llm-warmup", daemon=True).start()
+            return
+        if self.is_loaded or self._loading or self._failed:
             return
 
         def _worker():
@@ -156,11 +172,11 @@ class LocalLLMEngine:
             system_prompt = base_persona
 
         messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
-        for turn in (history or [])[-6:]:
+        for turn in (history or [])[-10:]:
             r = str(turn.get("role") or "").lower()
             c = str(turn.get("content") or "").strip()
             if r in ("user", "assistant") and c:
-                messages.append({"role": r, "content": c[:700]})
+                messages.append({"role": r, "content": c[:900]})
         messages.append({"role": "user", "content": question.strip()})
         return messages
 
@@ -175,10 +191,10 @@ class LocalLLMEngine:
                 "model": ext_model,
                 "messages": messages,
                 "temperature": 0.6,
-                "max_tokens": max_new_tokens,
+                "max_tokens": max(max_new_tokens, 360),
             }).encode("utf-8")
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=45) as resp:
+            with urllib.request.urlopen(req, timeout=90) as resp:
                 data = json.loads(resp.read().decode("utf-8", "replace"))
             txt = data["choices"][0]["message"]["content"].strip()
             return txt or None
