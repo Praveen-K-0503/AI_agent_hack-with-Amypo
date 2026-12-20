@@ -14,7 +14,6 @@ import {
   MessageSquare,
   Mic,
   RefreshCw,
-  Send,
   Settings,
   Target,
   UserCheck,
@@ -33,6 +32,7 @@ import {
 import { AuraLogo } from "./AuraLogo";
 import { FacultyAttendance } from "./FacultyAttendance";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
+import { QAPortal } from "./QAPortal";
 import { SkillCompetencyGraph } from "./SkillCompetencyGraph";
 import { FacultyLeetCodeIntelligence } from "./FacultyLeetCodeIntelligence";
 import { useAuth } from "../context/AuthContext";
@@ -64,7 +64,7 @@ type FacultyTab =
   | "interviews"
   | "mentorship"
   | "goals"
-  | "assistant";
+  | "campus_assistant";
 
 const SIDEBAR_GROUPS: {
   heading: string;
@@ -108,7 +108,7 @@ const SIDEBAR_GROUPS: {
   {
     heading: "AI WORKSPACE",
     items: [
-      { id: "assistant", label: "AI Faculty Assistant", icon: MessageSquare },
+      { id: "campus_assistant", label: "AI Campus Assistant", icon: MessageSquare },
     ],
   },
 ];
@@ -280,7 +280,18 @@ export function FacultyPortal() {
           {activeTab === "interviews" && <InterviewsView />}
           {activeTab === "mentorship" && <MentorshipView />}
           {activeTab === "goals" && <GoalsView />}
-          {activeTab === "assistant" && <AssistantView />}
+          {activeTab === "campus_assistant" && (
+            <div className="space-y-4">
+              <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-[14.5px] font-semibold text-[#122620]">AI Campus Assistant</h2>
+                  <p className="text-[12px] text-[#5C6E68]">Verified answers from campus records with citations and built-in safety checks.</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Verified Assistant</span>
+              </div>
+              <QAPortal initialSubTab="chat" />
+            </div>
+          )}
         </main>
       </div>
       <ProfileSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
@@ -1649,77 +1660,5 @@ function GoalsView() {
         )}
       </Card>
     </div>
-  );
-}
-
-/* ── 12. AI FACULTY ASSISTANT ─────────────────────────────────────────────── */
-function AssistantView() {
-  const [question, setQuestion] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<{ q: string; a: string; blocked: boolean; evidence: { record_id: string; detail: string }[] }[]>([]);
-
-  const starterPrompts = [
-    "Which assigned students have low attendance?",
-    "Show active early warnings",
-    "Which students have incomplete goals?",
-    "Summarize placement preparation snapshot",
-    "Summarize cohort academic performance",
-  ];
-
-  const runAsk = async (q: string) => {
-    if (!q.trim()) return;
-    setLoading(true);
-    try {
-      const res = await facultyApi.askAssistant(q.trim());
-      setMessages((p) => [{ q: q.trim(), a: res.answer, blocked: res.blocked, evidence: res.evidence }, ...p]);
-      setQuestion("");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const ask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await runAsk(question);
-  };
-
-  return (
-    <Card title="AI Faculty Assistant" subtitle="Safety-checked assistant scoped strictly to your assigned students (private mentorship notes stay hidden).">
-      <div className="flex flex-wrap gap-1.5 mb-3">
-        {starterPrompts.map((p) => (
-          <button key={p} type="button" onClick={() => runAsk(p)} className="px-2.5 py-1 rounded-md border border-[#DDD6C8] bg-[#FAF8F4] hover:border-[#0F6B5B] text-[11.5px] text-[#3E524C]">
-            {p}
-          </button>
-        ))}
-      </div>
-      <form onSubmit={ask} className="flex gap-2 mb-4">
-        <input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about attendance, warnings, goals, or cohort summary…"
-          className="flex-1 px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px]"
-        />
-        <button type="submit" disabled={loading} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F6B5B] text-white text-[13px] font-medium disabled:opacity-60">
-          <Send className="w-3.5 h-3.5" /> Ask
-        </button>
-      </form>
-      {messages.length === 0 ? (
-        <Empty title="Ask about your assigned cohort" desc="Click a prompt above or type a question to query real assigned-student records." />
-      ) : (
-        <div className="space-y-3">
-          {messages.map((m, i) => (
-            <div key={i} className={`p-4 rounded-lg border text-[13px] ${m.blocked ? "border-[#EBC2C2] bg-[#FBEAEA]" : "border-[#E5DFD3] bg-[#FAF8F4]"}`}>
-              <p className="font-semibold text-[#122620]">{m.q}</p>
-              <p className={`mt-1 ${m.blocked ? "text-[#962626]" : "text-[#3E524C]"}`}>{m.a}</p>
-              {m.evidence.length > 0 && (
-                <ul className="mt-2 pt-2 border-t border-[#E5DFD3] space-y-1 text-[12px] text-[#5C6E68]">
-                  {m.evidence.map((ev) => <li key={ev.record_id}><strong>{ev.record_id}:</strong> {ev.detail}</li>)}
-                </ul>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </Card>
   );
 }
