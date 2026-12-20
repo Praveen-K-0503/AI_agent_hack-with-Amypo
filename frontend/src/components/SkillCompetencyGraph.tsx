@@ -162,12 +162,12 @@ function normalize(name: string): string {
 }
 
 function classifyDomain(skillName: string): DomainId {
-  const low = ` ${normalize(skillName)} `;
+  const norm = normalize(skillName);
   for (const [domain, keywords] of Object.entries(DOMAIN_KEYWORDS) as [Exclude<DomainId, "other">, string[]][]) {
     for (const kw of keywords) {
-      if (kw.endsWith(" ")) {
-        if (low.includes(` ${kw}`)) return domain;
-      } else if (low.includes(kw)) {
+      const k = kw.trim();
+      const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(?:^|\\s)${escaped}(?:$|\\s)`, "i").test(norm)) {
         return domain;
       }
     }
@@ -658,6 +658,12 @@ export function SkillCompetencyGraph({
               role="img"
               aria-label="Connected Skill Intelligence and Competency Graph"
             >
+              <defs>
+                <filter id="cg-soft-shadow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#122620" floodOpacity="0.10" />
+                </filter>
+              </defs>
+
               {/* Subtle concentric orbit rings for visual structure */}
               <circle cx={CX} cy={CY} r={120} fill="none" stroke="#E8E2D5" strokeWidth={1} strokeDasharray="3 5" />
               <circle cx={CX} cy={CY} r={220} fill="none" stroke="#EFEAE0" strokeWidth={1} strokeDasharray="3 6" />
@@ -705,15 +711,26 @@ export function SkillCompetencyGraph({
                   );
                 }
 
-                // Outward-sweeping Bezier curve for cross-skill synergy edges (avoids slicing through hubs)
+                // Outward-sweeping Bezier curve for cross-skill synergy edges (never slices through center core or hubs)
                 const mx = (p1.x + p2.x) / 2;
                 const my = (p1.y + p2.y) / 2;
                 const vx = mx - CX;
                 const vy = my - CY;
-                const vlen = Math.hypot(vx, vy) || 1;
-                const bend = 46;
-                const qx = mx + (vx / vlen) * bend;
-                const qy = my + (vy / vlen) * bend;
+                const vlen = Math.hypot(vx, vy);
+                let qx: number;
+                let qy: number;
+                if (vlen < 36) {
+                  // Antipodal nodes (e.g. top <-> bottom): curve perpendicular to chord so edge sweeps around center
+                  const dx = p2.x - p1.x;
+                  const dy = p2.y - p1.y;
+                  const dlen = Math.hypot(dx, dy) || 1;
+                  qx = mx + (-dy / dlen) * 95;
+                  qy = my + (dx / dlen) * 95;
+                } else {
+                  const bend = 52;
+                  qx = mx + (vx / vlen) * bend;
+                  qy = my + (vy / vlen) * bend;
+                }
                 const d = `M ${p1.x} ${p1.y} Q ${qx} ${qy} ${p2.x} ${p2.y}`;
 
                 return (
@@ -733,19 +750,37 @@ export function SkillCompetencyGraph({
               <g
                 onClick={() => setActiveNodeId(null)}
                 style={{ cursor: "pointer" }}
+                filter="url(#cg-soft-shadow)"
               >
-                <circle cx={CX} cy={CY} r={34} fill="#122620" opacity={0.12} />
-                <circle cx={CX} cy={CY} r={26} fill="#122620" stroke="#F4F1EA" strokeWidth={2.5} />
-                <text x={CX} y={CY - 2} textAnchor="middle" fill="#F4F1EA" fontSize="11" fontWeight="700">
+                <circle cx={CX} cy={CY} r={36} fill="#FFFFFF" stroke="#E5DFD3" strokeWidth={1.5} />
+                <circle cx={CX} cy={CY} r={32} fill="none" stroke="#EFEAE0" strokeWidth={3.5} />
+                {stats.competencyIndex > 0 && (
+                  <circle
+                    cx={CX}
+                    cy={CY}
+                    r={32}
+                    fill="none"
+                    stroke="#0F6B5B"
+                    strokeWidth={3.5}
+                    strokeDasharray={`${(stats.competencyIndex / 100) * 2 * Math.PI * 32} ${2 * Math.PI * 32}`}
+                    strokeLinecap="round"
+                    transform={`rotate(-90 ${CX} ${CY})`}
+                  />
+                )}
+                <circle cx={CX} cy={CY} r={26} fill="#122620" />
+                <text x={CX} y={CY - 1} textAnchor="middle" fill="#F4F1EA" fontSize="12" fontWeight="700">
                   {stats.competencyIndex}
                 </text>
-                <text x={CX} y={CY + 10} textAnchor="middle" fill="#B7DEC9" fontSize="8" fontWeight="600">
-                  SCORE
+                <text x={CX} y={CY + 10} textAnchor="middle" fill="#B7DEC9" fontSize="7.5" fontWeight="600" letterSpacing="0.06em">
+                  INDEX
                 </text>
                 {studentName && (
-                  <text x={CX} y={CY + 41} textAnchor="middle" fill="#3E524C" fontSize="9.5" fontWeight="600">
-                    {studentName.split(" ")[0]}
-                  </text>
+                  <g>
+                    <rect x={CX - 34} y={CY + 39} width={68} height={17} rx={8.5} fill="#FFFFFF" stroke="#E5DFD3" strokeWidth={1} />
+                    <text x={CX} y={CY + 50.5} textAnchor="middle" fill="#2A3B35" fontSize="9.5" fontWeight="600">
+                      {studentName.split(" ")[0]}
+                    </text>
+                  </g>
                 )}
               </g>
 
