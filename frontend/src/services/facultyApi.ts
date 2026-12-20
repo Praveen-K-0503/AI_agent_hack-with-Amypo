@@ -7,10 +7,16 @@ export interface FacultyRosterStudent {
   full_name: string;
   email: string | null;
   department: string | null;
+  roll_number?: string | null;
+  year?: number | null;
+  semester: number | null;
+  leetcode_username?: string | null;
+  leetcode_connected?: boolean;
+  leetcode_last_synced_at?: string | null;
+  leetcode_total_solved?: number | null;
   is_assigned: boolean;
   assignment_id: string | null;
   course_name: string | null;
-  semester: number | null;
 }
 
 export interface FacultyDashboardData {
@@ -197,6 +203,14 @@ export interface FacultyLearningRow {
   completed_count: number;
   total_count: number;
   progress_pct: number | null;
+  items?: {
+    id: string;
+    domain: string;
+    topic: string;
+    target_week: number;
+    is_skill_gap: boolean;
+    status: string;
+  }[];
   guidance: { id: string; recommendation: string; resource_title: string | null; resource_url: string | null; created_at: string | null }[];
 }
 
@@ -224,7 +238,7 @@ export interface FacultyMentorshipSession {
   private_notes: string | null;
   next_follow_up_at: string | null;
   status: string;
-  actions: { id: string; action_item: string; status: string; shared_with_student: boolean }[];
+  actions: { id: string; action_item: string; due_date?: string | null; status: string; shared_with_student: boolean }[];
 }
 
 export interface FacultyGoalItem {
@@ -309,14 +323,23 @@ export const facultyApi = {
   async getMentorshipSessions(): Promise<FacultyMentorshipSession[]> {
     return (await axios.get(getApiUrl("/api/v1/faculty/mentorship/sessions"))).data;
   },
-  async createMentorshipSession(payload: { student_id: string; scheduled_at: string; agenda: string; summary?: string; private_notes?: string }): Promise<void> {
+  async createMentorshipSession(payload: { student_id: string; scheduled_at: string; agenda: string; summary?: string; private_notes?: string; next_follow_up_at?: string }): Promise<void> {
     await axios.post(getApiUrl("/api/v1/faculty/mentorship/sessions"), payload);
   },
-  async updateMentorshipSession(sessionId: string, payload: { status?: string; summary?: string; private_notes?: string }): Promise<void> {
+  async updateMentorshipSession(sessionId: string, payload: { status?: string; summary?: string; private_notes?: string; next_follow_up_at?: string }): Promise<void> {
     await axios.patch(getApiUrl(`/api/v1/faculty/mentorship/sessions/${sessionId}`), payload);
+  },
+  async addMentorshipAction(sessionId: string, payload: { action_item: string; due_date?: string; shared_with_student: boolean }): Promise<void> {
+    await axios.post(getApiUrl(`/api/v1/faculty/mentorship/sessions/${sessionId}/actions`), payload);
+  },
+  async updateMentorshipAction(actionId: string, status: "pending" | "in_progress" | "completed"): Promise<void> {
+    await axios.patch(getApiUrl(`/api/v1/faculty/mentorship/actions/${actionId}`), { status });
   },
   async getGoals(): Promise<FacultyGoalItem[]> {
     return (await axios.get(getApiUrl("/api/v1/faculty/goals"))).data;
+  },
+  async assignGoal(payload: { student_id: string; title: string; description?: string; category: string; target_date?: string; milestones?: string[] }): Promise<void> {
+    await axios.post(getApiUrl("/api/v1/faculty/goals"), payload);
   },
   async addGoalFeedback(goalId: string, payload: { comment: string; status_after?: string; verified: boolean }): Promise<void> {
     await axios.post(getApiUrl(`/api/v1/faculty/goals/${goalId}/feedback`), payload);
@@ -324,4 +347,228 @@ export const facultyApi = {
   async askAssistant(question: string, student_id?: string): Promise<{ answer: string; blocked: boolean; evidence: { record_id: string; detail: string }[] }> {
     return (await axios.post(getApiUrl("/api/v1/faculty/assistant"), { question, student_id: student_id || undefined })).data;
   },
+  async getStudentLeetCode(studentId: string, role = "sde"): Promise<StudentLeetCodeIntelligence> {
+    return (await axios.get(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode?role=${encodeURIComponent(role)}`))).data;
+  },
+  async syncStudentLeetCode(studentId: string): Promise<{ synced: boolean; total_solved: number; synced_at: string }> {
+    return (await axios.post(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode/sync`))).data;
+  },
+  async recordManualLeetCodeSnapshot(
+    studentId: string,
+    payload: {
+      leetcode_username?: string;
+      total_solved: number;
+      easy_solved: number;
+      medium_solved: number;
+      hard_solved: number;
+      contest_rating?: number;
+      current_streak?: number;
+      longest_streak?: number;
+      topic_counts?: Record<string, number>;
+      notes?: string;
+    }
+  ): Promise<void> {
+    await axios.post(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode/manual-snapshot`), payload);
+  },
+  async getStudentLeetCodeTimeline(
+    studentId: string,
+    range = "30d",
+    start?: string,
+    end?: string
+  ): Promise<LeetCodeTimelineResponse> {
+    const params = new URLSearchParams({ range });
+    if (start) params.set("start", start);
+    if (end) params.set("end", end);
+    return (await axios.get(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode/timeline?${params.toString()}`))).data;
+  },
+  async getStudentLeetCodeReadiness(studentId: string, role: string): Promise<LeetCodeReadiness> {
+    return (await axios.get(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode/readiness?role=${encodeURIComponent(role)}`))).data;
+  },
+  async createLeetCodeTopicTarget(
+    studentId: string,
+    payload: {
+      topic_name: string;
+      target_count: number;
+      difficulty_focus: string;
+      comment?: string;
+      due_date?: string;
+      assign_as_goal?: boolean;
+    }
+  ): Promise<void> {
+    await axios.post(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode/targets`), payload);
+  },
+  async updateLeetCodeTopicTarget(
+    studentId: string,
+    targetId: string,
+    payload: { target_count?: number; comment?: string; status?: string; due_date?: string }
+  ): Promise<void> {
+    await axios.patch(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode/targets/${targetId}`), payload);
+  },
+  async actOnLeetCodeRecommendation(
+    studentId: string,
+    recId: string,
+    payload: {
+      action: "accept" | "reject" | "complete" | "edit";
+      suggested_target?: number;
+      faculty_note?: string;
+      assign_as_goal?: boolean;
+      due_date?: string;
+    }
+  ): Promise<void> {
+    await axios.post(getApiUrl(`/api/v1/faculty/students/${studentId}/leetcode/recommendations/${recId}/action`), payload);
+  },
 };
+
+export interface LeetCodeSkillGap {
+  topic_name: string;
+  problems_solved: number;
+  target_count: number | null;
+  remaining_target: number | null;
+  progress_pct: number | null;
+  gap_level: "on_track" | "strong" | "moderate" | "limited_practice";
+  gap_label: string;
+  target_id: string | null;
+  target_status: string | null;
+  difficulty_focus: string | null;
+  comment: string | null;
+  due_date: string | null;
+  linked_goal_id: string | null;
+}
+
+export interface LeetCodeReadiness {
+  role_key: string;
+  role_label: string;
+  available_roles: { key: string; label: string }[];
+  assessment_label: string;
+  preparation_status: string;
+  overall_pct: number;
+  benchmarks: {
+    total: { current: number; target: number };
+    medium: { current: number; target: number };
+    hard: { current: number; target: number };
+    streak: { current: number; target: number };
+  };
+  topic_checks: { topic: string; current: number; target: number; progress_pct: number; status: string }[];
+  strong_areas: string[];
+  improvement_areas: string[];
+  missing_areas: string[];
+  next_steps: string[];
+}
+
+export interface LeetCodeTimelineResponse {
+  range: string;
+  start: string;
+  end: string;
+  snapshot_count: number;
+  snapshots: {
+    id: string;
+    date: string;
+    synced_at: string | null;
+    total: number;
+    easy: number;
+    medium: number;
+    hard: number;
+    streak: number;
+    contest_rating: number | null;
+    source_type: string;
+  }[];
+  daily_submissions: { date: string; submissions: number }[];
+  comparison: {
+    baseline_date: string | null;
+    current_date: string | null;
+    total_delta: number;
+    easy_delta: number;
+    medium_delta: number;
+    hard_delta: number;
+  } | null;
+  note: string | null;
+}
+
+export interface StudentLeetCodeIntelligence {
+  student: {
+    id: string;
+    username: string;
+    full_name: string;
+    department: string | null;
+    roll_number: string | null;
+    year: number | null;
+    semester: number | null;
+    career_goal: string | null;
+  };
+  profile: {
+    connected: boolean;
+    leetcode_username: string | null;
+    profile_url: string | null;
+    source_type: "live_sync" | "manual_submission" | "cached" | "unavailable";
+    last_synced_at: string | null;
+    snapshot_count: number;
+  };
+  overview: {
+    total_solved: number;
+    easy_solved: number;
+    medium_solved: number;
+    hard_solved: number;
+    acceptance_rate: number | null;
+    ranking: number | null;
+    contest_rating: number | null;
+    contest_global_ranking: number | null;
+    attended_contests: number;
+    top_percentage: number | null;
+    current_streak: number;
+    longest_streak: number;
+    active_days: number;
+    limited_topics_count: number;
+    badges: string[];
+    recent_submissions: { title: string; url: string | null; submitted_at: string | null }[];
+  };
+  skill_gaps: LeetCodeSkillGap[];
+  consistency: {
+    has_calendar_data: boolean;
+    current_streak: number | null;
+    longest_streak: number | null;
+    active_days: number | null;
+    daily_activity: { date: string; count: number }[];
+    weekly_activity: { week: string; submissions: number }[];
+    monthly_activity: { month: string; submissions: number }[];
+    quiet_gaps: { from: string; to: string; days: number }[];
+    insights: string[];
+  };
+  difficulty_progression: {
+    easy_solved: number;
+    medium_solved: number;
+    hard_solved: number;
+    total_solved: number;
+    easy_pct: number;
+    medium_pct: number;
+    hard_pct: number;
+    deltas: { total: number; easy: number; medium: number; hard: number; since: string | null } | null;
+    timeline: { date: string; synced_at: string | null; total: number; easy: number; medium: number; hard: number; source_type: string }[];
+    notes: string[];
+  };
+  contest_history: { title: string; date: string | null; rating: number; ranking: number | null }[];
+  placement_readiness: LeetCodeReadiness;
+  recommendations: {
+    id: string;
+    topic_name: string;
+    reason: string;
+    current_count: number;
+    suggested_target: number;
+    suggested_difficulty: string;
+    priority: "high" | "medium" | "low";
+    status: "pending" | "accepted" | "rejected" | "completed";
+    faculty_note: string | null;
+    linked_goal_id: string | null;
+    updated_at: string | null;
+  }[];
+  targets: {
+    id: string;
+    topic_name: string;
+    target_count: number;
+    current_count: number;
+    difficulty_focus: string;
+    comment: string | null;
+    status: string;
+    due_date: string | null;
+    linked_goal_id: string | null;
+  }[];
+}

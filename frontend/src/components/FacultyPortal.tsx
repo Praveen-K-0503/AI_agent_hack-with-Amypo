@@ -33,6 +33,8 @@ import {
 import { AuraLogo } from "./AuraLogo";
 import { FacultyAttendance } from "./FacultyAttendance";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
+import { SkillCompetencyGraph } from "./SkillCompetencyGraph";
+import { FacultyLeetCodeIntelligence } from "./FacultyLeetCodeIntelligence";
 import { useAuth } from "../context/AuthContext";
 import {
   facultyApi,
@@ -72,7 +74,6 @@ const SIDEBAR_GROUPS: {
     heading: "OVERVIEW",
     items: [
       { id: "dashboard", label: "Faculty Dashboard", icon: LayoutDashboard },
-      { id: "notifications", label: "Notifications", icon: Bell },
     ],
   },
   {
@@ -408,20 +409,22 @@ function NotificationsView() {
   );
 }
 
-/* ── 3. STUDENT 360° PROFILE + ROSTER ASSIGNMENT ──────────────────────────── */
+/* ── 3. STUDENT 360° PROFILE + ROSTER ASSIGNMENT + LEETCODE INTELLIGENCE ───── */
 function Student360View({ initialStudentId }: { initialStudentId: string }) {
   const [roster, setRoster] = useState<FacultyRosterStudent[]>([]);
   const [selectedId, setSelectedId] = useState(initialStudentId);
   const [profile, setProfile] = useState<Student360Data | null>(null);
   const [courseName, setCourseName] = useState("");
+  const [search, setSearch] = useState("");
+  const [deptFilter, setDeptFilter] = useState("all");
+  const [lcFilter, setLcFilter] = useState<"all" | "connected" | "not_linked">("all");
+  const [detailMode, setDetailMode] = useState<"profile" | "leetcode">("profile");
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const loadRoster = useCallback(async () => {
     const r = await facultyApi.getRoster();
     setRoster(r);
-    const assigned = r.filter((x) => x.is_assigned);
-    if (!selectedId && assigned.length > 0) setSelectedId(assigned[0].id);
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => { loadRoster(); }, [loadRoster]);
 
@@ -447,50 +450,185 @@ function Student360View({ initialStudentId }: { initialStudentId: string }) {
     }
   };
 
+  const departments = Array.from(new Set(roster.map((r) => r.department).filter(Boolean))) as string[];
+  const q = search.trim().toLowerCase();
+  const filteredRoster = roster.filter((st) => {
+    if (q) {
+      const hit =
+        st.full_name.toLowerCase().includes(q) ||
+        st.username.toLowerCase().includes(q) ||
+        (st.roll_number || "").toLowerCase().includes(q);
+      if (!hit) return false;
+    }
+    if (deptFilter !== "all" && st.department !== deptFilter) return false;
+    if (lcFilter === "connected" && !st.leetcode_connected) return false;
+    if (lcFilter === "not_linked" && st.leetcode_connected) return false;
+    return true;
+  });
+
   const assigned = roster.filter((r) => r.is_assigned);
+
+  // Dedicated LeetCode Coding Intelligence view for the selected student
+  if (selectedId && detailMode === "leetcode") {
+    return (
+      <FacultyLeetCodeIntelligence
+        studentId={selectedId}
+        onBack={() => setDetailMode("profile")}
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       <StatusBannerOrNull banner={banner} onClose={() => setBanner(null)} />
-      <Card title="Student Roster & Assignments" subtitle="Faculty can only access 360° profiles of assigned students">
-        <div className="mb-3">
-          <input placeholder="Optional course label when assigning (CS501 DBMS)" value={courseName} onChange={(e) => setCourseName(e.target.value)} className="w-full sm:w-80 px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px]" />
+      <Card
+        title="Student Roster & Selection"
+        subtitle="Search or filter students by name, register number, department, or LeetCode status. Faculty can only open profiles of assigned students."
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3">
+          <input
+            placeholder="Search name or register no…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px] bg-white"
+          />
+          <select
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px] bg-white"
+          >
+            <option value="all">All Departments</option>
+            {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <select
+            value={lcFilter}
+            onChange={(e) => setLcFilter(e.target.value as "all" | "connected" | "not_linked")}
+            className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px] bg-white"
+          >
+            <option value="all">All LeetCode Status</option>
+            <option value="connected">LeetCode Connected</option>
+            <option value="not_linked">Not Linked</option>
+          </select>
+          <input
+            placeholder="Course label when assigning"
+            value={courseName}
+            onChange={(e) => setCourseName(e.target.value)}
+            className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[12.5px] bg-white"
+          />
         </div>
-        {roster.length === 0 ? <Empty title="No student accounts found" desc="No active student accounts exist yet." /> : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {roster.map((st) => (
-              <div key={st.id} className="p-3 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] flex items-center justify-between gap-2 text-[12.5px]">
-                <button onClick={() => st.is_assigned && setSelectedId(st.id)} className="text-left min-w-0">
-                  <p className="font-semibold text-[#122620] truncate">{st.full_name}</p>
-                  <p className="text-[11px] text-[#5C6E68] truncate">{st.department || st.username}</p>
-                </button>
-                <button onClick={() => toggleAssign(st)} className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium flex-shrink-0 ${st.is_assigned ? "border border-[#DDD6C8] bg-white text-[#962626]" : "bg-[#0F6B5B] text-white"}`}>
-                  {st.is_assigned ? "Unassign" : "Assign"}
-                </button>
-              </div>
-            ))}
+        {filteredRoster.length === 0 ? (
+          <Empty title="No matching students" desc="Try clearing the search or filter criteria." />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+            {filteredRoster.map((st) => {
+              const isSelected = selectedId === st.id;
+              return (
+                <div
+                  key={st.id}
+                  className={`p-3 rounded-xl border flex flex-col gap-2 text-[12.5px] transition-colors ${
+                    isSelected ? "border-[#0F6B5B] bg-[#E3F2EE]/40" : "border-[#E5DFD3] bg-[#FAF8F4]"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      onClick={() => {
+                        if (st.is_assigned) {
+                          setSelectedId(st.id);
+                          setDetailMode("profile");
+                        }
+                      }}
+                      className="text-left min-w-0 flex-1"
+                    >
+                      <p className="font-semibold text-[#122620] truncate">{st.full_name}</p>
+                      <p className="text-[11px] text-[#5C6E68] truncate">
+                        {st.roll_number || st.username} · {st.department || "Dept N/A"}
+                        {st.year ? ` · Yr ${st.year}` : ""}
+                      </p>
+                    </button>
+                    <button
+                      onClick={() => toggleAssign(st)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex-shrink-0 ${
+                        st.is_assigned
+                          ? "border border-[#DDD6C8] bg-white text-[#962626]"
+                          : "bg-[#0F6B5B] text-white"
+                      }`}
+                    >
+                      {st.is_assigned ? "Unassign" : "Assign"}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#EFEAE0] text-[11px]">
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-semibold border ${
+                        st.leetcode_connected
+                          ? "bg-[#E3F4ED] text-[#0B5D40] border-[#B7DEC9]"
+                          : "bg-white text-[#6B7B75] border-[#DDD6C8]"
+                      }`}
+                    >
+                      {st.leetcode_connected ? `LC: @${st.leetcode_username}` : "LC Not Linked"}
+                    </span>
+                    {st.is_assigned && (
+                      <button
+                        onClick={() => {
+                          setSelectedId(st.id);
+                          setDetailMode("leetcode");
+                        }}
+                        className="font-semibold text-[#0F6B5B] hover:underline"
+                      >
+                        LeetCode Intel →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </Card>
 
       {assigned.length > 0 && profile && (
-        <Card title={`Student 360° — ${profile.basic.full_name}`} subtitle={`${profile.basic.department || "Department N/A"} · Roll: ${profile.basic.roll_number || "N/A"} · Goal: ${profile.basic.career_goal || "Not set"}`}>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 text-[12.5px]">
-            <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">CGPA</p><p className="text-[18px] font-semibold">{profile.academics.cgpa ?? "N/A"}</p></div>
-            <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">Attendance</p><p className="text-[18px] font-semibold">{profile.academics.attendance_pct !== null ? `${profile.academics.attendance_pct}%` : "N/A"}</p></div>
-            <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">Resumes</p><p className="text-[18px] font-semibold">{profile.resumes.length}</p></div>
-            <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">Warnings</p><p className="text-[18px] font-semibold">{profile.warnings.filter((w) => w.status === "active").length}</p></div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[12.5px]">
-            <div>
-              <p className="font-semibold text-[#122620] mb-1.5">Technical Skills ({profile.skills.length})</p>
-              <div className="flex flex-wrap gap-1.5">{profile.skills.length ? profile.skills.map((sk) => <span key={sk.id} className="px-2 py-0.5 rounded bg-[#E3F2EE] text-[#0F6B5B]">{sk.skill_name} ({sk.proficiency})</span>) : <span className="text-[#6B7B75]">None listed.</span>}</div>
+        <div className="space-y-5">
+          <Card
+            title={`Student 360° — ${profile.basic.full_name}`}
+            subtitle={`${profile.basic.department || "Department N/A"} · Roll: ${profile.basic.roll_number || "N/A"} · Goal: ${profile.basic.career_goal || "Not set"}`}
+            action={
+              <button
+                onClick={() => setDetailMode("leetcode")}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F6B5B] text-white text-[12px] font-medium hover:bg-[#0B5D40] transition-colors"
+              >
+                Open LeetCode Coding Intelligence →
+              </button>
+            }
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 text-[12.5px]">
+              <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">CGPA</p><p className="text-[18px] font-semibold">{profile.academics.cgpa ?? "N/A"}</p></div>
+              <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">Attendance</p><p className="text-[18px] font-semibold">{profile.academics.attendance_pct !== null ? `${profile.academics.attendance_pct}%` : "N/A"}</p></div>
+              <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">Resumes</p><p className="text-[18px] font-semibold">{profile.resumes.length}</p></div>
+              <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]"><p className="text-[#5C6E68]">Warnings</p><p className="text-[18px] font-semibold">{profile.warnings.filter((w) => w.status === "active").length}</p></div>
             </div>
-            <div>
+            <div className="text-[12.5px]">
               <p className="font-semibold text-[#122620] mb-1.5">Active Goals ({profile.goals.length})</p>
-              {profile.goals.length ? profile.goals.map((g) => <p key={g.id} className="text-[#3E524C]">• {g.title} — {g.status} ({g.progress_pct}%)</p>) : <span className="text-[#6B7B75]">No goals created yet.</span>}
+              {profile.goals.length ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {profile.goals.map((g) => (
+                    <p key={g.id} className="text-[#3E524C] px-3 py-2 rounded-lg bg-[#FAF8F4] border border-[#E5DFD3]">• {g.title} — {g.status} ({g.progress_pct}%)</p>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-[#6B7B75]">No goals created yet.</span>
+              )}
             </div>
-          </div>
-        </Card>
+          </Card>
+
+          <SkillCompetencyGraph
+            skills={profile.skills}
+            resumeSkills={Array.from(new Set(profile.resumes.flatMap((r) => r.extracted_skills || [])))}
+            careerGoal={profile.basic.career_goal}
+            studentName={profile.basic.full_name}
+            title={`Skill Intelligence & Competency Graph — ${profile.basic.full_name}`}
+            subtitle={`Connected skill map combining ${profile.skills.length} listed skill(s), ${profile.resumes.flatMap((r) => r.extracted_skills || []).length} resume detection(s), and ${profile.basic.career_goal || "placement"} readiness gaps.`}
+          />
+        </div>
       )}
     </div>
   );
@@ -799,6 +937,9 @@ function InterviewsView() {
 function LearningView() {
   const [rows, setRows] = useState<FacultyLearningRow[]>([]);
   const [note, setNote] = useState<Record<string, string>>({});
+  const [resTitle, setResTitle] = useState<Record<string, string>>({});
+  const [resUrl, setResUrl] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const load = useCallback(async () => { setRows(await facultyApi.getLearning()); }, []);
   useEffect(() => { load(); }, [load]);
@@ -806,29 +947,143 @@ function LearningView() {
   const send = async (r: FacultyLearningRow) => {
     const txt = (note[r.student_id] || "").trim();
     if (!txt) return;
-    await facultyApi.addGuidance({ student_id: r.student_id, roadmap_id: r.roadmap_id, recommendation: txt });
+    await facultyApi.addGuidance({
+      student_id: r.student_id,
+      roadmap_id: r.roadmap_id,
+      recommendation: txt,
+      resource_title: (resTitle[r.student_id] || "").trim() || undefined,
+      resource_url: (resUrl[r.student_id] || "").trim() || undefined,
+    });
     setNote((p) => ({ ...p, [r.student_id]: "" }));
+    setResTitle((p) => ({ ...p, [r.student_id]: "" }));
+    setResUrl((p) => ({ ...p, [r.student_id]: "" }));
     await load();
-    setBanner({ type: "success", text: "Learning guidance sent to student." });
+    setBanner({ type: "success", text: "Learning guidance sent and displayed inside the student's Learning Roadmap." });
   };
 
   return (
-    <Card title="Learning Progress & Guidance" subtitle="Monitor roadmaps and share approved guidance notes">
+    <Card title="Learning Progress & Guidance" subtitle="Monitor roadmaps, inspect topic completion, and share approved guidance notes with resources">
       <Banner banner={banner} onClose={() => setBanner(null)} />
       {rows.length === 0 ? <Empty title="No assigned students" desc="Assign students to monitor their learning roadmaps." /> : (
-        <div className="space-y-3">
-          {rows.map((r) => (
-            <div key={r.student_id} className="p-4 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] space-y-2 text-[12.5px]">
-              <div className="flex justify-between">
-                <p className="font-semibold text-[#122620]">{r.student_name} — {r.career_goal || "No roadmap yet"}</p>
-                <span>{r.progress_pct !== null ? `${r.progress_pct}% (${r.completed_count}/${r.total_count})` : "Not started"}</span>
+        <div className="space-y-4">
+          {rows.map((r) => {
+            const pct = r.progress_pct ?? 0;
+            const isOpen = !!expanded[r.student_id];
+            const items = r.items || [];
+            return (
+              <div key={r.student_id} className="p-4 rounded-xl border border-[#DDD6C8] bg-[#FAF8F4] space-y-3 text-[12.5px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-[14px] text-[#122620]">
+                      {r.student_name} — <span className="text-[#0F6B5B]">{r.career_goal || "No roadmap yet"}</span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-[#122620]">
+                      {r.progress_pct !== null ? `${r.progress_pct}% (${r.completed_count}/${r.total_count})` : "Not started"}
+                    </span>
+                    {items.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setExpanded((p) => ({ ...p, [r.student_id]: !p[r.student_id] }))}
+                        className="px-2.5 py-1 rounded-md border border-[#DDD6C8] bg-white text-[11.5px] font-medium text-[#0F6B5B] hover:border-[#0F6B5B]"
+                      >
+                        {isOpen ? "Hide Topics" : `View Topics (${items.length})`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                {r.progress_pct !== null && (
+                  <div className="h-2 rounded-full bg-[#E5DFD3] overflow-hidden">
+                    <div className="h-full rounded-full bg-[#0F6B5B] transition-all" style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+                  </div>
+                )}
+
+                {/* Expandable Roadmap Topics Breakdown */}
+                {isOpen && items.length > 0 && (
+                  <div className="bg-white rounded-lg border border-[#E5DFD3] p-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {items.map((it) => (
+                      <div key={it.id} className="flex items-center justify-between gap-2 text-[12px] py-1 px-2 rounded bg-[#FAF8F4]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] border flex-shrink-0 ${
+                            it.status === "completed"
+                              ? "bg-[#E3F4ED] border-[#1C8A43] text-[#1C8A43]"
+                              : it.status === "in_progress"
+                              ? "bg-[#FDF2DF] border-[#B4690E] text-[#8A4F07]"
+                              : "bg-white border-[#C9C2B3] text-[#9AA6A2]"
+                          }`}>
+                            {it.status === "completed" ? "✓" : it.status === "in_progress" ? "◐" : "○"}
+                          </span>
+                          <span className={`truncate ${it.status === "completed" ? "line-through text-[#6B7B75]" : "text-[#122620]"}`}>
+                            W{it.target_week}: {it.topic}
+                          </span>
+                        </div>
+                        <span className="text-[10.5px] capitalize text-[#5C6E68] flex-shrink-0">{it.status.replace("_", " ")}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Send Guidance Form with Optional Resource */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    placeholder="Add recommendation or topic guidance…"
+                    value={note[r.student_id] || ""}
+                    onChange={(e) => setNote((p) => ({ ...p, [r.student_id]: e.target.value }))}
+                    className="sm:col-span-3 px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white"
+                  />
+                  <input
+                    placeholder="Optional resource title (e.g., NeetCode Graphs)"
+                    value={resTitle[r.student_id] || ""}
+                    onChange={(e) => setResTitle((p) => ({ ...p, [r.student_id]: e.target.value }))}
+                    className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white text-[12px]"
+                  />
+                  <input
+                    placeholder="Optional resource URL (https://…)"
+                    value={resUrl[r.student_id] || ""}
+                    onChange={(e) => setResUrl((p) => ({ ...p, [r.student_id]: e.target.value }))}
+                    className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white text-[12px]"
+                  />
+                  <button
+                    onClick={() => send(r)}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F6B5B] text-white text-[12px] font-medium hover:bg-[#0B5D40]"
+                  >
+                    Send Guidance
+                  </button>
+                </div>
+
+                {/* Sent Guidance History */}
+                {r.guidance && r.guidance.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C6E68]">
+                      Sent Guidance History ({r.guidance.length})
+                    </p>
+                    {r.guidance.map((g) => (
+                      <div key={g.id} className="px-3 py-2 rounded-lg bg-white border border-[#E5DFD3] flex flex-wrap items-start justify-between gap-2 text-[12px]">
+                        <div className="space-y-0.5">
+                          <p className="text-[#122620]">{g.recommendation}</p>
+                          {(g.resource_title || g.resource_url) && (
+                            g.resource_url ? (
+                              <a href={g.resource_url} target="_blank" rel="noreferrer" className="text-[11.5px] font-medium text-[#0F6B5B] hover:underline">
+                                ↗ {g.resource_title || g.resource_url}
+                              </a>
+                            ) : (
+                              <span className="text-[11.5px] text-[#5C6E68]">Resource: {g.resource_title}</span>
+                            )
+                          )}
+                        </div>
+                        <span className="text-[10.5px] text-[#6B7B75] flex-shrink-0">
+                          {g.created_at ? new Date(g.created_at).toLocaleDateString() : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="flex gap-2">
-                <input placeholder="Add recommendation or topic guidance…" value={note[r.student_id] || ""} onChange={(e) => setNote((p) => ({ ...p, [r.student_id]: e.target.value }))} className="flex-1 px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white" />
-                <button onClick={() => send(r)} className="px-3 py-1.5 rounded bg-[#0F6B5B] text-white text-[12px]">Send</button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </Card>
@@ -842,7 +1097,15 @@ function MentorshipView() {
   const [studentId, setStudentId] = useState("");
   const [agenda, setAgenda] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
+  const [followUpAt, setFollowUpAt] = useState("");
   const [privateNotes, setPrivateNotes] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "scheduled" | "completed" | "cancelled">("all");
+  const [actionDraft, setActionDraft] = useState<Record<string, string>>({});
+  const [actionDue, setActionDue] = useState<Record<string, string>>({});
+  const [actionShared, setActionShared] = useState<Record<string, boolean>>({});
+  const [completingId, setCompletingId] = useState<string | null>(null);
+  const [summaryDraft, setSummaryDraft] = useState("");
+  const [nextFollowDraft, setNextFollowDraft] = useState("");
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -863,62 +1126,279 @@ function MentorshipView() {
       scheduled_at: new Date(scheduledAt).toISOString(),
       agenda: agenda.trim(),
       private_notes: privateNotes.trim() || undefined,
+      next_follow_up_at: followUpAt ? new Date(followUpAt).toISOString() : undefined,
     });
     setAgenda("");
     setPrivateNotes("");
+    setFollowUpAt("");
     await load();
-    setBanner({ type: "success", text: "Mentorship meeting scheduled. Private notes stay confidential to faculty." });
+    setBanner({ type: "success", text: "Mentorship meeting scheduled & student notified. Private notes stay confidential." });
   };
+
+  const addAction = async (sessionId: string) => {
+    const txt = (actionDraft[sessionId] || "").trim();
+    if (!txt) return;
+    const shared = actionShared[sessionId] ?? true;
+    await facultyApi.addMentorshipAction(sessionId, {
+      action_item: txt,
+      due_date: actionDue[sessionId] ? new Date(actionDue[sessionId]).toISOString() : undefined,
+      shared_with_student: shared,
+    });
+    setActionDraft((p) => ({ ...p, [sessionId]: "" }));
+    setActionDue((p) => ({ ...p, [sessionId]: "" }));
+    await load();
+    setBanner({
+      type: "success",
+      text: shared ? "Action item added and shared live with the student." : "Private faculty action item saved.",
+    });
+  };
+
+  const completeSession = async (sessionId: string) => {
+    await facultyApi.updateMentorshipSession(sessionId, {
+      status: "completed",
+      summary: summaryDraft.trim() || "Session completed.",
+      next_follow_up_at: nextFollowDraft ? new Date(nextFollowDraft).toISOString() : undefined,
+    });
+    setCompletingId(null);
+    setSummaryDraft("");
+    setNextFollowDraft("");
+    await load();
+    setBanner({ type: "success", text: "Session completed with summary shared to student." });
+  };
+
+  const scheduledCount = sessions.filter((m) => m.status === "scheduled").length;
+  const completedCount = sessions.filter((m) => m.status === "completed").length;
+  const allActions = sessions.flatMap((m) => m.actions || []);
+  const openActions = allActions.filter((a) => a.status !== "completed").length;
+  const doneActions = allActions.filter((a) => a.status === "completed").length;
+  const filtered = statusFilter === "all" ? sessions : sessions.filter((m) => m.status === statusFilter);
+
+  const actionStatusStyle = (st: string) =>
+    st === "completed"
+      ? "bg-[#E3F4ED] text-[#0B5D40] border-[#B7DEC9]"
+      : st === "in_progress"
+      ? "bg-[#FDF2DF] text-[#8A4F07] border-[#EBD0A2]"
+      : "bg-white text-[#5C6E68] border-[#DDD6C8]";
 
   return (
     <div className="space-y-5">
       <Banner banner={banner} onClose={() => setBanner(null)} />
-      <Card title="Schedule Mentorship Session" subtitle="Private faculty notes are strictly hidden from students">
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[
+          { label: "Scheduled", value: scheduledCount, tone: "text-[#0F6B5B]" },
+          { label: "Completed", value: completedCount, tone: "text-[#1C8A43]" },
+          { label: "Open Action Items", value: openActions, tone: "text-[#B4690E]" },
+          { label: "Student Done", value: doneActions, tone: "text-[#122620]" },
+        ].map((k) => (
+          <div key={k.label} className="p-3.5 rounded-xl bg-white border border-[#DDD6C8]">
+            <p className="text-[11.5px] text-[#5C6E68]">{k.label}</p>
+            <p className={`text-[22px] font-bold mt-0.5 ${k.tone}`}>{k.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <Card title="Schedule Mentorship Session" subtitle="Students see the agenda, follow-up date, summary, and shared action items live. Private notes stay confidential.">
         {roster.length === 0 ? <Empty title="No assigned mentees" desc="Assign students in Student 360° Profile before scheduling sessions." /> : (
           <form onSubmit={schedule} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
-            <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white">{roster.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}</select>
-            <input required type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white" />
-            <input required placeholder="Meeting agenda" value={agenda} onChange={(e) => setAgenda(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white sm:col-span-2" />
-            <textarea rows={2} placeholder="Private faculty notes (never shared with student)" value={privateNotes} onChange={(e) => setPrivateNotes(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white sm:col-span-2" />
-            <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F6B5B] text-white font-medium w-fit">Schedule Session</button>
+            <label className="space-y-1">
+              <span className="text-[11.5px] font-medium text-[#5C6E68]">Assigned Student</span>
+              <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white">{roster.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}</select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11.5px] font-medium text-[#5C6E68]">Session Date &amp; Time</span>
+              <input required type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white" />
+            </label>
+            <input required placeholder="Meeting agenda (e.g., Placement readiness & resume check-in)" value={agenda} onChange={(e) => setAgenda(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white sm:col-span-2" />
+            <label className="space-y-1 sm:col-span-2">
+              <span className="text-[11.5px] font-medium text-[#5C6E68]">Optional Next Follow-Up Date</span>
+              <input type="datetime-local" value={followUpAt} onChange={(e) => setFollowUpAt(e.target.value)} className="w-full sm:w-auto px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white" />
+            </label>
+            <textarea rows={2} placeholder="Private faculty notes (strictly hidden from student portal)" value={privateNotes} onChange={(e) => setPrivateNotes(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white sm:col-span-2" />
+            <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F6B5B] text-white font-medium w-fit hover:bg-[#0B5D40] transition-colors">Schedule Session &amp; Notify Student</button>
           </form>
         )}
       </Card>
-      <Card title={`Mentorship Sessions (${sessions.length})`}>
-        {sessions.length === 0 ? <Empty title="No sessions scheduled" desc="Scheduled mentorship meetings will appear here." /> : (
-          <div className="space-y-2.5">
-            {sessions.map((m) => (
-              <div key={m.id} className="p-3.5 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] text-[12.5px] space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold text-[#122620]">{m.student_name} — {m.agenda}</p>
-                  <span className="uppercase text-[11px] font-semibold text-[#0F6B5B]">{m.status}</span>
+
+      <Card
+        title={`Mentorship Sessions (${filtered.length})`}
+        subtitle="Track summaries and student-synced action items across all sessions"
+        action={
+          <div className="flex items-center gap-1 bg-[#FAF8F4] p-0.5 rounded-lg border border-[#DDD6C8] text-[11.5px]">
+            {(["all", "scheduled", "completed", "cancelled"] as const).map((st) => (
+              <button
+                key={st}
+                onClick={() => setStatusFilter(st)}
+                className={`px-2.5 py-1 rounded-md capitalize font-medium ${statusFilter === st ? "bg-white text-[#0F6B5B] shadow-sm" : "text-[#5C6E68]"}`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        {filtered.length === 0 ? <Empty title="No sessions in this view" desc="Scheduled mentorship meetings will appear here." /> : (
+          <div className="space-y-3.5">
+            {filtered.map((m) => (
+              <div key={m.id} className="p-4 rounded-xl border border-[#DDD6C8] bg-[#FAF8F4] text-[12.5px] space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-[13.5px] text-[#122620]">{m.student_name} — {m.agenda}</p>
+                    <p className="text-[12px] text-[#5C6E68] mt-0.5">
+                      {m.scheduled_at ? new Date(m.scheduled_at).toLocaleString() : ""}
+                      {m.next_follow_up_at && ` · Follow-up: ${new Date(m.next_follow_up_at).toLocaleDateString()}`}
+                    </p>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full uppercase text-[10.5px] font-semibold border ${
+                    m.status === "completed"
+                      ? "bg-[#E3F4ED] text-[#0B5D40] border-[#B7DEC9]"
+                      : m.status === "cancelled"
+                      ? "bg-[#FBEAEA] text-[#962626] border-[#E8C5C5]"
+                      : "bg-[#E3F2EE] text-[#0F6B5B] border-[#B7DEC9]"
+                  }`}>
+                    {m.status}
+                  </span>
                 </div>
-                <p className="text-[#5C6E68]">{m.scheduled_at ? new Date(m.scheduled_at).toLocaleString() : ""}</p>
-                {m.summary && <p className="text-[#3E524C]"><strong>Summary:</strong> {m.summary}</p>}
-                {m.private_notes && <p className="text-[11.5px] text-[#8A4F07]">Private note: {m.private_notes}</p>}
-                {m.status === "scheduled" && (
-                  <div className="flex gap-2 pt-1">
+
+                {m.summary && (
+                  <p className="text-[#274038] bg-white px-3 py-2 rounded-lg border border-[#E5DFD3]">
+                    <strong>Shared Summary:</strong> {m.summary}
+                  </p>
+                )}
+                {m.private_notes && (
+                  <p className="text-[11.5px] text-[#8A4F07] bg-[#FDF2DF] px-3 py-1.5 rounded-lg border border-[#EBD0A2]">
+                    <strong>Confidential Note (hidden from student):</strong> {m.private_notes}
+                  </p>
+                )}
+
+                {/* Action Items Manager */}
+                <div className="bg-white rounded-lg border border-[#E5DFD3] p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#5C6E68]">
+                      Action Items ({m.actions.length})
+                    </p>
+                    <span className="text-[11px] text-[#6B7B75]">
+                      {m.actions.filter((a) => a.status === "completed").length}/{m.actions.length} done
+                    </span>
+                  </div>
+                  {m.actions.length > 0 && (
+                    <div className="space-y-1.5">
+                      {m.actions.map((a) => (
+                        <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 text-[12px] py-1.5 border-b border-[#EFEAE0] last:border-b-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className={`font-medium ${a.status === "completed" ? "line-through text-[#6B7B75]" : "text-[#122620]"}`}>
+                              {a.action_item}
+                            </span>
+                            {!a.shared_with_student && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#FDF2DF] text-[#8A4F07] text-[10px] font-semibold">Private</span>
+                            )}
+                            {a.due_date && (
+                              <span className="text-[11px] text-[#6B7B75]">Due {new Date(a.due_date).toLocaleDateString()}</span>
+                            )}
+                          </div>
+                          <select
+                            value={a.status}
+                            onChange={async (e) => {
+                              await facultyApi.updateMentorshipAction(a.id, e.target.value as "pending" | "in_progress" | "completed");
+                              await load();
+                            }}
+                            className={`px-2 py-0.5 rounded-md border text-[11px] font-medium ${actionStatusStyle(a.status)}`}
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                    <input
+                      placeholder="Add action item for this session…"
+                      value={actionDraft[m.id] || ""}
+                      onChange={(e) => setActionDraft((p) => ({ ...p, [m.id]: e.target.value }))}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px]"
+                    />
+                    <input
+                      type="date"
+                      value={actionDue[m.id] || ""}
+                      onChange={(e) => setActionDue((p) => ({ ...p, [m.id]: e.target.value }))}
+                      className="px-2 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px]"
+                    />
+                    <label className="inline-flex items-center gap-1.5 text-[11.5px] text-[#3E524C] whitespace-nowrap">
+                      <input
+                        type="checkbox"
+                        checked={actionShared[m.id] ?? true}
+                        onChange={(e) => setActionShared((p) => ({ ...p, [m.id]: e.target.checked }))}
+                      />
+                      Share
+                    </label>
                     <button
-                      onClick={async () => {
-                        await facultyApi.updateMentorshipSession(m.id, { status: "completed", summary: "Session completed." });
-                        await load();
-                        setBanner({ type: "success", text: "Session marked completed." });
-                      }}
-                      className="px-3 py-1 rounded bg-[#0F6B5B] text-white text-[11.5px] font-medium"
+                      type="button"
+                      onClick={() => addAction(m.id)}
+                      className="px-3 py-1.5 rounded-lg bg-[#122620] text-[#F4F1EA] text-[12px] font-medium whitespace-nowrap"
                     >
-                      Mark Completed
-                    </button>
-                    <button
-                      onClick={async () => {
-                        await facultyApi.updateMentorshipSession(m.id, { status: "cancelled" });
-                        await load();
-                        setBanner({ type: "success", text: "Session cancelled." });
-                      }}
-                      className="px-3 py-1 rounded border border-[#EBC2C2] bg-white text-[#962626] text-[11.5px]"
-                    >
-                      Cancel
+                      + Add Item
                     </button>
                   </div>
+                </div>
+
+                {/* Session Actions */}
+                {m.status === "scheduled" && (
+                  completingId === m.id ? (
+                    <div className="p-3 rounded-lg bg-white border border-[#B7DEC9] space-y-2">
+                      <textarea
+                        rows={2}
+                        placeholder="Write shared session summary & key takeaways for the student…"
+                        value={summaryDraft}
+                        onChange={(e) => setSummaryDraft(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-[#DDD6C8] text-[12.5px]"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="datetime-local"
+                          value={nextFollowDraft}
+                          onChange={(e) => setNextFollowDraft(e.target.value)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C8] text-[12px]"
+                        />
+                        <button
+                          onClick={() => completeSession(m.id)}
+                          className="px-3 py-1.5 rounded-lg bg-[#0F6B5B] text-white text-[12px] font-medium"
+                        >
+                          Save Summary &amp; Complete
+                        </button>
+                        <button
+                          onClick={() => setCompletingId(null)}
+                          className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] text-[#5C6E68] text-[12px]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          setCompletingId(m.id);
+                          setSummaryDraft(m.summary || "");
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-[#0F6B5B] text-white text-[12px] font-medium"
+                      >
+                        Complete with Summary
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await facultyApi.updateMentorshipSession(m.id, { status: "cancelled" });
+                          await load();
+                          setBanner({ type: "success", text: "Session cancelled and student notified." });
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[#EBC2C2] bg-white text-[#962626] text-[12px]"
+                      >
+                        Cancel Session
+                      </button>
+                    </div>
+                  )
                 )}
               </div>
             ))}
@@ -931,43 +1411,244 @@ function MentorshipView() {
 
 /* ── 11. STUDENT GOAL MONITORING ──────────────────────────────────────────── */
 function GoalsView() {
+  const [roster, setRoster] = useState<FacultyRosterStudent[]>([]);
   const [goals, setGoals] = useState<FacultyGoalItem[]>([]);
   const [comment, setComment] = useState<Record<string, string>>({});
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [showAssign, setShowAssign] = useState(false);
+  const [newStudentId, setNewStudentId] = useState("");
+  const [newTitle, setNewTitle] = useState("");
+  const [newCategory, setNewCategory] = useState("skill");
+  const [newTargetDate, setNewTargetDate] = useState("");
+  const [newDesc, setNewDesc] = useState("");
+  const [newMilestones, setNewMilestones] = useState("");
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const load = useCallback(async () => { setGoals(await facultyApi.getGoals()); }, []);
+
+  const load = useCallback(async () => {
+    const [r, g] = await Promise.all([facultyApi.getRoster(), facultyApi.getGoals()]);
+    const assigned = r.filter((x) => x.is_assigned);
+    setRoster(assigned);
+    setGoals(g);
+    if (!newStudentId && assigned.length > 0) setNewStudentId(assigned[0].id);
+  }, [newStudentId]);
+
   useEffect(() => { load(); }, [load]);
 
+  const assignGoal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStudentId || !newTitle.trim()) return;
+    const msList = newMilestones.split("\n").map((s) => s.trim()).filter(Boolean);
+    await facultyApi.assignGoal({
+      student_id: newStudentId,
+      title: newTitle.trim(),
+      description: newDesc.trim() || undefined,
+      category: newCategory,
+      target_date: newTargetDate ? new Date(newTargetDate).toISOString() : undefined,
+      milestones: msList,
+    });
+    setNewTitle("");
+    setNewDesc("");
+    setNewTargetDate("");
+    setNewMilestones("");
+    setShowAssign(false);
+    await load();
+    setBanner({ type: "success", text: "Goal assigned with milestones & student notified." });
+  };
+
   const review = async (id: string, status_after: string, verified: boolean) => {
-    const txt = (comment[id] || "").trim();
-    if (!txt) return;
+    const txt = (comment[id] || "").trim() || (verified ? "Verified and approved." : "Please revise and resubmit evidence.");
     await facultyApi.addGoalFeedback(id, { comment: txt, status_after, verified });
     setComment((p) => ({ ...p, [id]: "" }));
     await load();
-    setBanner({ type: "success", text: "Goal feedback recorded and student notified." });
+    setBanner({ type: "success", text: "Goal feedback recorded and student notified live." });
+  };
+
+  const awaitingCount = goals.filter((g) => g.status === "awaiting_review").length;
+  const revisionCount = goals.filter((g) => g.status === "needs_revision").length;
+  const completedCount = goals.filter((g) => g.status === "completed").length;
+  const filtered = statusFilter === "all" ? goals : goals.filter((g) => g.status === statusFilter);
+
+  const badgeTone = (status: string) => {
+    if (status === "completed") return "bg-[#E3F4ED] text-[#0B5D40] border-[#B7DEC9]";
+    if (status === "awaiting_review") return "bg-[#FDF2DF] text-[#8A4F07] border-[#EBD0A2]";
+    if (status === "needs_revision" || status === "delayed") return "bg-[#FBEAEA] text-[#962626] border-[#E8C5C5]";
+    return "bg-[#E3F2EE] text-[#0F6B5B] border-[#B7DEC9]";
   };
 
   return (
-    <Card title="Student Goal Monitoring" subtitle="Review goals, verify evidence, and provide actionable guidance">
+    <div className="space-y-5">
       <Banner banner={banner} onClose={() => setBanner(null)} />
-      {goals.length === 0 ? <Empty title="No student goals yet" desc="Goals created by assigned students will appear here." /> : (
-        <div className="space-y-3">
-          {goals.map((g) => (
-            <div key={g.id} className="p-4 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4] space-y-2 text-[12.5px]">
-              <div className="flex justify-between gap-2">
-                <p className="font-semibold text-[#122620]">{g.student_name}: {g.title}</p>
-                <span className="uppercase text-[11px] font-semibold text-[#0F6B5B]">{g.status.replace("_", " ")} · {g.progress_pct}%</span>
-              </div>
-              {g.evidence_text && <p className="text-[#3E524C]"><strong>Evidence:</strong> {g.evidence_text}</p>}
-              <input placeholder="Add faculty feedback…" value={comment[g.id] || ""} onChange={(e) => setComment((p) => ({ ...p, [g.id]: e.target.value }))} className="w-full px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white" />
-              <div className="flex flex-wrap gap-2">
-                <button onClick={() => review(g.id, "completed", true)} className="px-3 py-1 rounded bg-[#0F6B5B] text-white text-[12px]">Verify & Complete</button>
-                <button onClick={() => review(g.id, "needs_revision", false)} className="px-3 py-1 rounded border border-[#EBC2C2] bg-white text-[#962626] text-[12px]">Needs Revision</button>
-              </div>
-            </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[
+          { label: "Total Goals", value: goals.length, tone: "text-[#122620]" },
+          { label: "Awaiting Review", value: awaitingCount, tone: "text-[#B4690E]" },
+          { label: "Needs Revision", value: revisionCount, tone: "text-[#962626]" },
+          { label: "Verified Complete", value: completedCount, tone: "text-[#1C8A43]" },
+        ].map((k) => (
+          <div key={k.label} className="p-3.5 rounded-xl bg-white border border-[#DDD6C8]">
+            <p className="text-[11.5px] text-[#5C6E68]">{k.label}</p>
+            <p className={`text-[22px] font-bold mt-0.5 ${k.tone}`}>{k.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <Card
+        title="Student Goal Monitoring"
+        subtitle="Assign structured goals with milestones, track live student progress, verify evidence, and leave feedback"
+        action={
+          <button
+            onClick={() => setShowAssign((v) => !v)}
+            className="px-3.5 py-1.5 rounded-lg bg-[#122620] text-[#F4F1EA] text-[12px] font-medium"
+          >
+            {showAssign ? "Close Form" : "+ Assign Goal"}
+          </button>
+        }
+      >
+        {showAssign && roster.length > 0 && (
+          <form onSubmit={assignGoal} className="mb-5 p-4 rounded-xl bg-[#FAF8F4] border border-[#DDD6C8] grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12.5px]">
+            <select value={newStudentId} onChange={(e) => setNewStudentId(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white">
+              {roster.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+            </select>
+            <select value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white">
+              <option value="skill">Skill Building</option>
+              <option value="placement">Placement Prep</option>
+              <option value="academic">Academic</option>
+              <option value="project">Project</option>
+              <option value="certification">Certification</option>
+            </select>
+            <input required placeholder="Goal title (e.g., Deploy Full-Stack Capstone Project)" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white" />
+            <input type="date" value={newTargetDate} onChange={(e) => setNewTargetDate(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white" />
+            <textarea rows={2} placeholder="Goal description / expectations…" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white sm:col-span-2" />
+            <textarea rows={2} placeholder="Milestones (one per line, e.g. Build REST API&#10;Write unit tests&#10;Deploy demo)" value={newMilestones} onChange={(e) => setNewMilestones(e.target.value)} className="px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white sm:col-span-2" />
+            <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F6B5B] text-white font-medium w-fit">Assign &amp; Notify Student</button>
+          </form>
+        )}
+
+        <div className="flex flex-wrap gap-1.5 mb-4">
+          {[
+            { id: "all", label: `All (${goals.length})` },
+            { id: "awaiting_review", label: `Awaiting Review (${awaitingCount})` },
+            { id: "in_progress", label: "In Progress" },
+            { id: "needs_revision", label: `Needs Revision (${revisionCount})` },
+            { id: "completed", label: `Completed (${completedCount})` },
+          ].map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setStatusFilter(f.id)}
+              className={`px-3 py-1 rounded-full text-[11.5px] font-medium border transition-colors ${
+                statusFilter === f.id
+                  ? "bg-[#122620] text-[#F4F1EA] border-[#122620]"
+                  : "bg-white text-[#3E524C] border-[#DDD6C8] hover:border-[#0F6B5B]"
+              }`}
+            >
+              {f.label}
+            </button>
           ))}
         </div>
-      )}
-    </Card>
+
+        {filtered.length === 0 ? <Empty title="No goals in this view" desc="Goals created by assigned students or assigned by you will appear here." /> : (
+          <div className="space-y-4">
+            {filtered.map((g) => (
+              <div key={g.id} className="p-4 rounded-xl border border-[#DDD6C8] bg-[#FAF8F4] space-y-3 text-[12.5px]">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-[13.5px] text-[#122620]">{g.student_name}: {g.title}</p>
+                      <span className="px-2 py-0.5 rounded bg-white border border-[#DDD6C8] text-[10.5px] capitalize text-[#5C6E68]">{g.category}</span>
+                    </div>
+                    {g.target_date && (
+                      <p className="text-[11.5px] text-[#6B7B75] mt-0.5">Target Date: {new Date(g.target_date).toLocaleDateString()}</p>
+                    )}
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full border uppercase text-[10.5px] font-semibold ${badgeTone(g.status)}`}>
+                    {g.status.replace("_", " ")} · {Math.round(g.progress_pct)}%
+                  </span>
+                </div>
+
+                {/* Progress Bar */}
+                <div className="h-2 rounded-full bg-[#E5DFD3] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, g.progress_pct))}%`,
+                      background: g.status === "completed" ? "#1C8A43" : g.status === "needs_revision" ? "#B43434" : "#0F6B5B",
+                    }}
+                  />
+                </div>
+
+                {g.description && <p className="text-[#3E524C]">{g.description}</p>}
+
+                {/* Milestones Checklist */}
+                {g.milestones && g.milestones.length > 0 && (
+                  <div className="bg-white rounded-lg border border-[#E5DFD3] p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C6E68] mb-1.5">
+                      Milestones ({g.milestones.filter((m) => m.is_completed).length}/{g.milestones.length})
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {g.milestones.map((m) => (
+                        <div key={m.id} className="flex items-center gap-2 text-[12px]">
+                          <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] border ${
+                            m.is_completed ? "bg-[#E3F4ED] border-[#1C8A43] text-[#1C8A43]" : "bg-[#FAF8F4] border-[#C9C2B3] text-[#9AA6A2]"
+                          }`}>
+                            {m.is_completed ? "✓" : "○"}
+                          </span>
+                          <span className={m.is_completed ? "line-through text-[#6B7B75]" : "text-[#122620]"}>{m.title}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {g.evidence_text && (
+                  <div className="p-2.5 rounded-lg bg-[#E3F2EE] border border-[#C5E0D9] text-[#0B5D40]">
+                    <strong>Student Evidence:</strong> {g.evidence_text}
+                  </div>
+                )}
+
+                {/* Feedback History */}
+                {g.feedback && g.feedback.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C6E68]">Feedback History</p>
+                    {g.feedback.map((fb) => (
+                      <div key={fb.id} className="px-3 py-2 rounded-lg bg-white border border-[#E5DFD3] text-[12px] flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[#274038]">{fb.comment}</span>
+                        <span className="text-[10.5px] text-[#6B7B75]">
+                          {fb.verified && <strong className="text-[#1C8A43] mr-1.5">✓ Verified</strong>}
+                          {fb.created_at ? new Date(fb.created_at).toLocaleDateString() : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Review Controls */}
+                <div className="space-y-2 pt-1">
+                  <input
+                    placeholder="Write faculty feedback for the student…"
+                    value={comment[g.id] || ""}
+                    onChange={(e) => setComment((p) => ({ ...p, [g.id]: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-[#DDD6C8] bg-white text-[12.5px]"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => review(g.id, "completed", true)} className="px-3 py-1.5 rounded-lg bg-[#0F6B5B] text-white text-[12px] font-medium">
+                      Verify &amp; Complete
+                    </button>
+                    <button onClick={() => review(g.id, "needs_revision", false)} className="px-3 py-1.5 rounded-lg border border-[#EBC2C2] bg-white text-[#962626] text-[12px] font-medium">
+                      Needs Revision
+                    </button>
+                    <button onClick={() => review(g.id, "in_progress", false)} className="px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white text-[#3E524C] text-[12px]">
+                      Send Encouragement
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }
 

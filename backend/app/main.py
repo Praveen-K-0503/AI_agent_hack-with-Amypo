@@ -518,6 +518,8 @@ app.include_router(student_router, prefix="/api/v1")
 app.include_router(faculty_router, prefix="/api/v1")
 from app.api.v1.faculty import router as faculty_portal_router
 app.include_router(faculty_portal_router, prefix="/api/v1")
+from app.api.v1.faculty_leetcode import router as faculty_leetcode_router
+app.include_router(faculty_leetcode_router, prefix="/api/v1")
 from app.api.v1.tenants import router as tenants_router
 app.include_router(tenants_router, prefix="/api/v1")
 

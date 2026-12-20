@@ -308,6 +308,15 @@ export interface RoadmapItem {
   status: "pending" | "in_progress" | "completed";
 }
 
+export interface RoadmapGuidanceNote {
+  id: string;
+  faculty_name: string;
+  recommendation: string;
+  resource_title: string | null;
+  resource_url: string | null;
+  created_at: string | null;
+}
+
 export interface RoadmapResponse {
   roadmap: { id: string; career_goal: string; updated_at: string | null } | null;
   available_goals: string[];
@@ -315,6 +324,7 @@ export interface RoadmapResponse {
   completed_count?: number;
   total_count?: number;
   items: RoadmapItem[];
+  guidance_notes?: RoadmapGuidanceNote[];
 }
 
 export interface InterviewQuestion {
@@ -521,4 +531,67 @@ export const studentApi = {
     });
     return data;
   },
+  async getMyMentorship(): Promise<StudentMentorshipData> {
+    const { data } = await axios.get(getApiUrl("/api/v1/student/mentorship"));
+    return data;
+  },
+  async updateMentorshipAction(actionId: string, status: "pending" | "in_progress" | "completed"): Promise<void> {
+    await axios.patch(getApiUrl(`/api/v1/student/mentorship/actions/${actionId}`), { status });
+  },
+  async getMyGoals(): Promise<StudentGoalItem[]> {
+    const { data } = await axios.get(getApiUrl("/api/v1/student/goals"));
+    return Array.isArray(data) ? data : [];
+  },
+  async createGoal(payload: { title: string; description?: string; category: string; target_date?: string; target_value?: string; milestones?: string[] }): Promise<void> {
+    await axios.post(getApiUrl("/api/v1/student/goals"), payload);
+  },
+  async updateGoal(goalId: string, payload: { progress_pct?: number; status?: string; evidence_text?: string }): Promise<void> {
+    await axios.patch(getApiUrl(`/api/v1/student/goals/${goalId}`), payload);
+  },
+  async deleteGoal(goalId: string): Promise<void> {
+    await axios.delete(getApiUrl(`/api/v1/student/goals/${goalId}`));
+  },
+  async addGoalMilestone(goalId: string, title: string): Promise<void> {
+    await axios.post(getApiUrl(`/api/v1/student/goals/${goalId}/milestones`), { title });
+  },
+  async toggleGoalMilestone(goalId: string, milestoneId: string, is_completed: boolean): Promise<void> {
+    await axios.patch(getApiUrl(`/api/v1/student/goals/${goalId}/milestones/${milestoneId}`), { is_completed });
+  },
 };
+
+export interface StudentMentorInfo {
+  id: string;
+  name: string;
+  email: string | null;
+  department: string | null;
+}
+
+export interface StudentMentorshipSession {
+  id: string;
+  faculty_name: string;
+  scheduled_at: string | null;
+  agenda: string;
+  summary: string | null;
+  next_follow_up_at: string | null;
+  status: string;
+  actions: { id: string; action_item: string; due_date: string | null; status: "pending" | "in_progress" | "completed" }[];
+}
+
+export interface StudentMentorshipData {
+  mentors: StudentMentorInfo[];
+  sessions: StudentMentorshipSession[];
+}
+
+export interface StudentGoalItem {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  target_date: string | null;
+  target_value: string | null;
+  progress_pct: number;
+  status: string;
+  evidence_text: string | null;
+  milestones: { id: string; title: string; is_completed: boolean; completed_at: string | null }[];
+  feedback: { id: string; faculty_name: string; comment: string; status_after: string | null; verified: boolean; created_at: string | null }[];
+}

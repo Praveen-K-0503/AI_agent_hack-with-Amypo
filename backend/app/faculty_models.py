@@ -244,3 +244,91 @@ class GoalFeedback(Base):
     status_after = Column(String(25), nullable=True)
     verified = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=_utcnow)
+
+
+# ── Faculty-Specific LeetCode Coding Intelligence (Additive) ────────────────
+class LeetCodeSnapshot(Base):
+    """Timestamped student LeetCode coding snapshot for real historical tracking."""
+    __tablename__ = "leetcode_snapshots"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    leetcode_username = Column(String(64), nullable=False, index=True)
+    source_type = Column(String(24), nullable=False, default="live_sync")
+    total_solved = Column(Integer, nullable=False, default=0)
+    easy_solved = Column(Integer, nullable=False, default=0)
+    medium_solved = Column(Integer, nullable=False, default=0)
+    hard_solved = Column(Integer, nullable=False, default=0)
+    acceptance_rate = Column(Float, nullable=True)
+    ranking = Column(Integer, nullable=True)
+    contest_rating = Column(Float, nullable=True)
+    contest_global_ranking = Column(Integer, nullable=True)
+    attended_contests = Column(Integer, nullable=False, default=0)
+    top_percentage = Column(Float, nullable=True)
+    current_streak = Column(Integer, nullable=False, default=0)
+    longest_streak = Column(Integer, nullable=False, default=0)
+    active_days = Column(Integer, nullable=False, default=0)
+    topic_counts_json = Column(JSON, nullable=False, default=dict)
+    calendar_json = Column(JSON, nullable=False, default=dict)
+    contest_history_json = Column(JSON, nullable=False, default=list)
+    recent_submissions_json = Column(JSON, nullable=False, default=list)
+    badges_json = Column(JSON, nullable=False, default=list)
+    notes = Column(Text, nullable=True)
+    synced_at = Column(DateTime, default=_utcnow, index=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "source_type IN ('live_sync', 'manual_submission', 'cached')",
+            name="ck_lc_snapshot_source",
+        ),
+        Index("ix_lc_snap_student_synced", "student_id", "synced_at"),
+    )
+
+
+class LeetCodeTopicTarget(Base):
+    """Faculty-assigned DSA practice target, optionally linked to an existing StudentGoal."""
+    __tablename__ = "leetcode_topic_targets"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    faculty_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    topic_name = Column(String(80), nullable=False, index=True)
+    target_count = Column(Integer, nullable=False, default=10)
+    baseline_count = Column(Integer, nullable=False, default=0)
+    difficulty_focus = Column(String(20), nullable=False, default="medium")
+    comment = Column(Text, nullable=True)
+    linked_goal_id = Column(String, ForeignKey("student_goals.id", ondelete="SET NULL"), nullable=True)
+    status = Column(String(20), nullable=False, default="active")
+    due_date = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    __table_args__ = (
+        CheckConstraint("target_count >= 1 AND target_count <= 500", name="ck_lc_target_count"),
+        CheckConstraint("status IN ('active', 'completed', 'dismissed')", name="ck_lc_target_status"),
+    )
+
+
+class LeetCodeRecommendation(Base):
+    """Explainable DSA practice recommendations and faculty decisions."""
+    __tablename__ = "leetcode_recommendations"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    faculty_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    topic_name = Column(String(80), nullable=False)
+    reason = Column(Text, nullable=False)
+    current_count = Column(Integer, nullable=False, default=0)
+    suggested_target = Column(Integer, nullable=False, default=10)
+    suggested_difficulty = Column(String(20), nullable=False, default="medium")
+    priority = Column(String(12), nullable=False, default="medium")
+    status = Column(String(20), nullable=False, default="pending")
+    faculty_note = Column(Text, nullable=True)
+    linked_goal_id = Column(String, ForeignKey("student_goals.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    __table_args__ = (
+        CheckConstraint("priority IN ('high', 'medium', 'low')", name="ck_lc_rec_priority"),
+        CheckConstraint("status IN ('pending', 'accepted', 'rejected', 'completed')", name="ck_lc_rec_status"),
+    )

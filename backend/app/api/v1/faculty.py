@@ -234,19 +234,44 @@ def get_roster(faculty: Operator = Depends(get_current_faculty), db: Session = D
         .filter(FacultyStudentAssignment.faculty_id == faculty.id, FacultyStudentAssignment.is_active.is_(True))
         .all()
     }
+    student_ids = [s.id for s in students]
+    profiles = {
+        p.operator_id: p
+        for p in db.query(StudentProfile).filter(StudentProfile.operator_id.in_(student_ids)).all()
+    } if student_ids else {}
+    from app.faculty_models import LeetCodeSnapshot
+    latest_sync_map: Dict[str, Any] = {}
+    if student_ids:
+        for snap in (
+            db.query(LeetCodeSnapshot)
+            .filter(LeetCodeSnapshot.student_id.in_(student_ids))
+            .order_by(LeetCodeSnapshot.synced_at.desc())
+            .all()
+        ):
+            if snap.student_id not in latest_sync_map:
+                latest_sync_map[snap.student_id] = snap
     out = []
     for s in students:
         a = active_assignments.get(s.id)
+        p = profiles.get(s.id)
+        snap = latest_sync_map.get(s.id)
+        lc_user = p.leetcode_username if p else None
         out.append({
             "id": s.id,
             "username": s.username,
             "full_name": s.full_name or s.username,
             "email": s.email,
             "department": s.department,
+            "roll_number": p.roll_number if p else None,
+            "year": p.year if p else None,
+            "semester": a.semester if a else (p.semester if p else None),
+            "leetcode_username": lc_user or (snap.leetcode_username if snap else None),
+            "leetcode_connected": bool(lc_user or snap),
+            "leetcode_last_synced_at": snap.synced_at.isoformat() if snap and snap.synced_at else None,
+            "leetcode_total_solved": snap.total_solved if (a and snap) else None,
             "is_assigned": a is not None,
             "assignment_id": a.id if a else None,
             "course_name": a.course_name if a else None,
-            "semester": a.semester if a else None,
         })
     return out
 
@@ -869,7 +894,13 @@ def get_learning_overview(faculty: Operator = Depends(get_current_faculty), db: 
     out = []
     for s in students:
         rm = db.query(LearningRoadmap).filter(LearningRoadmap.operator_id == s.id).order_by(LearningRoadmap.updated_at.desc()).first()
-        items = db.query(LearningProgress).filter(LearningProgress.roadmap_id == rm.id).all() if rm else []
+        items = (
+            db.query(LearningProgress)
+            .filter(LearningProgress.roadmap_id == rm.id)
+            .order_by(LearningProgress.target_week.asc(), LearningProgress.domain.asc())
+            .all()
+            if rm else []
+        )
         done = sum(1 for i in items if i.status == "completed")
         notes = db.query(LearningGuidanceNote).filter(LearningGuidanceNote.student_id == s.id, LearningGuidanceNote.faculty_id == faculty.id).order_by(LearningGuidanceNote.created_at.desc()).all()
         out.append({
@@ -880,6 +911,17 @@ def get_learning_overview(faculty: Operator = Depends(get_current_faculty), db: 
             "completed_count": done,
             "total_count": len(items),
             "progress_pct": round((done / len(items)) * 100.0, 1) if items else None,
+            "items": [
+                {
+                    "id": i.id,
+                    "domain": i.domain,
+                    "topic": i.topic,
+                    "target_week": i.target_week,
+                    "is_skill_gap": i.is_skill_gap,
+                    "status": i.status,
+                }
+                for i in items
+            ],
             "guidance": [
                 {"id": n.id, "recommendation": n.recommendation, "resource_title": n.resource_title, "resource_url": n.resource_url, "created_at": n.created_at.isoformat() if n.created_at else None}
                 for n in notes
@@ -1085,7 +1127,13 @@ def list_mentorship_sessions(faculty: Operator = Depends(get_current_faculty), d
             "next_follow_up_at": m.next_follow_up_at.isoformat() if m.next_follow_up_at else None,
             "status": m.status,
             "actions": [
-                {"id": a.id, "action_item": a.action_item, "status": a.status, "shared_with_student": a.shared_with_student}
+                {
+                    "id": a.id,
+                    "action_item": a.action_item,
+                    "due_date": a.due_date.isoformat() if a.due_date else None,
+                    "status": a.status,
+                    "shared_with_student": a.shared_with_student,
+                }
                 for a in actions
             ],
         })
@@ -1138,6 +1186,22 @@ def update_mentorship_session(
         raise HTTPException(status_code=404, detail="Mentorship session not found.")
     if body.status is not None:
         session.status = body.status
+        if body.status == "completed":
+            _notify_student(
+                db,
+                session.student_id,
+                f"Mentorship completed: {session.agenda}",
+                (body.summary or session.summary or "Your mentor has completed the session.").strip()[:200],
+                "academic",
+            )
+        elif body.status == "cancelled":
+            _notify_student(
+                db,
+                session.student_id,
+                f"Mentorship cancelled: {session.agenda}",
+                "This scheduled mentorship session was cancelled by your faculty mentor.",
+                "academic",
+            )
     if body.summary is not None:
         session.summary = body.summary.strip() or None
     if body.private_notes is not None:
@@ -1146,6 +1210,31 @@ def update_mentorship_session(
         session.next_follow_up_at = body.next_follow_up_at
     db.commit()
     return {"id": session.id, "status": session.status}
+
+
+class MentorshipActionUpdate(BaseModel):
+    status: str = Field(..., pattern="^(pending|in_progress|completed)$")
+
+
+@router.patch("/mentorship/actions/{action_id}", summary="Update mentorship action item status")
+def update_mentorship_action(
+    action_id: str,
+    body: MentorshipActionUpdate,
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    action = db.query(MentorshipAction).filter(MentorshipAction.id == action_id).first()
+    if not action:
+        raise HTTPException(status_code=404, detail="Action item not found.")
+    session = db.query(MentorshipSession).filter(
+        MentorshipSession.id == action.session_id,
+        MentorshipSession.faculty_id == faculty.id,
+    ).first()
+    if not session:
+        raise HTTPException(status_code=403, detail="Not authorized for this action item.")
+    action.status = body.status
+    db.commit()
+    return {"id": action.id, "status": action.status}
 
 
 @router.post("/mentorship/sessions/{session_id}/actions", status_code=201, summary="Add an action item to a mentorship session")
@@ -1169,9 +1258,61 @@ def add_mentorship_action(
         shared_with_student=body.shared_with_student,
     )
     db.add(action)
+    if body.shared_with_student:
+        _notify_student(
+            db,
+            session.student_id,
+            f"New mentorship action: {session.agenda}",
+            action.action_item[:200],
+            "academic",
+        )
     db.commit()
     db.refresh(action)
     return {"id": action.id, "status": action.status}
+
+
+class FacultyGoalAssign(BaseModel):
+    student_id: str
+    title: str = Field(..., min_length=2, max_length=180)
+    description: Optional[str] = Field(default=None, max_length=1500)
+    category: str = Field(default="skill", max_length=40)
+    target_date: Optional[datetime] = None
+    milestones: List[str] = Field(default_factory=list, max_length=15)
+
+
+@router.post("/goals", status_code=201, summary="Assign a new goal with milestones to an assigned student")
+def assign_student_goal(
+    body: FacultyGoalAssign,
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    _assert_assigned(db, faculty.id, body.student_id)
+    goal = StudentGoal(
+        student_id=body.student_id,
+        title=body.title.strip(),
+        description=(body.description or "").strip() or None,
+        category=body.category.strip().lower(),
+        target_date=body.target_date,
+        status="in_progress",
+        progress_pct=0.0,
+    )
+    db.add(goal)
+    db.flush()
+    for raw_m in body.milestones:
+        title = raw_m.strip()
+        if title:
+            db.add(StudentGoalMilestone(goal_id=goal.id, title=title[:180], is_completed=False))
+    _notify_student(
+        db,
+        body.student_id,
+        f"New goal assigned: {goal.title}",
+        (goal.description or f"Category: {goal.category}. Open Mentorship & Goals to track progress.")[:200],
+        "academic",
+    )
+    db.commit()
+    db.refresh(goal)
+    _audit(db, faculty, "GOAL_ASSIGNED", f"Assigned goal {goal.id}", metadata={"student_id": body.student_id})
+    return {"id": goal.id, "status": goal.status}
 
 
 # ── Student Goal Monitoring ──────────────────────────────────────────────────

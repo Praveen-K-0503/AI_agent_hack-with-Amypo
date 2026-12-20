@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Settings,
   Square,
+  Target,
   Trash2,
   Upload,
   User,
@@ -44,6 +45,8 @@ import { AuraLogo } from "./AuraLogo";
 import { LandingPage } from "./LandingPage";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
 import { QAPortal } from "./QAPortal";
+import { SkillCompetencyGraph } from "./SkillCompetencyGraph";
+import { StudentMentorshipGoals } from "./StudentMentorshipGoals";
 import { VoiceInterviewAgent } from "./VoiceInterviewAgent";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -73,7 +76,8 @@ type StudentTab =
   | "roadmap"
   | "placement"
   | "resume"
-  | "interviews";
+  | "interviews"
+  | "mentorship";
 
 interface NavGroup {
   heading: string;
@@ -103,6 +107,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
       { id: "placement", label: "Placement Intelligence", icon: Briefcase },
       { id: "resume", label: "AI Resume Analyzer", icon: FileText },
       { id: "interviews", label: "AI Mock Interviews", icon: Mic },
+      { id: "mentorship", label: "Mentorship & Goals", icon: Target },
     ],
   },
 ];
@@ -324,6 +329,9 @@ export function StudentPortal() {
           {activeTab === "notifications" && (
             <NotificationsView onUnreadChange={setUnreadCount} />
           )}
+          {activeTab === "mentorship" && (
+            <StudentMentorshipGoals />
+          )}
           {activeTab === "assistant" && (
             <div className="space-y-4">
               <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
@@ -513,26 +521,16 @@ function DashboardView({
           ))}
         </div>
 
-        <div className="mt-4 pt-4 border-t border-[#EFEAE0] grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="mt-4 pt-4 border-t border-[#EFEAE0] space-y-4">
+          <SkillCompetencyGraph
+            skills={skills}
+            careerGoal={student.career_goal}
+            studentName={student.full_name}
+            title={`Skill Intelligence & Competency Graph (${skills.length})`}
+            compact
+          />
           <div>
-            <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#6B7B75] mb-2">
-              Skills ({skills.length})
-            </p>
-            {skills.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {skills.map((s) => (
-                  <span key={s.id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#E3F2EE] text-[#0F6B5B] text-[12px] font-medium">
-                    {s.skill_name}
-                    <span className="text-[10.5px] opacity-80 capitalize">({s.proficiency})</span>
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="text-[12.5px] text-[#6B7B75]">No skills added yet.</p>
-            )}
-          </div>
-          <div>
-            <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#6B7B75] mb-2">
+            <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#6B7B75] mb-1.5">
               Latest Resume
             </p>
             {latest_resume ? (
@@ -1164,16 +1162,24 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
         </form>
 
         {profile?.skills && profile.skills.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {profile.skills.map((s) => (
-              <span key={s.id} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FAF8F4] border border-[#DDD6C8] text-[12.5px]">
-                <span className="font-medium text-[#122620]">{s.skill_name}</span>
-                <span className="text-[11px] text-[#5C6E68] capitalize">{s.proficiency}</span>
-                <button onClick={() => handleRemoveSkill(s.id)} className="text-[#6B7B75] hover:text-[#962626]" aria-label={`Remove ${s.skill_name}`}>
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </span>
-            ))}
+          <div className="space-y-4">
+            <SkillCompetencyGraph
+              skills={profile.skills}
+              careerGoal={profile.career_goal}
+              studentName={profile.full_name || profile.username}
+              onRemoveSkill={handleRemoveSkill}
+            />
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#EFEAE0]">
+              {profile.skills.map((s) => (
+                <span key={s.id} className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#FAF8F4] border border-[#DDD6C8] text-[12px]">
+                  <span className="font-medium text-[#122620]">{s.skill_name}</span>
+                  <span className="text-[11px] text-[#5C6E68] capitalize">{s.proficiency}</span>
+                  <button onClick={() => handleRemoveSkill(s.id)} className="text-[#6B7B75] hover:text-[#962626]" aria-label={`Remove ${s.skill_name}`}>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
           </div>
         ) : (
           <EmptyState title="No skills added yet" description="Add your current technical or soft skills to unlock accurate gap analysis." />
@@ -1898,6 +1904,33 @@ function RoadmapView() {
           </div>
         )}
       </Card>
+
+      {data?.guidance_notes && data.guidance_notes.length > 0 && (
+        <Card title={`Faculty Guidance Notes (${data.guidance_notes.length})`} subtitle="Approved learning recommendations and resources shared directly by your faculty mentor">
+          <div className="space-y-2.5">
+            {data.guidance_notes.map((g) => (
+              <div key={g.id} className="p-3.5 rounded-lg bg-[#E3F2EE]/60 border border-[#C5E0D9] text-[12.5px] space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#0B5D40]">{g.faculty_name}</span>
+                  <span className="text-[11px] text-[#5C6E68]">
+                    {g.created_at ? new Date(g.created_at).toLocaleDateString() : ""}
+                  </span>
+                </div>
+                <p className="text-[#122620]">{g.recommendation}</p>
+                {(g.resource_title || g.resource_url) && (
+                  g.resource_url ? (
+                    <a href={g.resource_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0F6B5B] hover:underline">
+                      <ExternalLink className="w-3 h-3" /> {g.resource_title || g.resource_url}
+                    </a>
+                  ) : (
+                    <p className="text-[11.5px] text-[#3E524C]">Resource: {g.resource_title}</p>
+                  )
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {data && data.items.length > 0 ? (
         <div className="space-y-2.5">

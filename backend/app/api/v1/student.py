@@ -1277,8 +1277,39 @@ def get_roadmap(
         .order_by(LearningRoadmap.updated_at.desc())
         .first()
     )
+    from app.faculty_models import LearningGuidanceNote
+
+    guidance_rows = (
+        db.query(LearningGuidanceNote)
+        .filter(LearningGuidanceNote.student_id == student.id)
+        .order_by(LearningGuidanceNote.created_at.desc())
+        .all()
+    )
+    fac_ids = {g.faculty_id for g in guidance_rows}
+    fac_map = {
+        op.id: (op.full_name or op.username)
+        for op in db.query(Operator).filter(Operator.id.in_(fac_ids)).all()
+    } if fac_ids else {}
+    guidance_notes = [
+        {
+            "id": g.id,
+            "faculty_name": fac_map.get(g.faculty_id, "Faculty Mentor"),
+            "recommendation": g.recommendation,
+            "resource_title": g.resource_title,
+            "resource_url": g.resource_url,
+            "created_at": g.created_at.isoformat() if g.created_at else None,
+        }
+        for g in guidance_rows
+    ]
+
     if not roadmap:
-        return {"roadmap": None, "available_goals": list(CAREER_ROADMAP_TEMPLATES.keys()), "items": [], "progress_pct": 0.0}
+        return {
+            "roadmap": None,
+            "available_goals": list(CAREER_ROADMAP_TEMPLATES.keys()),
+            "items": [],
+            "progress_pct": 0.0,
+            "guidance_notes": guidance_notes,
+        }
 
     items = (
         db.query(LearningProgress)
@@ -1309,6 +1340,7 @@ def get_roadmap(
             }
             for i in items
         ],
+        "guidance_notes": guidance_notes,
     }
 
 
@@ -1790,6 +1822,7 @@ class StudentGoalCreate(BaseModel):
     category: str = Field(default="skill", max_length=40)
     target_date: Optional[datetime] = None
     target_value: Optional[str] = Field(default=None, max_length=80)
+    milestones: List[str] = Field(default_factory=list, max_length=15)
 
 
 class StudentGoalUpdate(BaseModel):
@@ -1801,14 +1834,39 @@ class StudentGoalUpdate(BaseModel):
     evidence_text: Optional[str] = Field(default=None, max_length=2000)
 
 
-@router.get("/goals", summary="List authenticated student's own goals with shared faculty feedback")
+class StudentMilestoneCreate(BaseModel):
+    title: str = Field(..., min_length=2, max_length=180)
+
+
+class StudentMilestoneUpdate(BaseModel):
+    is_completed: bool
+
+
+class StudentMentorshipActionUpdate(BaseModel):
+    status: str = Field(..., pattern="^(pending|in_progress|completed)$")
+
+
+@router.get("/goals", summary="List authenticated student's own goals with milestones and shared faculty feedback")
 def list_my_goals(student: Operator = Depends(get_current_student), db: Session = Depends(get_db)):
-    from app.faculty_models import GoalFeedback, StudentGoal
+    from app.faculty_models import GoalFeedback, StudentGoal, StudentGoalMilestone
 
     rows = db.query(StudentGoal).filter(StudentGoal.student_id == student.id).order_by(StudentGoal.updated_at.desc()).all()
-    out = []
+    faculty_ids = set()
+    all_fb = {}
     for g in rows:
         fb = db.query(GoalFeedback).filter(GoalFeedback.goal_id == g.id).order_by(GoalFeedback.created_at.desc()).all()
+        all_fb[g.id] = fb
+        for f in fb:
+            faculty_ids.add(f.faculty_id)
+    fac_map = {
+        op.id: (op.full_name or op.username)
+        for op in db.query(Operator).filter(Operator.id.in_(faculty_ids)).all()
+    } if faculty_ids else {}
+
+    out = []
+    for g in rows:
+        ms = db.query(StudentGoalMilestone).filter(StudentGoalMilestone.goal_id == g.id).all()
+        fb = all_fb[g.id]
         out.append({
             "id": g.id,
             "title": g.title,
@@ -1819,21 +1877,37 @@ def list_my_goals(student: Operator = Depends(get_current_student), db: Session 
             "progress_pct": g.progress_pct,
             "status": g.status,
             "evidence_text": g.evidence_text,
+            "milestones": [
+                {
+                    "id": m.id,
+                    "title": m.title,
+                    "is_completed": m.is_completed,
+                    "completed_at": m.completed_at.isoformat() if m.completed_at else None,
+                }
+                for m in ms
+            ],
             "feedback": [
-                {"id": f.id, "comment": f.comment, "status_after": f.status_after, "verified": f.verified, "created_at": f.created_at.isoformat() if f.created_at else None}
+                {
+                    "id": f.id,
+                    "faculty_name": fac_map.get(f.faculty_id, "Faculty Mentor"),
+                    "comment": f.comment,
+                    "status_after": f.status_after,
+                    "verified": f.verified,
+                    "created_at": f.created_at.isoformat() if f.created_at else None,
+                }
                 for f in fb
             ],
         })
     return out
 
 
-@router.post("/goals", status_code=201, summary="Create a new personal development goal")
+@router.post("/goals", status_code=201, summary="Create a new personal development goal with optional milestones")
 def create_my_goal(
     body: StudentGoalCreate,
     student: Operator = Depends(get_current_student),
     db: Session = Depends(get_db),
 ):
-    from app.faculty_models import StudentGoal
+    from app.faculty_models import StudentGoal, StudentGoalMilestone
 
     goal = StudentGoal(
         student_id=student.id,
@@ -1846,6 +1920,11 @@ def create_my_goal(
         progress_pct=0.0,
     )
     db.add(goal)
+    db.flush()
+    for raw_m in body.milestones:
+        title = raw_m.strip()
+        if title:
+            db.add(StudentGoalMilestone(goal_id=goal.id, title=title[:180], is_completed=False))
     db.commit()
     db.refresh(goal)
     return {"id": goal.id, "title": goal.title, "status": goal.status, "progress_pct": goal.progress_pct}
@@ -1872,3 +1951,158 @@ def update_my_goal(
     goal.updated_at = datetime.now(timezone.utc)
     db.commit()
     return {"id": goal.id, "status": goal.status, "progress_pct": goal.progress_pct}
+
+
+@router.delete("/goals/{goal_id}", summary="Delete student's own unverified goal")
+def delete_my_goal(
+    goal_id: str,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.faculty_models import StudentGoal
+
+    goal = db.query(StudentGoal).filter(StudentGoal.id == goal_id, StudentGoal.student_id == student.id).first()
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found.")
+    if goal.status == "completed":
+        raise HTTPException(status_code=400, detail="Verified completed goals cannot be deleted.")
+    db.delete(goal)
+    db.commit()
+    return {"deleted": True, "id": goal_id}
+
+
+@router.post("/goals/{goal_id}/milestones", status_code=201, summary="Add a milestone to a student goal")
+def add_my_goal_milestone(
+    goal_id: str,
+    body: StudentMilestoneCreate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.faculty_models import StudentGoal, StudentGoalMilestone
+
+    goal = db.query(StudentGoal).filter(StudentGoal.id == goal_id, StudentGoal.student_id == student.id).first()
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found.")
+    ms = StudentGoalMilestone(goal_id=goal.id, title=body.title.strip(), is_completed=False)
+    db.add(ms)
+    db.flush()
+    all_ms = db.query(StudentGoalMilestone).filter(StudentGoalMilestone.goal_id == goal.id).all()
+    if all_ms and goal.status != "completed":
+        done = sum(1 for m in all_ms if m.is_completed)
+        goal.progress_pct = round((done / len(all_ms)) * 100.0, 1)
+    goal.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(ms)
+    return {"id": ms.id, "title": ms.title, "is_completed": ms.is_completed, "progress_pct": goal.progress_pct}
+
+
+@router.patch("/goals/{goal_id}/milestones/{milestone_id}", summary="Toggle a goal milestone and auto-update progress")
+def toggle_my_goal_milestone(
+    goal_id: str,
+    milestone_id: str,
+    body: StudentMilestoneUpdate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.faculty_models import StudentGoal, StudentGoalMilestone
+
+    goal = db.query(StudentGoal).filter(StudentGoal.id == goal_id, StudentGoal.student_id == student.id).first()
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found.")
+    ms = db.query(StudentGoalMilestone).filter(
+        StudentGoalMilestone.id == milestone_id,
+        StudentGoalMilestone.goal_id == goal.id,
+    ).first()
+    if not ms:
+        raise HTTPException(status_code=404, detail="Milestone not found.")
+    ms.is_completed = body.is_completed
+    ms.completed_at = datetime.now(timezone.utc) if body.is_completed else None
+    all_ms = db.query(StudentGoalMilestone).filter(StudentGoalMilestone.goal_id == goal.id).all()
+    if all_ms:
+        done = sum(1 for m in all_ms if m.is_completed)
+        goal.progress_pct = round((done / len(all_ms)) * 100.0, 1)
+        if goal.status == "not_started" and done > 0:
+            goal.status = "in_progress"
+    goal.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"id": ms.id, "is_completed": ms.is_completed, "progress_pct": goal.progress_pct, "goal_status": goal.status}
+
+
+# ── Student-Facing Smart Mentorship (Private Faculty Notes Strictly Hidden) ──
+@router.get("/mentorship", summary="View assigned mentors, scheduled sessions, summaries, and shared action items")
+def list_my_mentorship(student: Operator = Depends(get_current_student), db: Session = Depends(get_db)):
+    from app.faculty_models import FacultyStudentAssignment, MentorshipAction, MentorshipSession
+
+    assignments = db.query(FacultyStudentAssignment).filter(
+        FacultyStudentAssignment.student_id == student.id
+    ).all()
+    mentor_ids = [a.faculty_id for a in assignments]
+
+    sessions = db.query(MentorshipSession).filter(
+        MentorshipSession.student_id == student.id
+    ).order_by(MentorshipSession.scheduled_at.desc()).all()
+
+    all_fac_ids = set(mentor_ids) | {s.faculty_id for s in sessions}
+    fac_map = {
+        op.id: op for op in db.query(Operator).filter(Operator.id.in_(all_fac_ids)).all()
+    } if all_fac_ids else {}
+
+    mentors = [
+        {
+            "id": fid,
+            "name": (fac_map[fid].full_name or fac_map[fid].username) if fid in fac_map else "Faculty Mentor",
+            "email": fac_map[fid].email if fid in fac_map else None,
+            "department": fac_map[fid].department if fid in fac_map else None,
+        }
+        for fid in mentor_ids
+    ]
+
+    session_items = []
+    for m in sessions:
+        # Strictly exclude private_notes and unshared action items
+        actions = db.query(MentorshipAction).filter(
+            MentorshipAction.session_id == m.id,
+            MentorshipAction.shared_with_student == True,  # noqa: E712
+        ).order_by(MentorshipAction.created_at.asc()).all()
+        fac = fac_map.get(m.faculty_id)
+        session_items.append({
+            "id": m.id,
+            "faculty_name": (fac.full_name or fac.username) if fac else "Faculty Mentor",
+            "scheduled_at": m.scheduled_at.isoformat() if m.scheduled_at else None,
+            "agenda": m.agenda,
+            "summary": m.summary,
+            "next_follow_up_at": m.next_follow_up_at.isoformat() if m.next_follow_up_at else None,
+            "status": m.status,
+            "actions": [
+                {
+                    "id": a.id,
+                    "action_item": a.action_item,
+                    "due_date": a.due_date.isoformat() if a.due_date else None,
+                    "status": a.status,
+                }
+                for a in actions
+            ],
+        })
+
+    return {"mentors": mentors, "sessions": session_items}
+
+
+@router.patch("/mentorship/actions/{action_id}", summary="Update status of a shared mentorship action item")
+def update_my_mentorship_action(
+    action_id: str,
+    body: StudentMentorshipActionUpdate,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.faculty_models import MentorshipAction
+
+    action = db.query(MentorshipAction).filter(
+        MentorshipAction.id == action_id,
+        MentorshipAction.student_id == student.id,
+        MentorshipAction.shared_with_student == True,  # noqa: E712
+    ).first()
+    if not action:
+        raise HTTPException(status_code=404, detail="Shared mentorship action item not found.")
+    action.status = body.status
+    db.commit()
+    return {"id": action.id, "status": action.status}
