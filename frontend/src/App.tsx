@@ -20,6 +20,7 @@ const KnowledgeHubPanel = lazy(() => import("./components/KnowledgeHubPanel").th
 const StudentPortal = lazy(() => import("./components/StudentPortal").then((m) => ({ default: m.StudentPortal })));
 const FacultyPortal = lazy(() => import("./components/FacultyPortal").then((m) => ({ default: m.FacultyPortal })));
 const FacultyAttendance = lazy(() => import("./components/FacultyAttendance").then((m) => ({ default: m.FacultyAttendance })));
+const AdminPeoplePanel = lazy(() => import("./components/AdminPeoplePanel").then((m) => ({ default: m.AdminPeoplePanel })));
 
 function PortalLoader() {
   return (
@@ -40,12 +41,13 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-type TabId = "overview" | "qa" | "attendance" | "monitor" | "agents" | "models" | "security";
+type TabId = "overview" | "qa" | "attendance" | "people" | "monitor" | "agents" | "models" | "security";
 
 const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string; onlyRole?: string }[] = [
   { id: "overview",   label: "Home" },
   { id: "qa",         label: "Ask & Placements", requiredPermission: "qa:ask" },
   { id: "attendance", label: "Attendance", onlyRole: "faculty" },
+  { id: "people",     label: "People", requiredPermission: "operators:manage" },
   { id: "monitor",    label: "Monitor", requiredPermission: "audit:read" },
   { id: "agents",     label: "Agents", requiredPermission: "agents:read" },
   { id: "models",     label: "Models", requiredPermission: "models:read" },
@@ -412,6 +414,12 @@ export default function App() {
         {activeTab === "attendance" && canAccessTab("attendance") && (
           <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
             <FacultyAttendance />
+          </div>
+        )}
+
+        {activeTab === "people" && canAccessTab("people") && (
+          <div className="animate-scale-in max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+            <AdminPeoplePanel />
           </div>
         )}
 

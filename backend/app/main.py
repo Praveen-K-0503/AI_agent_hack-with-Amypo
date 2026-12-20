@@ -522,6 +522,8 @@ from app.api.v1.faculty_leetcode import router as faculty_leetcode_router
 app.include_router(faculty_leetcode_router, prefix="/api/v1")
 from app.api.v1.tenants import router as tenants_router
 app.include_router(tenants_router, prefix="/api/v1")
+from app.api.v1.admin_directory import router as admin_directory_router
+app.include_router(admin_directory_router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Root"])

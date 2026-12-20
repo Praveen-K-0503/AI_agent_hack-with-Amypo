@@ -3843,6 +3843,165 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/directory:
+    get:
+      tags:
+      - Admin Directory & Oversight
+      summary: Get Admin Directory
+      description: Return full student & faculty rosters, assignments, and campus
+        KPIs.
+      operationId: get_admin_directory_api_v1_admin_directory_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Admin Directory Api V1 Admin Directory Get
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/students/{student_id}:
+    get:
+      tags:
+      - Admin Directory & Oversight
+      summary: Get Admin Student Detail
+      description: Return a detailed administrative view of a single student.
+      operationId: get_admin_student_detail_api_v1_admin_students__student_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Get Admin Student Detail Api V1 Admin Students  Student
+                  Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/assignments:
+    post:
+      tags:
+      - Admin Directory & Oversight
+      summary: Assign Faculty To Student
+      description: Create or reactivate a faculty-student mentorship assignment.
+      operationId: assign_faculty_to_student_api_v1_admin_assignments_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentCreateRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Assign Faculty To Student Api V1 Admin Assignments
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/assignments/{faculty_id}/{student_id}:
+    delete:
+      tags:
+      - Admin Directory & Oversight
+      summary: Unassign Faculty From Student
+      description: Deactivate an existing faculty-student mentorship assignment.
+      operationId: unassign_faculty_from_student_api_v1_admin_assignments__faculty_id___student_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: faculty_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Faculty Id
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Student Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Unassign Faculty From Student Api V1 Admin Assignments  Faculty
+                  Id   Student Id  Delete
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/operators/{operator_id}/reset-password:
+    post:
+      tags:
+      - Admin Directory & Oversight
+      summary: Admin Reset Operator Password
+      description: Force-reset a student or faculty password and revoke active refresh
+        sessions.
+      operationId: admin_reset_operator_password_api_v1_admin_operators__operator_id__reset_password_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: operator_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Operator Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Admin Reset Operator Password Api V1 Admin Operators  Operator
+                  Id  Reset Password Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /:
     get:
       tags:
@@ -3987,6 +4146,17 @@ components:
       - risk_level
       - reason
       title: ActionEvaluationResponse
+    AdminPasswordResetRequest:
+      properties:
+        new_password:
+          type: string
+          maxLength: 128
+          minLength: 8
+          title: New Password
+      type: object
+      required:
+      - new_password
+      title: AdminPasswordResetRequest
     AgentInfo:
       properties:
         id:
@@ -4178,6 +4348,32 @@ components:
       required:
       - student_id
       title: AssignmentCreate
+    AssignmentCreateRequest:
+      properties:
+        faculty_id:
+          type: string
+          title: Faculty Id
+        student_id:
+          type: string
+          title: Student Id
+        course_name:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Course Name
+        semester:
+          anyOf:
+          - type: integer
+            maximum: 12.0
+            minimum: 1.0
+          - type: 'null'
+          title: Semester
+      type: object
+      required:
+      - faculty_id
+      - student_id
+      title: AssignmentCreateRequest
     AttendanceRecordCreate:
       properties:
         semester:
