@@ -276,9 +276,37 @@ _IDENTITY_RE = re.compile(
     re.I,
 )
 _STUDENT_MARKS_RE = re.compile(
-    r"\b(all\s+students?|list\s+(all\s+)?students?|students?\s+(marks?|grades?|gpa|scores?|list|details|records|ranking)|top\s+\d*\s*students?|highest\s+gpa|show\s+(all\s+)?students?|student\s+performance)\b",
+    r"\b(all\s+students?|list\s+(all\s+)?students?|other\s+(students?|class(es)?)|another\s+student|classmates?|students?\s+(marks?|grades?|gpa|scores?|list|details|records|ranking)|top\s+\d*\s*students?|highest\s+gpa|show\s+(all\s+)?students?|student\s+performance)\b",
     re.I,
 )
+_MY_MARKS_RE = re.compile(
+    r"\b(my\s+(marks?|grades?|gpa|cgpa|scores?|results?|academic\s+records?|transcript)|what\s+(are|is)\s+my\s+(marks?|grades?|gpa|cgpa|scores?|results?)|show\s+my\s+(marks?|grades?|gpa|cgpa|results?)|check\s+my\s+(marks?|grades?|gpa|cgpa)|how\s+am\s+i\s+doing)\b|^\s*(marks?|my\s+class\s+marks?|cgpa|gpa)[\s!.?]*$",
+    re.I,
+)
+_MY_ATTENDANCE_RE = re.compile(
+    r"\b(my\s+attendance|what\s+is\s+my\s+attendance|show\s+my\s+attendance|check\s+my\s+attendance|am\s+i\s+eligible\s+for\s+exams?\s+based\s+on\s+attendance|my\s+classes?\s+attended)\b",
+    re.I,
+)
+_MY_SKILLS_RE = re.compile(
+    r"\b(my\s+skills?|what\s+skills?\s+do\s+i\s+have|show\s+my\s+skills?|my\s+career\s+goal|my\s+class\s+details|which\s+class\s+am\s+i\s+in)\b",
+    re.I,
+)
+_DEPT_TOKENS = {
+    "cse": ("computer science", "cse"),
+    "computer science": ("computer science", "cse"),
+    "it": ("information technology", "it"),
+    "information technology": ("information technology", "it"),
+    "ece": ("electronics", "ece"),
+    "electronics": ("electronics", "ece"),
+    "eee": ("electrical", "eee"),
+    "mech": ("mechanical", "mech"),
+    "mechanical": ("mechanical", "mech"),
+    "civil": ("civil",),
+    "ai & ds": ("ai", "data science", "aids", "ai & ds"),
+    "aids": ("ai", "data science", "aids", "ai & ds"),
+    "data science": ("ai", "data science", "aids"),
+    "cyber": ("cyber",),
+}
 _COMPANIES_LIST_RE = re.compile(
     r"\b(all\s+companies|list\s+(all\s+)?companies|show\s+(all\s+)?companies|all\s+recruiters|list\s+recruiters|highest\s+package|available\s+placements?|company\s+list)\b",
     re.I,
@@ -605,6 +633,7 @@ class AuraMultiAgentOrchestrator:
         linked_leetcode_students: Optional[List[Dict[str, Any]]] = None,
         user_ats_summary: Optional[Dict[str, Any]] = None,
         user_mcq_summary: Optional[Dict[str, Any]] = None,
+        my_academic_context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         role = _normalize_role(user_role)
@@ -640,7 +669,7 @@ class AuraMultiAgentOrchestrator:
         user_key = (user_id or user_name or role or "anonymous").strip()
         tips = _ROLE_WELCOME_TIPS.get(role, _ROLE_WELCOME_TIPS["student"])
 
-        if _WHOAMI_RE.search(q_clean) and not strict_grounding:
+        if _WHOAMI_RE.search(q_clean):
             trace.append({
                 "agent": "IntentRouterAgent",
                 "status": "conversational",
@@ -801,6 +830,152 @@ class AuraMultiAgentOrchestrator:
                 "user_role": role,
                 "decision": "block",
                 "risk_level": "medium",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        # 1b.05 Cross-Class / Cross-Department Privacy Guard for Students (ABAC)
+        if role == "student":
+            q_low_g = q_clean.lower()
+            if any(w in q_low_g for w in ("mark", "grade", "gpa", "cgpa", "score", "attendance", "student", "class", "result", "topper", "rank")):
+                my_dept_g = ((my_academic_context or {}).get("department") or user_department or "").strip().lower()
+                for dept_key, aliases in _DEPT_TOKENS.items():
+                    if re.search(rf"\b{re.escape(dept_key)}\b", q_low_g) and (not my_dept_g or not any(a in my_dept_g for a in aliases)):
+                        if not any(pol in q_low_g for pol in ("policy", "rule", "syllabus", "course", "minimum", "criteria", "eligibility", "cutoff")):
+                            cls_lbl_g = (my_academic_context or {}).get("department") or user_department or "your own class"
+                            trace.append({
+                                "agent": "SafetyGuardAgent",
+                                "status": "rbac_denied",
+                                "detail": f"Cross-class privacy block: student in '{cls_lbl_g}' requested '{dept_key}' records.",
+                            })
+                            return {
+                                "answer": (
+                                    f"For student privacy, you can only view marks, attendance, and academic records for **your own account and class ({cls_lbl_g})**.\n\n"
+                                    f"Access to **{dept_key.upper()}** or other classes' records is restricted to authorized Faculty and Administrators."
+                                ),
+                                "sources": [],
+                                "confidence": 1.0,
+                                "intent": "restricted",
+                                "user_role": role,
+                                "decision": "block",
+                                "risk_level": "medium",
+                                "agent_trace": trace,
+                                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                            }
+
+        # 1b.1 Strict Per-Student Personal & Class-Scoped Academic Queries (ABAC)
+        if role == "student" and (_MY_MARKS_RE.search(q_clean) or _MY_ATTENDANCE_RE.search(q_clean) or _MY_SKILLS_RE.search(q_clean)):
+            ctx = my_academic_context or {}
+            my_dept = (ctx.get("department") or user_department or "Your Class").strip()
+            my_sem = ctx.get("semester")
+            my_year = ctx.get("year")
+            cls_label = f"{my_dept}" + (f" · Year {my_year}" if my_year else "") + (f" · Sem {my_sem}" if my_sem else "")
+
+            # Check if student asked specifically for a DIFFERENT department/class
+            q_low = q_clean.lower()
+            my_dept_low = my_dept.lower()
+            for dept_key, aliases in _DEPT_TOKENS.items():
+                if re.search(rf"\b{re.escape(dept_key)}\b", q_low) and not any(a in my_dept_low for a in aliases):
+                    if any(w in q_low for w in ("mark", "grade", "gpa", "cgpa", "score", "attendance", "student", "class", "result")):
+                        trace.append({
+                            "agent": "SafetyGuardAgent",
+                            "status": "rbac_denied",
+                            "detail": f"Cross-class privacy block: student in '{my_dept}' requested '{dept_key}' records.",
+                        })
+                        return {
+                            "answer": (
+                                f"For student privacy, you can only view academic records for **your own account and class ({cls_label})**.\n\n"
+                                f"Access to **{dept_key.upper()}** or other classes' marks and attendance is restricted to authorized Faculty and Administrators."
+                            ),
+                            "sources": [],
+                            "confidence": 1.0,
+                            "intent": "restricted",
+                            "user_role": role,
+                            "decision": "block",
+                            "risk_level": "medium",
+                            "agent_trace": trace,
+                            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                        }
+
+            if _MY_ATTENDANCE_RE.search(q_clean):
+                att_rows = ctx.get("attendance") or []
+                lines = [f"**Your Personal Attendance — {display_name or user_key}**\n*Class: {cls_label} (private to your account)*\n"]
+                if att_rows:
+                    tot_h = sum(int(a.get("classes_held") or 0) for a in att_rows)
+                    tot_a = sum(int(a.get("classes_attended") or 0) for a in att_rows)
+                    overall = round((tot_a / tot_h) * 100.0, 1) if tot_h else 0.0
+                    lines.append(f"• **Overall Attendance:** **{overall}%** ({tot_a}/{tot_h} classes) — {'Eligible (>=75%)' if overall >= 75 else 'Below 75% exam threshold'}")
+                    for a in att_rows[:12]:
+                        h = int(a.get("classes_held") or 0)
+                        at = int(a.get("classes_attended") or 0)
+                        pct = round((at / h) * 100.0, 1) if h else 0.0
+                        lines.append(f"• **{a['subject_name']}** (Sem {a['semester']}): **{pct}%** ({at}/{h})")
+                else:
+                    lines.append("No subject-wise attendance records are logged yet for your account. Your faculty can mark attendance in the Faculty Portal, and it will appear here immediately.")
+                trace.append({"agent": "AnalyticsAgent", "status": "self_scoped", "detail": f"Returned personal attendance for operator '{user_key}' ({len(att_rows)} subjects)."})
+                return {
+                    "answer": "\n".join(lines),
+                    "sources": [{"record_id": "DB-STUDENT-SELF", "snippet": f"Strictly scoped personal attendance for {cls_label} ({len(att_rows)} subject(s))."}],
+                    "confidence": 1.0,
+                    "intent": "my_attendance",
+                    "user_role": role,
+                    "decision": "allow",
+                    "risk_level": "low",
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
+
+            if _MY_SKILLS_RE.search(q_clean):
+                skills = ctx.get("skills") or []
+                goal = ctx.get("career_goal") or "Not set yet"
+                lines = [
+                    f"**Your Class & Profile Summary — {display_name or user_key}**\n",
+                    f"• **Class:** {cls_label}",
+                    f"• **Roll Number:** `{ctx.get('roll_number') or 'Not set'}`",
+                    f"• **CGPA:** **{float(ctx['cgpa']):.2f}/10**" if ctx.get("cgpa") is not None else "• **CGPA:** Not recorded yet",
+                    f"• **Career Goal:** {goal}",
+                    f"• **Verified Skills ({len(skills)}):** {', '.join(skills) if skills else 'Add skills in Student Portal → Profile'}",
+                ]
+                trace.append({"agent": "AnalyticsAgent", "status": "self_scoped", "detail": f"Returned personal class/skills profile for '{user_key}'."})
+                return {
+                    "answer": "\n".join(lines),
+                    "sources": [{"record_id": "DB-STUDENT-SELF", "snippet": f"Strictly scoped personal profile for {cls_label}."}],
+                    "confidence": 1.0,
+                    "intent": "my_profile",
+                    "user_role": role,
+                    "decision": "allow",
+                    "risk_level": "low",
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
+
+            # Default: personal marks / grades / GPA
+            acad_rows = ctx.get("academics") or []
+            lines = [f"**Your Personal Marks & Grades — {display_name or user_key}**\n*Class: {cls_label} (strictly private to your account)*\n"]
+            if ctx.get("cgpa") is not None:
+                lines.append(f"• **Current CGPA:** **{float(ctx['cgpa']):.2f} / 10.0**")
+            if acad_rows:
+                for r in acad_rows[:15]:
+                    parts = []
+                    if r.get("internal_marks") is not None:
+                        parts.append(f"Int {r['internal_marks']}")
+                    if r.get("external_marks") is not None:
+                        parts.append(f"Ext {r['external_marks']}")
+                    if r.get("grade_point") is not None:
+                        parts.append(f"GP {r['grade_point']}/10")
+                    detail_txt = " · ".join(parts) if parts else "Marks pending"
+                    lines.append(f"• **`{r['subject_code']}` {r['subject_name']}** (Sem {r['semester']}): {detail_txt}")
+            else:
+                lines.append("No subject-wise marks are recorded yet for your account. Add or wait for faculty verification in **Student Portal → Academics**.")
+            trace.append({"agent": "AnalyticsAgent", "status": "self_scoped", "detail": f"Returned personal marks strictly scoped to operator '{user_key}' ({len(acad_rows)} subjects)."})
+            return {
+                "answer": "\n".join(lines),
+                "sources": [{"record_id": "DB-STUDENT-SELF", "snippet": f"Strictly scoped personal marks for {cls_label} ({len(acad_rows)} subject(s))."}],
+                "confidence": 1.0,
+                "intent": "my_marks",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
                 "agent_trace": trace,
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }

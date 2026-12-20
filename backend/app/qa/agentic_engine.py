@@ -266,7 +266,7 @@ def run_agentic_workflow(
         ),
     })
 
-    greeting_name = f" for **{user_name}**" if user_name else ""
+    greeting_name = f" for {user_name}" if user_name else ""
     header = (
         f"**Autonomous Multi-Agent Report{greeting_name}**\n"
         f"*Executed {executed_count}/{len(tools)} policy-authorized tools"

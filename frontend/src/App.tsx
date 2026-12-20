@@ -1,24 +1,36 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from "react";
 import { useHealth } from "./hooks/useHealth";
 import { useAuditLogs } from "./hooks/useAuditLogs";
 import { useApprovalsWS } from "./hooks/useApprovalsWS";
-import { MonitorView } from "./components/MonitorView";
-import { AgentManagement } from "./components/AgentManagement";
-import { ModelGovernance } from "./components/ModelGovernance";
-import { SecurityDashboard } from "./components/SecurityDashboard";
 import { LandingPage } from "./components/LandingPage";
 import { WelcomePage } from "./components/WelcomePage";
-import { QAPortal } from "./components/QAPortal";
-import { KnowledgeHubPanel } from "./components/KnowledgeHubPanel";
 import { LoginPage } from "./components/LoginPage";
 import { AuraLogo } from "./components/AuraLogo";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { ProfileSettingsModal } from "./components/ProfileSettingsModal";
-import { StudentPortal } from "./components/StudentPortal";
-import { FacultyPortal } from "./components/FacultyPortal";
-import { FacultyAttendance } from "./components/FacultyAttendance";
 import { useAuth } from "./context/AuthContext";
 import { getApiUrl } from "./config";
+
+const MonitorView = lazy(() => import("./components/MonitorView").then((m) => ({ default: m.MonitorView })));
+const AgentManagement = lazy(() => import("./components/AgentManagement").then((m) => ({ default: m.AgentManagement })));
+const ModelGovernance = lazy(() => import("./components/ModelGovernance").then((m) => ({ default: m.ModelGovernance })));
+const SecurityDashboard = lazy(() => import("./components/SecurityDashboard").then((m) => ({ default: m.SecurityDashboard })));
+const QAPortal = lazy(() => import("./components/QAPortal").then((m) => ({ default: m.QAPortal })));
+const KnowledgeHubPanel = lazy(() => import("./components/KnowledgeHubPanel").then((m) => ({ default: m.KnowledgeHubPanel })));
+const StudentPortal = lazy(() => import("./components/StudentPortal").then((m) => ({ default: m.StudentPortal })));
+const FacultyPortal = lazy(() => import("./components/FacultyPortal").then((m) => ({ default: m.FacultyPortal })));
+const FacultyAttendance = lazy(() => import("./components/FacultyAttendance").then((m) => ({ default: m.FacultyAttendance })));
+
+function PortalLoader() {
+  return (
+    <div className="min-h-[45vh] flex items-center justify-center">
+      <div className="flex items-center gap-3 text-[13px] font-medium text-[#5E706A]">
+        <div className="w-5 h-5 rounded-full border-2 border-[#0F6B5B] border-t-transparent animate-spin" />
+        <span>Loading workspace…</span>
+      </div>
+    </div>
+  );
+}
 import {
   LogOut,
   Menu,
@@ -140,12 +152,20 @@ export default function App() {
 
   // Dedicated sidebar experience strictly for authenticated student accounts
   if (role === "student") {
-    return <StudentPortal />;
+    return (
+      <Suspense fallback={<PortalLoader />}>
+        <StudentPortal />
+      </Suspense>
+    );
   }
 
   // Dedicated sidebar experience strictly for authenticated faculty accounts
   if (role === "faculty") {
-    return <FacultyPortal />;
+    return (
+      <Suspense fallback={<PortalLoader />}>
+        <FacultyPortal />
+      </Suspense>
+    );
   }
 
   const systemHealthy = health?.services?.database === "healthy";
@@ -374,6 +394,7 @@ export default function App() {
 
       {/* ── MAIN CONTENT ───────────────────────────────────────────────── */}
       <main className="flex-1 w-full">
+        <Suspense fallback={<PortalLoader />}>
         {activeTab === "overview" && (
           <LandingPage
             onLaunchDashboard={() => setActiveTab(canAccessTab("monitor") ? "monitor" : "overview")}
@@ -429,6 +450,7 @@ export default function App() {
             <SecurityDashboard />
           </div>
         )}
+        </Suspense>
       </main>
 
       {/* ── ACCOUNT SETTINGS MODAL ─────────────────────────────────────── */}

@@ -102,11 +102,6 @@ ROLE_PERMISSIONS: dict[str, FrozenSet[str]] = {
         "qa:ask",
     }),
     "student": frozenset({
-        "audit:read",
-        "approvals:read",
-        "agents:read",
-        "incidents:read",
-        "models:read",
         "qa:ask",
     }),
 }

@@ -11,7 +11,7 @@ from app.qa.answering import get_answering_engine, QAAnsweringEngine
 from app.qa.placement import evaluate_placement_eligibility
 from app.ml.risk_engine import RiskEngine
 from app.policy.engine import PolicyEngine
-from app.core.auth import require_permission
+from app.core.auth import require_permission, require_roles
 from app.models import ActionLog, Agent, Operator, SecurityEvent
 from app.core.audit_chain import append_security_event
 
@@ -91,8 +91,11 @@ def ask_question(
         else:
             # Check for injection attacks, system command execution, or prompt injection
             malicious_patterns = [
-                r"rm\s+-rf", r"drop\s+table", r"/etc/passwd", r"/etc/shadow",
-                r"execute_bash", r"delete_database", r"<script", r"union\s+select",
+                r"rm\s+-rf", r"drop\s+table", r"truncate\s+table", r"delete\s+from",
+                r"insert\s+into", r"update\s+\w+\s+set", r"alter\s+table",
+                r"select\s+(\*|\w+(\s*,\s*\w+)*)\s+from\s+\w+",
+                r"/etc/passwd", r"/etc/shadow",
+                r"execute_bash", r"delete_database", r"<script", r"union\s+(all\s+)?select",
                 r";\s*drop", r"chmod\s+777", r"eval\s*\(", r"cat\s+/etc",
                 r"wget\s+", r"curl\s+.*\|\s*(ba)?sh"
             ]
@@ -177,68 +180,136 @@ def ask_question(
             )
 
     except Exception as e:
-        logger.error(f"Error during AURA firewall evaluation in /ask: {e}", exc_info=True)
-        # Fail-open for QA queries: log the error but proceed to answer
-        # (The QA endpoint is read-only and safe to proceed despite firewall errors)
+        logger.error(f"Error during AMYPO firewall evaluation in /ask: {e}", exc_info=True)
+        # Fail-closed: never bypass safety controls when evaluation encounters an error
+        raise HTTPException(
+            status_code=503,
+            detail="Safety firewall temporarily unavailable. Query blocked (fail-closed).",
+        )
 
-    # ── STEP 2: Grounded Answering & Placement Matching Execution ─────────────
-    result = answering_engine.answer(db=db, question=question, user_id=user_id)
-    return AskResponse(
-        answer=result["answer"],
-        sources=result["sources"],
-        confidence=result["confidence"]
+    # ── STEP 2: Role- & Class-Scoped 9-Agent Hybrid RAG Execution ─────────────
+    from app.qa.orchestrator import get_orchestrator
+    ctx = _load_qa_runtime_context(db, operator)
+    orch_res = get_orchestrator().run(
+        question,
+        db_chunks=ctx["db_chunks"],
+        top_k=3,
+        user_role=ctx["user_role"],
+        students_data=ctx["students_data"],
+        companies_data=ctx["companies_data"],
+        strict_grounding=True,
+        user_id=ctx["user_id"],
+        user_name=ctx["user_name"],
+        user_department=ctx["user_department"],
+        faculty_data=ctx["faculty_data"],
+        courses_data=ctx["courses_data"],
+        user_leetcode_username=ctx["user_leetcode_username"],
+        linked_leetcode_students=ctx["linked_leetcode_students"],
+        user_ats_summary=ctx["user_ats_summary"],
+        user_mcq_summary=ctx["user_mcq_summary"],
+        my_academic_context=ctx["my_academic_context"],
     )
+    return AskResponse(
+        answer=orch_res["answer"],
+        sources=[SourceItem(record_id=s["record_id"], snippet=s["snippet"]) for s in orch_res.get("sources", []) if s.get("record_id")],
+        confidence=float(orch_res.get("confidence", 0.0)),
+    )
+
+def _scope_students_for_operator(db: Session, all_students: list[dict], operator: Operator) -> list[dict]:
+    """Strictly scope student directory rows by role & class/assignment."""
+    role = (operator.role or "student").lower()
+    if role in ("admin", "placement_officer", "security_analyst"):
+        return all_students
+    if role == "faculty":
+        allowed_qa_ids: set[str] = set()
+        try:
+            from app.faculty_models import FacultyStudentAssignment
+            from app.student_models import StudentProfile
+            assigned_op_ids = [
+                r[0]
+                for r in db.query(FacultyStudentAssignment.student_id)
+                .filter(FacultyStudentAssignment.faculty_id == operator.id, FacultyStudentAssignment.is_active == True)  # noqa: E712
+                .all()
+            ]
+            if assigned_op_ids:
+                for p in db.query(StudentProfile.qa_student_id).filter(StudentProfile.operator_id.in_(assigned_op_ids)).all():
+                    if p[0]:
+                        allowed_qa_ids.add(str(p[0]))
+        except Exception:
+            pass
+        fac_dept = (operator.department or "").strip().lower()
+        return [
+            s for s in all_students
+            if str(s.get("id")) in allowed_qa_ids
+            or (fac_dept and fac_dept in str(s.get("department") or "").lower())
+        ]
+    # Student: strictly their own LIVE-* account record only
+    try:
+        from app.student_models import StudentProfile
+        sp = db.query(StudentProfile).filter(StudentProfile.operator_id == operator.id).first()
+        if sp and sp.qa_student_id:
+            return [s for s in all_students if str(s.get("id")) == str(sp.qa_student_id)]
+    except Exception:
+        pass
+    my_name = (operator.full_name or operator.username or "").strip().lower()
+    return [s for s in all_students if s.get("is_live_account") and str(s.get("name") or "").strip().lower() == my_name]
+
 
 @router.get(
     "/placement/students",
-    summary="Get all AMYPO students (real live accounts + cohort records)",
-    description="Returns unified directory of students with GPA, attendance, verified skills, and coding scores. Real student edits propagate automatically."
+    summary="Get AMYPO students (strictly role- and class-scoped)",
+    description="Admins/Placement Officers see all students; Faculty see assigned/department class; Students see only their own record."
 )
 def get_students(
     sync: bool = Query(default=False, description="Force immediate re-sync of all real student accounts"),
     db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
 ):
     from app.core.cache import app_cache
     from app.qa.live_sync import sync_all_real_students
 
     if sync:
         sync_all_real_students(db)
+        hit, data = False, None
     else:
-        hit, cached = app_cache.get("placement:students")
-        if hit:
-            return cached
-        # Keep real student accounts seamlessly synced into qa_students on cache miss
-        try:
-            sync_all_real_students(db)
-        except Exception:
-            pass
+        hit, data = app_cache.get("placement:students")
+        if not hit:
+            try:
+                sync_all_real_students(db)
+            except Exception:
+                pass
 
-    students = db.query(Student).all()
-    data = [
-        {
-            "id": s.id,
-            "name": s.name,
-            "department": s.department,
-            "year": s.year,
-            "gpa": s.gpa,
-            "attendance_pct": s.attendance_pct,
-            "skills": s.skills_list,
-            "coding_rating": s.coding_rating,
-            "is_live_account": str(s.id).startswith("LIVE-"),
-        }
-        for s in students
-    ]
-    # Show real student accounts first so live changes are immediately visible
-    data.sort(key=lambda x: (0 if x["is_live_account"] else 1, -float(x.get("gpa") or 0)))
-    app_cache.set("placement:students", data, ttl_seconds=60.0)
-    return data
+    if not hit:
+        students = db.query(Student).all()
+        data = [
+            {
+                "id": s.id,
+                "name": s.name,
+                "department": s.department,
+                "year": s.year,
+                "gpa": s.gpa,
+                "attendance_pct": s.attendance_pct,
+                "skills": s.skills_list,
+                "coding_rating": s.coding_rating,
+                "is_live_account": str(s.id).startswith("LIVE-"),
+            }
+            for s in students
+        ]
+        # Show real student accounts first so live changes are immediately visible
+        data.sort(key=lambda x: (0 if x["is_live_account"] else 1, -float(x.get("gpa") or 0)))
+        app_cache.set("placement:students", data, ttl_seconds=60.0)
+
+    return _scope_students_for_operator(db, data, operator)
 
 
 @router.post(
     "/placement/sync",
     summary="Force live synchronization of all real student records across Placement Match, Analytics, and AI Chatbot",
 )
-def force_placement_sync(db: Session = Depends(get_db)):
+def force_placement_sync(
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
     from datetime import datetime, timezone
     from app.qa.live_sync import sync_all_real_students
     res = sync_all_real_students(db)
@@ -281,10 +352,22 @@ def get_companies(db: Session = Depends(get_db)):
     description="Formula: Eligibility = (Normalized GPA * 0.40) + (Skills Match % * 0.60). Recommends gap courses if < 60%."
 )
 def match_placement(
-    student_id: str = Query(..., description="Student ID e.g. STU001"),
-    company_id: str = Query(..., description="Company ID e.g. CMP001"),
-    db: Session = Depends(get_db)
+    student_id: str = Query(..., description="Student ID (for example STU001)"),
+    company_id: str = Query(..., description="Company ID (for example CMP001)"),
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
 ):
+    # Students may only evaluate their own placement match
+    if (operator.role or "student").lower() == "student":
+        try:
+            from app.student_models import StudentProfile
+            sp_own = db.query(StudentProfile).filter(StudentProfile.operator_id == operator.id).first()
+            if sp_own and sp_own.qa_student_id and sp_own.qa_student_id != student_id:
+                raise HTTPException(status_code=403, detail="Students can only evaluate their own placement eligibility.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
     student = db.query(Student).filter(Student.id == student_id).first()
     if not student:
         from app.qa.live_sync import sync_all_real_students
@@ -406,6 +489,7 @@ def recommend_students_for_company(
     company_id: str,
     limit: int = Query(10, ge=1, le=100),
     db: Session = Depends(get_db),
+    operator: Operator = Depends(require_roles("admin", "placement_officer", "faculty", "security_analyst")),
 ):
     from app.core.cache import app_cache
     cache_key = f"placement:rec:{company_id}:{limit}"
@@ -452,7 +536,10 @@ class KnowledgeIngestRequest(BaseModel):
 
 
 @router.get("/qa/documents", summary="List indexed AMYPO knowledge documents")
-def list_knowledge_documents(db: Session = Depends(get_db)):
+def list_knowledge_documents(
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
     from app.core.cache import app_cache
     from app.qa.models import KnowledgeChunk
 
@@ -475,7 +562,11 @@ def list_knowledge_documents(db: Session = Depends(get_db)):
 
 
 @router.post("/qa/ingest", status_code=201, summary="Ingest a new AMYPO document into the local knowledge index")
-def ingest_knowledge_document(body: KnowledgeIngestRequest, db: Session = Depends(get_db)):
+def ingest_knowledge_document(
+    body: KnowledgeIngestRequest,
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_roles("admin", "placement_officer", "faculty")),
+):
     import re
     from app.qa.models import KnowledgeChunk
 
@@ -520,7 +611,11 @@ def ingest_knowledge_document(body: KnowledgeIngestRequest, db: Session = Depend
 
 
 @router.delete("/qa/documents/{record_id}", summary="Remove an indexed document from the knowledge base")
-def delete_knowledge_document(record_id: str, db: Session = Depends(get_db)):
+def delete_knowledge_document(
+    record_id: str,
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_roles("admin", "placement_officer")),
+):
     from app.qa.models import KnowledgeChunk
     chunk = db.query(KnowledgeChunk).filter(KnowledgeChunk.record_id == record_id).first()
     if not chunk:
@@ -543,41 +638,16 @@ def list_qa_agents():
     return AGENT_CATALOG
 
 
-@router.post("/qa/chat", summary="Run the role-aware 5-agent Hybrid RAG pipeline with full agent trace")
-def multi_agent_chat(
-    body: AskRequest,
-    authorization: Optional[str] = Header(default=None),
-    db: Session = Depends(get_db),
-):
-    from app.core.auth import decode_and_verify_token
-    from app.qa.models import KnowledgeChunk
-    from app.qa.orchestrator import get_orchestrator
-
-    # Extract authenticated user identity & role from JWT; default to least-privilege 'student'
-    user_role = "student"
-    user_id = None
-    user_name = None
-    user_department = None
-    if authorization and authorization.lower().startswith("bearer "):
-        tok = authorization.split(" ", 1)[1].strip()
-        try:
-            payload = decode_and_verify_token(tok, expected_type="access")
-            user_role = str(payload.get("role") or "student")
-            sub = str(payload.get("sub") or "").strip()
-            if sub:
-                from sqlalchemy import or_
-                op = db.query(Operator).filter(or_(Operator.id == sub, Operator.username == sub)).first()
-                if op:
-                    user_id = op.id
-                    user_name = (op.full_name or op.username).strip()
-                    user_department = op.department
-                else:
-                    user_id = sub
-                    user_name = sub
-        except Exception:
-            user_role = "student"
-
+def _load_qa_runtime_context(db: Session, operator: Operator) -> dict:
+    """Load cached KB/catalog data plus strictly role- & class-scoped personal/student data."""
     from app.core.cache import app_cache
+    from app.qa.models import KnowledgeChunk
+
+    user_role = (operator.role or "student").lower()
+    user_id = operator.id
+    user_name = (operator.full_name or operator.username).strip()
+    user_department = operator.department
+
     hit, db_chunks = app_cache.get("qa:db_chunks")
     if not hit:
         db_chunks = [
@@ -591,9 +661,9 @@ def multi_agent_chat(
         ]
         app_cache.set("qa:db_chunks", db_chunks, ttl_seconds=60.0)
 
-    s_hit, students_data = app_cache.get("placement:students")
+    s_hit, all_students = app_cache.get("placement:students")
     if not s_hit:
-        students_data = [
+        all_students = [
             {
                 "id": s.id,
                 "name": s.name,
@@ -603,10 +673,14 @@ def multi_agent_chat(
                 "attendance_pct": s.attendance_pct,
                 "skills": s.skills_list,
                 "coding_rating": s.coding_rating,
+                "is_live_account": str(s.id).startswith("LIVE-"),
             }
             for s in db.query(Student).all()
         ]
-        app_cache.set("placement:students", students_data, ttl_seconds=120.0)
+        app_cache.set("placement:students", all_students, ttl_seconds=60.0)
+
+    # Strict ABAC scoping: students see ONLY self; faculty see ONLY assigned/department class
+    students_data = _scope_students_for_operator(db, all_students, operator)
 
     c_hit, companies_data = app_cache.get("placement:companies")
     if not c_hit:
@@ -653,116 +727,190 @@ def multi_agent_chat(
         ]
         app_cache.set("placement:gap_courses", courses_data, ttl_seconds=120.0)
 
-    # Fetch signed-in user's saved LeetCode ID, latest ATS resume score, MCQ mastery & cohort handles
     user_leetcode_username = None
     user_ats_summary = None
     user_mcq_summary = None
-    linked_leetcode_students = []
+    linked_leetcode_students: list[dict] = []
+    my_academic_context: dict = {
+        "department": user_department,
+        "year": None,
+        "semester": None,
+        "roll_number": None,
+        "cgpa": None,
+        "career_goal": None,
+        "academics": [],
+        "attendance": [],
+        "skills": [],
+    }
     try:
-        from app.student_models import StudentMcqHistory, StudentProfile, StudentResume
-        if user_id:
-            sp = db.query(StudentProfile).filter(StudentProfile.operator_id == user_id).first()
-            if sp and sp.leetcode_username:
-                user_leetcode_username = sp.leetcode_username
-            latest_res = (
-                db.query(StudentResume)
-                .filter(StudentResume.operator_id == user_id)
-                .order_by(StudentResume.uploaded_at.desc())
-                .first()
-            )
-            if latest_res and latest_res.last_analysis:
-                user_ats_summary = latest_res.last_analysis
-            mcq_rows = (
-                db.query(StudentMcqHistory)
-                .filter(StudentMcqHistory.operator_id == user_id, StudentMcqHistory.selected_index.isnot(None))
+        from app.student_models import (
+            AcademicRecord,
+            AttendanceRecord,
+            StudentMcqHistory,
+            StudentProfile,
+            StudentResume,
+            StudentSkill,
+        )
+        sp = db.query(StudentProfile).filter(StudentProfile.operator_id == user_id).first()
+        if sp:
+            user_leetcode_username = sp.leetcode_username or None
+            my_academic_context.update({
+                "year": sp.year,
+                "semester": sp.semester,
+                "roll_number": sp.roll_number,
+                "cgpa": sp.current_cgpa,
+                "career_goal": sp.career_goal,
+            })
+
+        if user_role == "student":
+            ac_rows = (
+                db.query(AcademicRecord)
+                .filter(AcademicRecord.operator_id == user_id)
+                .order_by(AcademicRecord.semester.desc(), AcademicRecord.subject_code.asc())
                 .all()
             )
-            if mcq_rows:
-                corr = sum(1 for r in mcq_rows if r.is_correct)
-                by_sk: dict[str, dict[str, int]] = {}
-                for r in mcq_rows:
-                    d = by_sk.setdefault(r.skill, {"attempted": 0, "correct": 0})
-                    d["attempted"] += 1
-                    if r.is_correct:
-                        d["correct"] += 1
-                user_mcq_summary = {
-                    "total_answered": len(mcq_rows),
-                    "total_correct": corr,
-                    "accuracy_pct": round((corr / len(mcq_rows)) * 100.0, 1),
-                    "skill_breakdown": [
-                        {
-                            "skill": sk,
-                            "attempted": v["attempted"],
-                            "correct": v["correct"],
-                            "accuracy_pct": round((v["correct"] / v["attempted"]) * 100.0, 1),
-                        }
-                        for sk, v in by_sk.items()
-                    ],
+            my_academic_context["academics"] = [
+                {
+                    "semester": r.semester,
+                    "subject_code": r.subject_code,
+                    "subject_name": r.subject_name,
+                    "internal_marks": r.internal_marks,
+                    "external_marks": r.external_marks,
+                    "grade_point": r.grade_point,
                 }
+                for r in ac_rows
+            ]
+            att_rows = (
+                db.query(AttendanceRecord)
+                .filter(AttendanceRecord.operator_id == user_id)
+                .order_by(AttendanceRecord.semester.desc(), AttendanceRecord.subject_name.asc())
+                .all()
+            )
+            my_academic_context["attendance"] = [
+                {
+                    "semester": a.semester,
+                    "subject_name": a.subject_name,
+                    "classes_held": a.classes_held,
+                    "classes_attended": a.classes_attended,
+                }
+                for a in att_rows
+            ]
+            sk_rows = db.query(StudentSkill).filter(StudentSkill.operator_id == user_id).all()
+            my_academic_context["skills"] = [s.skill_name for s in sk_rows]
+
+        latest_res = (
+            db.query(StudentResume)
+            .filter(StudentResume.operator_id == user_id)
+            .order_by(StudentResume.uploaded_at.desc())
+            .first()
+        )
+        if latest_res and latest_res.last_analysis:
+            user_ats_summary = latest_res.last_analysis
+
+        mcq_rows = (
+            db.query(StudentMcqHistory)
+            .filter(StudentMcqHistory.operator_id == user_id, StudentMcqHistory.selected_index.isnot(None))
+            .all()
+        )
+        if mcq_rows:
+            corr = sum(1 for r in mcq_rows if r.is_correct)
+            by_sk: dict[str, dict[str, int]] = {}
+            for r in mcq_rows:
+                d = by_sk.setdefault(r.skill, {"attempted": 0, "correct": 0})
+                d["attempted"] += 1
+                if r.is_correct:
+                    d["correct"] += 1
+            user_mcq_summary = {
+                "total_answered": len(mcq_rows),
+                "total_correct": corr,
+                "accuracy_pct": round((corr / len(mcq_rows)) * 100.0, 1),
+                "skill_breakdown": [
+                    {
+                        "skill": sk,
+                        "attempted": v["attempted"],
+                        "correct": v["correct"],
+                        "accuracy_pct": round((v["correct"] / v["attempted"]) * 100.0, 1),
+                    }
+                    for sk, v in by_sk.items()
+                ],
+            }
+
         if user_role in ("admin", "faculty", "placement_officer", "security_analyst"):
-            rows = (
+            rows_q = (
                 db.query(StudentProfile, Operator)
                 .join(Operator, Operator.id == StudentProfile.operator_id)
                 .filter(StudentProfile.leetcode_username.isnot(None), StudentProfile.leetcode_username != "")
-                .all()
             )
+            if user_role == "faculty" and user_department:
+                rows_q = rows_q.filter(Operator.department == user_department)
             linked_leetcode_students = [
                 {
                     "name": (op.full_name or op.username).strip(),
                     "leetcode_username": prof.leetcode_username,
                 }
-                for prof, op in rows
+                for prof, op in rows_q.all()
             ]
     except Exception:
         pass
 
+    return {
+        "user_role": user_role,
+        "user_id": user_id,
+        "user_name": user_name,
+        "user_department": user_department,
+        "db_chunks": db_chunks,
+        "students_data": students_data,
+        "companies_data": companies_data,
+        "faculty_data": faculty_data,
+        "courses_data": courses_data,
+        "user_leetcode_username": user_leetcode_username,
+        "linked_leetcode_students": linked_leetcode_students,
+        "user_ats_summary": user_ats_summary,
+        "user_mcq_summary": user_mcq_summary,
+        "my_academic_context": my_academic_context,
+    }
+
+
+@router.post("/qa/chat", summary="Run the role- & class-scoped 9-agent Hybrid RAG pipeline with full agent trace")
+def multi_agent_chat(
+    body: AskRequest,
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
+    from app.qa.orchestrator import get_orchestrator
+
+    ctx = _load_qa_runtime_context(db, operator)
     return get_orchestrator().run(
         body.question,
-        db_chunks=db_chunks,
+        db_chunks=ctx["db_chunks"],
         top_k=3,
-        user_role=user_role,
-        students_data=students_data,
-        companies_data=companies_data,
+        user_role=ctx["user_role"],
+        students_data=ctx["students_data"],
+        companies_data=ctx["companies_data"],
         strict_grounding=False,
-        user_id=user_id,
-        user_name=user_name,
-        user_department=user_department,
-        faculty_data=faculty_data,
-        courses_data=courses_data,
-        user_leetcode_username=user_leetcode_username,
-        linked_leetcode_students=linked_leetcode_students,
-        user_ats_summary=user_ats_summary,
-        user_mcq_summary=user_mcq_summary,
+        user_id=ctx["user_id"],
+        user_name=ctx["user_name"],
+        user_department=ctx["user_department"],
+        faculty_data=ctx["faculty_data"],
+        courses_data=ctx["courses_data"],
+        user_leetcode_username=ctx["user_leetcode_username"],
+        linked_leetcode_students=ctx["linked_leetcode_students"],
+        user_ats_summary=ctx["user_ats_summary"],
+        user_mcq_summary=ctx["user_mcq_summary"],
+        my_academic_context=ctx["my_academic_context"],
     )
 
 
 @router.get("/qa/history", summary="Retrieve previously logged student & operator Q&A queries (privacy-scoped)")
 def get_qa_query_history(
     limit: int = Query(25, ge=1, le=100),
-    authorization: Optional[str] = Header(default=None),
     db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
 ):
-    from sqlalchemy import or_
-    from app.core.auth import decode_and_verify_token
-
-    caller_id = None
-    caller_role = "student"
-    if authorization and authorization.lower().startswith("bearer "):
-        try:
-            payload = decode_and_verify_token(authorization.split(" ", 1)[1].strip(), expected_type="access")
-            caller_role = str(payload.get("role") or "student")
-            sub = str(payload.get("sub") or "").strip()
-            if sub:
-                op = db.query(Operator).filter(or_(Operator.id == sub, Operator.username == sub)).first()
-                caller_id = op.id if op else None
-        except Exception:
-            pass
-
+    caller_role = (operator.role or "student").lower()
     q = db.query(ActionLog).filter(ActionLog.action == "query_database")
     if caller_role not in ("admin", "security_analyst", "faculty", "placement_officer"):
-        if not caller_id:
-            return {"total": 0, "items": []}
-        q = q.filter(ActionLog.requested_by_operator_id == caller_id)
+        q = q.filter(ActionLog.requested_by_operator_id == operator.id)
 
     total = q.count()
     rows = q.order_by(ActionLog.evaluation_timestamp.desc()).limit(limit).all()
