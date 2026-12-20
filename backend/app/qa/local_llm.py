@@ -304,6 +304,76 @@ class LocalLLMEngine:
             logger.warning("Local LLM generation error: %s", exc)
             return None
 
+    def stream_generate(
+        self,
+        question: str,
+        user_role: str = "student",
+        context_snippets: Optional[List[str]] = None,
+        history: Optional[List[Dict[str, str]]] = None,
+        user_name: Optional[str] = None,
+        max_new_tokens: int = 280,
+    ):
+        """Yield live token deltas from Ollama /api/chat (stream=True) or chunked fallback."""
+        messages = self._build_messages(
+            question,
+            user_role=user_role,
+            context_snippets=context_snippets,
+            history=history,
+            user_name=user_name,
+        )
+        ext_base, ext_model, ext_key = _external_cfg()
+        if ext_base and ext_model and _is_ollama_url(ext_base):
+            try:
+                url = f"{_ollama_native_root(ext_base)}/api/chat"
+                headers = {"Content-Type": "application/json"}
+                if ext_key:
+                    headers["Authorization"] = f"Bearer {ext_key}"
+                body = json.dumps({
+                    "model": ext_model,
+                    "messages": messages,
+                    "stream": True,
+                    "keep_alive": -1,
+                    "options": {
+                        "num_ctx": 2048,
+                        "num_predict": max(max_new_tokens, 280),
+                        "temperature": 0.55,
+                        "top_p": 0.9,
+                    },
+                }).encode("utf-8")
+                req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    for raw_line in resp:
+                        line = raw_line.decode("utf-8", "replace").strip()
+                        if not line:
+                            continue
+                        try:
+                            chunk = json.loads(line)
+                        except Exception:
+                            continue
+                        delta = (chunk.get("message") or {}).get("content") or ""
+                        if delta:
+                            yield delta
+                        if chunk.get("done"):
+                            return
+                return
+            except Exception as exc:
+                logger.warning("Ollama streaming failed, falling back: %s", exc)
+
+        # Fallback: non-streaming generation yielded in small chunks
+        full = self.generate(
+            question,
+            user_role=user_role,
+            context_snippets=context_snippets,
+            history=history,
+            user_name=user_name,
+            max_new_tokens=max_new_tokens,
+        )
+        if full:
+            words = full.split(" ")
+            for i in range(0, len(words), 3):
+                part = " ".join(words[i:i + 3])
+                yield (part if i == 0 else " " + part)
+
 
 _engine: Optional[LocalLLMEngine] = None
 

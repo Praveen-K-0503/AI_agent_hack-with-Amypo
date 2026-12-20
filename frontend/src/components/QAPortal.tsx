@@ -274,7 +274,7 @@ export interface QAPortalProps {
 }
 
 export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
-  const { operator } = useAuth();
+  const { operator, token } = useAuth();
   const accountKey = operator?.id || operator?.username || "anonymous";
   const storageKey = getStorageKey(accountKey);
   const displayName = (operator?.full_name || operator?.username || "").trim();
@@ -393,6 +393,77 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
     }
   }, [threads, storageKey]);
 
+  // Sync private server-side chat sessions for cross-device persistence
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    axios
+      .get<any[]>(getApiUrl("/api/v1/qa/sessions"), {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then((res) => {
+        if (cancelled || !Array.isArray(res.data) || res.data.length === 0) return;
+        setThreads((prev) => {
+          const byId = new Map<string, ChatThread>();
+          for (const t of prev) byId.set(t.id, t);
+          for (const s of res.data) {
+            if (!byId.has(s.id)) {
+              byId.set(s.id, {
+                id: s.id,
+                title: s.title || "Chat",
+                updatedAt: s.updated_at || new Date().toISOString(),
+                messages: [],
+              });
+            }
+          }
+          return Array.from(byId.values())
+            .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""))
+            .slice(0, 30);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token, storageKey]);
+
+  // Lazy-load messages when user switches to a server-synced session that has empty local messages
+  useEffect(() => {
+    if (!token || !activeThreadId || activeThreadId.startsWith("t-")) return;
+    const current = threads.find((t) => t.id === activeThreadId);
+    if (current && current.messages.length > 0) return;
+    let cancelled = false;
+    axios
+      .get(getApiUrl(`/api/v1/qa/sessions/${encodeURIComponent(activeThreadId)}`), {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then((res) => {
+        if (cancelled || !Array.isArray(res.data?.messages) || res.data.messages.length === 0) return;
+        const mapped: ChatMessage[] = res.data.messages.map((m: any) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          sources: m.sources || [],
+          confidence: m.confidence ?? undefined,
+          blocked: Boolean(m.blocked),
+          intent: m.intent || undefined,
+          latency_ms: m.latency_ms ?? undefined,
+          agent_trace: Array.isArray(m.agent_trace) ? m.agent_trace : undefined,
+          feedback: m.feedback || null,
+          timestamp: m.created_at
+            ? new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : "",
+        }));
+        setThreads((prev) =>
+          prev.map((t) => (t.id === activeThreadId ? { ...t, title: res.data.title || t.title, messages: mapped } : t))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token, activeThreadId]);
+
   // Ensure active thread always exists
   useEffect(() => {
     if (!threads.some((t) => t.id === activeThreadId) && threads.length > 0) {
@@ -469,6 +540,13 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   const handleDeleteThread = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     stopStreaming();
+    if (token && id && !id.startsWith("t-")) {
+      axios
+        .delete(getApiUrl(`/api/v1/qa/sessions/${encodeURIComponent(id)}`), {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        .catch(() => {});
+    }
     setThreads((prev) => {
       const next = prev.filter((t) => t.id !== id);
       if (next.length === 0) {
@@ -544,6 +622,127 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
             || m.agent_trace?.[0]?.detail
             || "",
         }));
+
+      // Prefer real-time SSE token streaming (TTFT < 0.5s on RTX 3050 + server-side persistence)
+      let streamedOk = false;
+      try {
+        const sseResp = await fetch(getApiUrl("/api/v1/qa/chat/stream"), {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            question: q,
+            user_id: currentUserId,
+            history: recentHistory,
+            session_id: threadId.startsWith("t-") ? null : threadId,
+          }),
+        });
+        if (sseResp.ok && sseResp.body) {
+          streamedOk = true;
+          const reader = sseResp.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = "";
+          const assistantMsgId = `a-${Date.now()}`;
+          let liveMeta: any = {};
+          let accText = "";
+          let createdMsg = false;
+
+          const upsertAssistant = (content: string, extra?: Partial<ChatMessage>) => {
+            const ansLow = content.toLowerCase();
+            const isBlk =
+              liveMeta.decision === "block" ||
+              Boolean(liveMeta.blocked) ||
+              ansLow.includes("blocked by amypo") ||
+              ansLow.includes("access restricted for your role");
+            if (!createdMsg) {
+              createdMsg = true;
+              const newMsg: ChatMessage = {
+                id: assistantMsgId,
+                role: "assistant",
+                content,
+                sources: liveMeta.sources || [],
+                confidence: liveMeta.confidence ?? 0,
+                blocked: isBlk,
+                intent: liveMeta.intent,
+                latency_ms: liveMeta.latency_ms,
+                agent_trace: Array.isArray(liveMeta.agent_trace) ? liveMeta.agent_trace : undefined,
+                feedback: null,
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                ...extra,
+              };
+              setThreads((prev) =>
+                prev.map((t) =>
+                  t.id === threadId || (liveMeta.session_id && t.id === liveMeta.session_id)
+                    ? { ...t, updatedAt: new Date().toISOString(), messages: [...t.messages, newMsg] }
+                    : t
+                )
+              );
+            } else {
+              setThreads((prev) =>
+                prev.map((t) =>
+                  t.id === threadId || (liveMeta.session_id && t.id === liveMeta.session_id)
+                    ? {
+                        ...t,
+                        messages: t.messages.map((m) =>
+                          m.id === assistantMsgId ? { ...m, content, blocked: isBlk, ...extra } : m
+                        ),
+                      }
+                    : t
+                )
+              );
+            }
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            const blocks = buf.split("\n\n");
+            buf = blocks.pop() || "";
+            for (const blk of blocks) {
+              let evName = "message";
+              let dataRaw = "";
+              for (const line of blk.split("\n")) {
+                if (line.startsWith("event:")) evName = line.slice(6).trim();
+                else if (line.startsWith("data:")) dataRaw += line.slice(5).trim();
+              }
+              if (!dataRaw) continue;
+              let evData: any;
+              try {
+                evData = JSON.parse(dataRaw);
+              } catch {
+                continue;
+              }
+              if (evName === "meta") {
+                liveMeta = evData;
+                if (evData.session_id && threadId.startsWith("t-")) {
+                  const realSid = evData.session_id;
+                  setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, id: realSid } : t)));
+                  setActiveThreadId(realSid);
+                }
+                upsertAssistant("");
+              } else if (evName === "token") {
+                accText += evData.delta || "";
+                upsertAssistant(accText);
+              } else if (evName === "done") {
+                upsertAssistant(evData.answer || accText, {
+                  latency_ms: evData.latency_ms,
+                });
+              }
+            }
+          }
+        }
+      } catch {
+        streamedOk = false;
+      }
+
+      if (streamedOk) {
+        return;
+      }
+
       try {
         const res = await axios.post(
           getApiUrl("/api/v1/qa/chat"),

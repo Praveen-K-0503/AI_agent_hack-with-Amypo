@@ -23,6 +23,7 @@ class AskRequest(BaseModel):
     question: str = Field(..., description="Natural language question from student or staff")
     user_id: Optional[str] = Field(None, description="Optional user or agent identifier")
     history: Optional[List[dict]] = Field(default=None, description="Optional recent chat turns for multi-turn memory")
+    session_id: Optional[str] = Field(default=None, description="Optional server-side ChatSession ID for persistence")
 
 class SourceItem(BaseModel):
     record_id: str = Field(..., description="Unique identifier of the cited source record")
@@ -948,6 +949,422 @@ def _load_system_health_snapshot(db: Session) -> dict:
         "llm": get_local_llm().status,
         "semantic_cache": qa_semantic_cache.stats,
     }
+
+
+def _get_or_create_chat_session(db: Session, operator: Operator, session_id: Optional[str], first_question: str):
+    from datetime import datetime
+    from app.models import ChatSession
+    tid = operator.tenant_id or "amypo-default"
+    if session_id:
+        sess = (
+            db.query(ChatSession)
+            .filter(ChatSession.id == session_id, ChatSession.operator_id == operator.id)
+            .first()
+        )
+        if sess:
+            return sess
+    title = (first_question or "New chat").strip()
+    if len(title) > 48:
+        title = title[:48] + "…"
+    sess = ChatSession(tenant_id=tid, operator_id=operator.id, title=title or "New chat")
+    db.add(sess)
+    db.commit()
+    db.refresh(sess)
+    return sess
+
+
+def _persist_chat_turn(
+    db: Session,
+    sess,
+    user_question: str,
+    assistant_result: dict,
+    ttft_ms: Optional[int] = None,
+) -> Optional[str]:
+    from datetime import datetime
+    from app.models import ChatMessage
+    from app.qa.reranker import build_rolling_summary, verify_faithfulness
+
+    try:
+        ans = str(assistant_result.get("answer") or "")
+        sources = assistant_result.get("sources") or []
+        faith = verify_faithfulness(ans, sources)
+        assistant_result["faithfulness"] = faith
+
+        db.add(ChatMessage(session_id=sess.id, role="user", content=user_question))
+        a_msg = ChatMessage(
+            session_id=sess.id,
+            role="assistant",
+            content=ans,
+            intent=assistant_result.get("intent"),
+            confidence=str(assistant_result.get("confidence", "")),
+            blocked=bool(assistant_result.get("decision") == "block"),
+            sources_json=sources,
+            agent_trace_json=assistant_result.get("agent_trace") or [],
+            latency_ms=int(round(float(assistant_result.get("latency_ms") or 0))),
+            ttft_ms=ttft_ms,
+            faithfulness_score=(str(faith["score"]) if faith.get("score") is not None else None),
+        )
+        db.add(a_msg)
+        if (sess.title or "New chat") == "New chat" and user_question.strip():
+            sess.title = user_question.strip()[:48] + ("…" if len(user_question.strip()) > 48 else "")
+        sess.updated_at = datetime.utcnow()
+
+        # Maintain rolling summary for older messages beyond 10 turns
+        all_msgs = (
+            db.query(ChatMessage)
+            .filter(ChatMessage.session_id == sess.id)
+            .order_by(ChatMessage.created_at.asc())
+            .all()
+        )
+        if len(all_msgs) > 12:
+            older = [{"role": m.role, "content": m.content} for m in all_msgs[:-10]]
+            sess.summary = build_rolling_summary(sess.summary, older)
+
+        db.commit()
+        return a_msg.id
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Failed to persist chat turn: %s", exc)
+        return None
+
+
+@router.get("/qa/sessions", summary="List caller's private server-side chat sessions")
+def list_chat_sessions(
+    limit: int = Query(30, ge=1, le=100),
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
+    from app.models import ChatMessage, ChatSession
+    rows = (
+        db.query(ChatSession)
+        .filter(ChatSession.operator_id == operator.id)
+        .order_by(ChatSession.updated_at.desc())
+        .limit(limit)
+        .all()
+    )
+    out = []
+    for s in rows:
+        cnt = db.query(ChatMessage).filter(ChatMessage.session_id == s.id).count()
+        out.append({
+            "id": s.id,
+            "title": s.title,
+            "summary": s.summary,
+            "message_count": cnt,
+            "updated_at": s.updated_at.isoformat() if s.updated_at else None,
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+        })
+    return out
+
+
+class SessionCreateRequest(BaseModel):
+    title: Optional[str] = Field(default="New chat", max_length=160)
+
+
+@router.post("/qa/sessions", status_code=201, summary="Create a new private server-side chat session")
+def create_chat_session(
+    body: SessionCreateRequest,
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
+    from app.models import ChatSession
+    sess = ChatSession(
+        tenant_id=operator.tenant_id or "amypo-default",
+        operator_id=operator.id,
+        title=(body.title or "New chat").strip()[:160],
+    )
+    db.add(sess)
+    db.commit()
+    db.refresh(sess)
+    return {
+        "id": sess.id,
+        "title": sess.title,
+        "summary": sess.summary,
+        "message_count": 0,
+        "updated_at": sess.updated_at.isoformat() if sess.updated_at else None,
+        "messages": [],
+    }
+
+
+@router.get("/qa/sessions/{session_id}", summary="Load full history of a private chat session")
+def get_chat_session(
+    session_id: str,
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
+    from app.models import ChatMessage, ChatSession
+    sess = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+    if sess.operator_id != operator.id and operator.role != "admin":
+        raise HTTPException(status_code=403, detail="Access denied to another user's private chat session.")
+    msgs = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.session_id == sess.id)
+        .order_by(ChatMessage.created_at.asc())
+        .all()
+    )
+    return {
+        "id": sess.id,
+        "title": sess.title,
+        "summary": sess.summary,
+        "updated_at": sess.updated_at.isoformat() if sess.updated_at else None,
+        "messages": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "content": m.content,
+                "intent": m.intent,
+                "confidence": float(m.confidence) if m.confidence not in (None, "") else None,
+                "blocked": bool(m.blocked),
+                "sources": m.sources_json or [],
+                "agent_trace": m.agent_trace_json or [],
+                "latency_ms": m.latency_ms,
+                "ttft_ms": m.ttft_ms,
+                "faithfulness_score": float(m.faithfulness_score) if m.faithfulness_score not in (None, "") else None,
+                "feedback": m.feedback,
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in msgs
+        ],
+    }
+
+
+@router.delete("/qa/sessions/{session_id}", summary="Delete a private chat session")
+def delete_chat_session(
+    session_id: str,
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
+    from app.models import ChatSession
+    sess = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+    if sess.operator_id != operator.id and operator.role != "admin":
+        raise HTTPException(status_code=403, detail="Cannot delete another user's private chat session.")
+    db.delete(sess)
+    db.commit()
+    return {"status": "deleted", "id": session_id}
+
+
+@router.post("/qa/chat/stream", summary="Real-time SSE token-streaming 9-agent RAG + GPU Ollama chat")
+def multi_agent_chat_stream(
+    body: AskRequest,
+    db: Session = Depends(get_db),
+    operator: Operator = Depends(require_permission("qa:ask")),
+):
+    import json as _json
+    import time as _time
+    from fastapi.responses import StreamingResponse
+    from app.qa.local_llm import get_local_llm
+    from app.qa.orchestrator import get_orchestrator
+    from app.qa.reranker import verify_faithfulness
+    from app.qa.semantic_cache import qa_semantic_cache
+
+    tid = operator.tenant_id or "amypo-default"
+    role = (operator.role or "student").lower()
+    question = (body.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+
+    sess = _get_or_create_chat_session(db, operator, body.session_id, question)
+    # Capture scalar values before returning StreamingResponse (FastAPI closes Depends(get_db) first)
+    op_id = operator.id
+    sess_id = sess.id
+    sess_summary = sess.summary
+    has_prior_history = bool(body.history)
+    clean_history = [
+        {
+            "role": str(t.get("role", "")),
+            "content": str(t.get("content", ""))[:1200],
+            "intent": str(t.get("intent", ""))[:60],
+            "blocked": bool(t.get("blocked", False)),
+            "trace_detail": str(t.get("trace_detail", ""))[:300],
+        }
+        for t in (body.history or [])[-10:]
+        if isinstance(t, dict) and str(t.get("role", "")).lower() in ("user", "assistant")
+    ]
+    if sess_summary:
+        clean_history = [{"role": "assistant", "content": f"Thread summary: {sess_summary}", "intent": "summary"}] + clean_history
+
+    def _sse(event: str, payload: dict) -> str:
+        return f"event: {event}\ndata: {_json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    def _gen():
+        from app.core.database import SessionLocal
+        from app.models import ChatSession
+        stream_db = SessionLocal()
+        try:
+            op_obj = stream_db.query(Operator).filter(Operator.id == op_id).first()
+            sess_obj = stream_db.query(ChatSession).filter(ChatSession.id == sess_id).first()
+            if not op_obj or not sess_obj:
+                yield _sse("error", {"detail": "Session unavailable."})
+                return
+
+            t0 = _time.perf_counter()
+            ttft_ms = None
+            full_answer = ""
+
+            # Fast-path: check safe semantic cache on first-turn standalone questions
+            if not has_prior_history:
+                cached = qa_semantic_cache.get(tid, role, question)
+                if cached:
+                    full_answer = str(cached.get("answer") or "")
+                    meta = {
+                        "session_id": sess_id,
+                        "intent": cached.get("intent"),
+                        "sources": cached.get("sources") or [],
+                        "confidence": cached.get("confidence", 1.0),
+                        "decision": cached.get("decision", "allow"),
+                        "blocked": cached.get("decision") == "block",
+                        "agent_trace": cached.get("agent_trace") or [],
+                        "cache_hit": True,
+                    }
+                    yield _sse("meta", meta)
+                    ttft_ms = int(round((_time.perf_counter() - t0) * 1000))
+                    yield _sse("token", {"delta": full_answer})
+                    total_ms = round((_time.perf_counter() - t0) * 1000, 1)
+                    msg_id = _persist_chat_turn(stream_db, sess_obj, question, {**cached, "latency_ms": total_ms}, ttft_ms=ttft_ms)
+                    yield _sse("done", {"message_id": msg_id, "session_id": sess_id, "latency_ms": total_ms, "ttft_ms": ttft_ms, "answer": full_answer})
+                    return
+
+            # Run full SafetyGuard + ABAC + Diagnostics + Entity Memory + Hybrid RAG orchestration
+            ctx = _load_qa_runtime_context(stream_db, op_obj)
+            sys_health = _load_system_health_snapshot(stream_db) if role in ("admin", "security_analyst") else None
+            orch = get_orchestrator()
+
+            # Pre-check safety first (fast <50ms)
+            safe, risk_level, safety_reason = orch.safety_gate(question)
+            if not safe:
+                res = orch.run(
+                    question, db_chunks=ctx["db_chunks"], top_k=3, user_role=role,
+                    students_data=ctx["students_data"], companies_data=ctx["companies_data"],
+                    strict_grounding=False, user_id=ctx["user_id"], user_name=ctx["user_name"],
+                    user_department=ctx["user_department"], faculty_data=ctx["faculty_data"],
+                    courses_data=ctx["courses_data"], history=clean_history, system_health=sys_health,
+                )
+                full_answer = res["answer"]
+                yield _sse("meta", {"session_id": sess_id, "intent": res.get("intent"), "sources": [], "confidence": 0.0, "decision": "block", "blocked": True, "agent_trace": res.get("agent_trace") or []})
+                ttft_ms = int(round((_time.perf_counter() - t0) * 1000))
+                yield _sse("token", {"delta": full_answer})
+                msg_id = _persist_chat_turn(stream_db, sess_obj, question, res, ttft_ms=ttft_ms)
+                yield _sse("done", {"message_id": msg_id, "session_id": sess_id, "latency_ms": res.get("latency_ms", ttft_ms), "ttft_ms": ttft_ms, "answer": full_answer})
+                return
+
+            llm = get_local_llm()
+            from app.qa.context_memory import (
+                extract_conversation_state,
+                extract_thread_entities,
+                is_block_explain_question,
+                is_followup_question,
+                resolve_entity_followup,
+            )
+            conv_state = extract_conversation_state(clean_history)
+            ents = extract_thread_entities(clean_history, companies=ctx["companies_data"], students=ctx["students_data"], courses=ctx["courses_data"]) if clean_history else {}
+            ent_hit = resolve_entity_followup(question, role, ents, ctx["companies_data"], ctx["students_data"], ctx["courses_data"]) if ents else None
+            is_special_structured = (
+                ent_hit is not None
+                or is_block_explain_question(question, conv_state)
+                or (conv_state.get("is_diag_context") and is_followup_question(question, conv_state))
+            )
+
+            # Quick Hybrid RAG score check: if open-ended and LLM is loaded -> STREAM LIVE from RTX 3050!
+            if not is_special_structured:
+                hits = orch.retrieve(question, db_chunks=ctx["db_chunks"], top_k=3, user_role=role)
+                top_score = hits[0][1] if hits else 0.0
+                q_low = question.lower()
+                looks_structured = any(k in q_low for k in (
+                    "my marks", "my attendance", "my skills", "my class", "my gpa", "my cgpa",
+                    "who am i", "faculty", "schedule", "timetable", "leetcode", "company", "companies",
+                    "recruiter", "all students", "topper", "best student", "technical issue", "system issue",
+                    "system status", "system health", "brief me", "campus readiness", "joke", "minimum attendance",
+                    "grading", "condonation", "course catalog", "list courses", "hi", "hello", "hey", "thanks", "bye",
+                ))
+                if top_score < 0.36 and not looks_structured and llm.is_loaded:
+                    trace = [
+                        {"agent": "SafetyGuardAgent", "status": "allow", "detail": safety_reason},
+                        {"agent": "LocalGenAIAgent", "status": "streaming", "detail": f"Streaming live tokens from {llm.active_backend}."},
+                    ]
+                    yield _sse("meta", {
+                        "session_id": sess_id,
+                        "intent": "general_ai",
+                        "sources": [],
+                        "confidence": 0.75,
+                        "decision": "allow",
+                        "blocked": False,
+                        "agent_trace": trace,
+                        "streaming": True,
+                    })
+                    chunks = []
+                    for delta in llm.stream_generate(
+                        question,
+                        user_role=role,
+                        history=clean_history,
+                        user_name=ctx["user_name"],
+                    ):
+                        if ttft_ms is None:
+                            ttft_ms = int(round((_time.perf_counter() - t0) * 1000))
+                        chunks.append(delta)
+                        yield _sse("token", {"delta": delta})
+                    full_answer = "".join(chunks).strip()
+                    total_ms = round((_time.perf_counter() - t0) * 1000, 1)
+                    msg_id = _persist_chat_turn(
+                        stream_db, sess_obj, question,
+                        {"answer": full_answer, "sources": [], "confidence": 0.75, "intent": "general_ai", "decision": "allow", "agent_trace": trace, "latency_ms": total_ms},
+                        ttft_ms=ttft_ms,
+                    )
+                    yield _sse("done", {"message_id": msg_id, "session_id": sess_id, "latency_ms": total_ms, "ttft_ms": ttft_ms, "answer": full_answer})
+                    return
+
+            # Structured / RAG / Diagnostics / RBAC / Entity Memory path (fast deterministic response)
+            res = orch.run(
+                question,
+                db_chunks=ctx["db_chunks"],
+                top_k=3,
+                user_role=ctx["user_role"],
+                students_data=ctx["students_data"],
+                companies_data=ctx["companies_data"],
+                strict_grounding=False,
+                user_id=ctx["user_id"],
+                user_name=ctx["user_name"],
+                user_department=ctx["user_department"],
+                faculty_data=ctx["faculty_data"],
+                courses_data=ctx["courses_data"],
+                user_leetcode_username=ctx["user_leetcode_username"],
+                linked_leetcode_students=ctx["linked_leetcode_students"],
+                user_ats_summary=ctx["user_ats_summary"],
+                user_mcq_summary=ctx["user_mcq_summary"],
+                my_academic_context=ctx["my_academic_context"],
+                history=clean_history,
+                system_health=sys_health,
+            )
+            if not has_prior_history:
+                qa_semantic_cache.set(tid, role, question, res)
+            faith = verify_faithfulness(res.get("answer", ""), res.get("sources") or [])
+            res["faithfulness"] = faith
+            full_answer = str(res.get("answer") or "")
+            yield _sse("meta", {
+                "session_id": sess_id,
+                "intent": res.get("intent"),
+                "sources": res.get("sources") or [],
+                "confidence": res.get("confidence", 0.0),
+                "decision": res.get("decision", "allow"),
+                "blocked": res.get("decision") == "block",
+                "agent_trace": res.get("agent_trace") or [],
+                "faithfulness": faith,
+            })
+            ttft_ms = int(round((_time.perf_counter() - t0) * 1000))
+            yield _sse("token", {"delta": full_answer})
+            total_ms = round((_time.perf_counter() - t0) * 1000, 1)
+            msg_id = _persist_chat_turn(stream_db, sess_obj, question, {**res, "latency_ms": total_ms}, ttft_ms=ttft_ms)
+            yield _sse("done", {"message_id": msg_id, "session_id": sess_id, "latency_ms": total_ms, "ttft_ms": ttft_ms, "answer": full_answer, "faithfulness": faith})
+        finally:
+            stream_db.close()
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/qa/chat", summary="Run the role- & class-scoped 9-agent Hybrid RAG + Generative LLM pipeline")

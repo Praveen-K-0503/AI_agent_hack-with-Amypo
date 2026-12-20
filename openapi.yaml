@@ -1388,12 +1388,145 @@ paths:
           content:
             application/json:
               schema: {}
+  /api/v1/qa/sessions:
+    get:
+      tags:
+      - Question Answering & Placement
+      summary: List caller's private server-side chat sessions
+      operationId: list_chat_sessions_api_v1_qa_sessions_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 30
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Question Answering & Placement
+      summary: Create a new private server-side chat session
+      operationId: create_chat_session_api_v1_qa_sessions_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreateRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qa/sessions/{session_id}:
+    get:
+      tags:
+      - Question Answering & Placement
+      summary: Load full history of a private chat session
+      operationId: get_chat_session_api_v1_qa_sessions__session_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - Question Answering & Placement
+      summary: Delete a private chat session
+      operationId: delete_chat_session_api_v1_qa_sessions__session_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/qa/chat/stream:
+    post:
+      tags:
+      - Question Answering & Placement
+      summary: Real-time SSE token-streaming 9-agent RAG + GPU Ollama chat
+      operationId: multi_agent_chat_stream_api_v1_qa_chat_stream_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - OAuth2PasswordBearer: []
   /api/v1/qa/chat:
     post:
       tags:
       - Question Answering & Placement
-      summary: Run the role- & class-scoped 9-agent Hybrid RAG pipeline with full
-        agent trace
+      summary: Run the role- & class-scoped 9-agent Hybrid RAG + Generative LLM pipeline
       operationId: multi_agent_chat_api_v1_qa_chat_post
       requestBody:
         content:
@@ -3487,6 +3620,21 @@ components:
           - type: 'null'
           title: User Id
           description: Optional user or agent identifier
+        history:
+          anyOf:
+          - items:
+              additionalProperties: true
+              type: object
+            type: array
+          - type: 'null'
+          title: History
+          description: Optional recent chat turns for multi-turn memory
+        session_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Session Id
+          description: Optional server-side ChatSession ID for persistence
       type: object
       required:
       - question
@@ -4610,6 +4758,17 @@ components:
       required:
       - status
       title: RoadmapItemUpdate
+    SessionCreateRequest:
+      properties:
+        title:
+          anyOf:
+          - type: string
+            maxLength: 160
+          - type: 'null'
+          title: Title
+          default: New chat
+      type: object
+      title: SessionCreateRequest
     SkillCreateRequest:
       properties:
         skill_name:

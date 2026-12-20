@@ -40,6 +40,47 @@ class QAFeedback(Base):
     )
 
 
+class ChatSession(Base):
+    """Server-side persistent chat thread strictly scoped to (tenant_id, operator_id)."""
+    __tablename__ = "chat_sessions"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id = Column(String(64), nullable=False, index=True, default="amypo-default")
+    operator_id = Column(String, ForeignKey("operators.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(160), nullable=False, default="New chat")
+    summary = Column(String, nullable=True)  # rolling memory summary beyond 10-turn window
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, index=True)
+
+    messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan", order_by="ChatMessage.created_at")
+
+
+class ChatMessage(Base):
+    """Individual persisted message inside a private ChatSession."""
+    __tablename__ = "chat_messages"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    session_id = Column(String, ForeignKey("chat_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(16), nullable=False)  # "user" | "assistant"
+    content = Column(String, nullable=False)
+    intent = Column(String(60), nullable=True)
+    confidence = Column(String(16), nullable=True)
+    blocked = Column(Boolean, default=False, nullable=False)
+    sources_json = Column(JSON, nullable=True)
+    agent_trace_json = Column(JSON, nullable=True)
+    latency_ms = Column(Integer, nullable=True)
+    ttft_ms = Column(Integer, nullable=True)
+    faithfulness_score = Column(String(16), nullable=True)
+    feedback = Column(String(8), nullable=True)  # "up" | "down" | None
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    session = relationship("ChatSession", back_populates="messages")
+
+    __table_args__ = (
+        CheckConstraint("role IN ('user', 'assistant')", name="ck_chat_messages_role"),
+    )
+
+
 class Agent(Base):
     __tablename__ = "agents"
 
