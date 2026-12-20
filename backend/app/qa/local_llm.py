@@ -25,9 +25,22 @@ from typing import Dict, List, Optional
 logger = logging.getLogger("aura.qa.local_llm")
 
 DEFAULT_MODEL_ID = os.environ.get("AMYPO_LOCAL_LLM", "Qwen/Qwen2.5-0.5B-Instruct")
-EXTERNAL_BASE_URL = os.environ.get("AMYPO_LLM_BASE_URL", "").strip().rstrip("/")
-EXTERNAL_MODEL = os.environ.get("AMYPO_LLM_MODEL", "").strip()
-EXTERNAL_API_KEY = os.environ.get("AMYPO_LLM_API_KEY", "").strip()
+
+
+def _external_cfg() -> tuple[str, str, str]:
+    """Read optional Ollama/vLLM config from os.environ OR Pydantic settings (.env)."""
+    try:
+        from app.core.config import settings
+        base = (os.environ.get("AMYPO_LLM_BASE_URL") or settings.AMYPO_LLM_BASE_URL or "").strip().rstrip("/")
+        model = (os.environ.get("AMYPO_LLM_MODEL") or settings.AMYPO_LLM_MODEL or "").strip()
+        key = (os.environ.get("AMYPO_LLM_API_KEY") or settings.AMYPO_LLM_API_KEY or "").strip()
+        return base, model, key
+    except Exception:
+        return (
+            os.environ.get("AMYPO_LLM_BASE_URL", "").strip().rstrip("/"),
+            os.environ.get("AMYPO_LLM_MODEL", "").strip(),
+            os.environ.get("AMYPO_LLM_API_KEY", "").strip(),
+        )
 
 
 class LocalLLMEngine:
@@ -43,31 +56,35 @@ class LocalLLMEngine:
 
     @property
     def is_loaded(self) -> bool:
-        return bool(EXTERNAL_BASE_URL and EXTERNAL_MODEL) or (
+        ext_base, ext_model, _ = _external_cfg()
+        return bool(ext_base and ext_model) or (
             self._model is not None and self._tokenizer is not None
         )
 
     @property
     def active_backend(self) -> str:
-        if EXTERNAL_BASE_URL and EXTERNAL_MODEL:
-            return f"external:{EXTERNAL_MODEL}"
+        ext_base, ext_model, _ = _external_cfg()
+        if ext_base and ext_model:
+            return f"external:{ext_model}"
         return self.model_id
 
     @property
     def status(self) -> Dict[str, Optional[str]]:
+        ext_base, ext_model, _ = _external_cfg()
         return {
             "model_id": self.active_backend,
             "loaded": str(self.is_loaded).lower(),
             "loading": str(self._loading).lower(),
-            "device": "external" if (EXTERNAL_BASE_URL and EXTERNAL_MODEL) else self._device,
+            "device": "external" if (ext_base and ext_model) else self._device,
             "error": self._load_error,
         }
 
     def warmup_in_background(self) -> None:
         """Load cached local weights asynchronously right after server startup."""
+        ext_base, ext_model, _ = _external_cfg()
         if self.is_loaded or self._loading or self._failed:
             return
-        if EXTERNAL_BASE_URL and EXTERNAL_MODEL:
+        if ext_base and ext_model:
             return
 
         def _worker():
@@ -148,19 +165,20 @@ class LocalLLMEngine:
         return messages
 
     def _generate_external(self, messages: List[Dict[str, str]], max_new_tokens: int) -> Optional[str]:
+        ext_base, ext_model, ext_key = _external_cfg()
         try:
-            url = f"{EXTERNAL_BASE_URL}/chat/completions"
+            url = f"{ext_base}/chat/completions"
             headers = {"Content-Type": "application/json"}
-            if EXTERNAL_API_KEY:
-                headers["Authorization"] = f"Bearer {EXTERNAL_API_KEY}"
+            if ext_key:
+                headers["Authorization"] = f"Bearer {ext_key}"
             body = json.dumps({
-                "model": EXTERNAL_MODEL,
+                "model": ext_model,
                 "messages": messages,
                 "temperature": 0.6,
                 "max_tokens": max_new_tokens,
             }).encode("utf-8")
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=45) as resp:
                 data = json.loads(resp.read().decode("utf-8", "replace"))
             txt = data["choices"][0]["message"]["content"].strip()
             return txt or None
@@ -188,7 +206,8 @@ class LocalLLMEngine:
         )
 
         # 1. Prefer external Ollama / vLLM / GPU server if configured
-        if EXTERNAL_BASE_URL and EXTERNAL_MODEL:
+        ext_base, ext_model, _ = _external_cfg()
+        if ext_base and ext_model:
             ext = self._generate_external(messages, max_new_tokens)
             if ext:
                 return ext

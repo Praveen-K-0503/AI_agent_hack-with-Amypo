@@ -92,6 +92,11 @@ class Settings(BaseSettings):
     ALERT_COOLDOWN_SECONDS: int = 60
     APP_PUBLIC_URL: str = "http://localhost:5173"
 
+    # ── Optional GPU / Ollama OpenAI-Compatible Local LLM ─────────────────────
+    AMYPO_LLM_BASE_URL: str = ""
+    AMYPO_LLM_MODEL: str = ""
+    AMYPO_LLM_API_KEY: str = ""
+
     class Config:
         env_file = ".env"
         extra = "ignore"
