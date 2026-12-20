@@ -1,25 +1,69 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
   ArrowRight,
-  ShieldCheck,
   MessageSquare,
   GraduationCap,
   Lock,
   FileCheck2,
   Layers,
-  CheckCircle2,
+  ShieldCheck,
 } from "lucide-react";
 import { AuraLogo } from "./AuraLogo";
 import { Reveal } from "./Reveal";
-import { MonumentCanvas } from "./LandingPage";
+import { CHAPTERS, MonumentCanvas } from "./LandingPage";
 
 interface WelcomePageProps {
   onOpenAuth: (mode: "login" | "register") => void;
 }
 
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
 export function WelcomePage({ onOpenAuth }: WelcomePageProps) {
-  const heroProgressRef = useRef(0.35);
-  const heroMouseRef = useRef({ x: 0, y: 0 });
+  const storyRef = useRef<HTMLDivElement | null>(null);
+  const progressRef = useRef(0);
+  const mouseRef = useRef({ x: 0, y: 0 });
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [scrollPct, setScrollPct] = useState(0);
+  const [parallax, setParallax] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const update = () => {
+      const el = storyRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const total = Math.max(1, el.offsetHeight - window.innerHeight);
+      const scrolled = clamp(-rect.top / total, 0, 1);
+      progressRef.current = scrolled;
+      setScrollPct(scrolled);
+      setActiveIdx(Math.min(CHAPTERS.length - 1, Math.floor(scrolled * CHAPTERS.length)));
+    };
+    const onMove = (e: MouseEvent) => {
+      const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+      const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+      mouseRef.current = { x: nx, y: ny };
+      setParallax({ x: nx, y: ny });
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update, { passive: true });
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("mousemove", onMove);
+    };
+  }, []);
+
+  const jumpToChapter = (idx: number) => {
+    const el = storyRef.current;
+    if (!el) return;
+    const total = Math.max(1, el.offsetHeight - window.innerHeight);
+    const target = el.offsetTop + (idx / Math.max(1, CHAPTERS.length - 1)) * total * 0.96;
+    window.scrollTo({ top: target, behavior: "smooth" });
+  };
+
+  const chapter = CHAPTERS[activeIdx];
   return (
     <div
       className="min-h-screen flex flex-col"
@@ -66,111 +110,131 @@ export function WelcomePage({ onOpenAuth }: WelcomePageProps) {
         </div>
       </header>
 
-      {/* ── SPLIT EDITORIAL HERO ────────────────────────────────────────── */}
-      <section className="relative w-full overflow-hidden bg-grid-pattern" style={{ borderBottom: "1px solid var(--border)" }}>
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-16 lg:py-24 grid lg:grid-cols-12 gap-12 items-center">
-          {/* Left copy */}
-          <div className="lg:col-span-6 space-y-6 animate-fade-in-up">
-            <div
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11.5px] font-semibold tracking-[0.06em] uppercase bg-white"
-              style={{ border: "1px solid var(--border)", color: "#0F6B5B" }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0F6B5B]" />
-              <span>Private Campus Intelligence</span>
+      {/* ── INTERACTIVE 3D SCROLL MONUMENT ─────────────────────────────── */}
+      <section ref={storyRef} className="relative h-[320vh] w-full">
+        <div
+          className="sticky top-[64px] h-[calc(100vh-64px)] w-full overflow-hidden flex items-center bg-grid-pattern"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
+          <div className="absolute inset-0">
+            <MonumentCanvas progressRef={progressRef} mouseRef={mouseRef} />
+          </div>
+
+          {/* Crisp Porcelain Left Scrim */}
+          <div
+            className="absolute inset-y-0 left-0 w-full lg:w-[56%] pointer-events-none"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(244,241,234,0.97) 0%, rgba(244,241,234,0.84) 56%, rgba(244,241,234,0) 100%)",
+            }}
+          />
+
+          {/* Floating Glassmorphic 3D Telemetry Chips (Desktop) */}
+          <div
+            className="hidden lg:flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/85 backdrop-blur-md shadow-lg mono text-[11px] font-semibold text-[#122620] pointer-events-none absolute right-[13%] top-[22%]"
+            style={{
+              border: "1px solid #DDD6C8",
+              transform: `translate(${-parallax.x * 16}px, ${-parallax.y * 12}px)`,
+              transition: "transform 180ms ease-out",
+            }}
+          >
+            <span className="w-2 h-2 rounded-full bg-[#0F6B5B]" />
+            <span>{chapter.chipA}</span>
+          </div>
+
+          <div
+            className="hidden lg:flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/85 backdrop-blur-md shadow-lg mono text-[11px] font-semibold text-[#122620] pointer-events-none absolute right-[8%] bottom-[24%]"
+            style={{
+              border: "1px solid #DDD6C8",
+              transform: `translate(${parallax.x * 18}px, ${parallax.y * 14}px)`,
+              transition: "transform 180ms ease-out",
+            }}
+          >
+            <span className="w-2 h-2 rounded-full bg-[#B4690E]" />
+            <span>{chapter.chipB}</span>
+          </div>
+
+          <div className="relative z-10 max-w-7xl mx-auto w-full px-6 lg:px-10 py-10 flex flex-col justify-between h-full">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 text-[12px] font-bold tracking-[0.12em] uppercase" style={{ color: "var(--text-muted)" }}>
+                <span className="mono text-[#0F6B5B]">{chapter.num}</span>
+                <span className="w-8 h-px bg-[#C9C4BA]" />
+                <span>{chapter.eyebrow}</span>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-1.5">
+                {CHAPTERS.map((c, idx) => (
+                  <button
+                    key={c.num}
+                    onClick={() => jumpToChapter(idx)}
+                    aria-label={`Jump to chapter ${c.num}: ${c.eyebrow}`}
+                    className="h-1.5 rounded-full transition-all duration-300 hover:opacity-80"
+                    style={{
+                      width: idx === activeIdx ? "34px" : "10px",
+                      background: idx === activeIdx ? "#0F6B5B" : "#CFC7B8",
+                    }}
+                  />
+                ))}
+              </div>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-semibold leading-[1.05] tracking-[-0.032em] text-[#122620]">
-              Guidance you can cite. Control you can trust.
-            </h1>
-
-            <p
-              className="text-[16.5px] leading-[1.68] max-w-xl"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              One calm workspace where students and staff get verified academic and
-              placement answers, while every automated action stays governed,
-              reviewable, and inside your own network.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <button
-                onClick={() => onOpenAuth("register")}
-                className="btn-primary px-6 py-3 text-[14px]"
+            <div className="max-w-xl my-auto">
+              <h1
+                key={chapter.num}
+                className="text-4xl sm:text-5xl lg:text-[58px] font-semibold leading-[1.04] tracking-[-0.034em] text-[#122620] animate-fade-in-up"
               >
-                <span>Get started</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <a
-                href="#how-it-works"
-                className="btn-ghost px-6 py-3 text-[14px]"
+                {chapter.title}
+              </h1>
+              <p
+                key={`${chapter.num}-b`}
+                className="mt-5 text-[16px] leading-[1.68] animate-fade-in"
+                style={{ color: "var(--text-secondary)" }}
               >
-                <span>See how it works</span>
-              </a>
+                {chapter.body}
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <button onClick={() => onOpenAuth("register")} className="btn-primary">
+                  <span>Get started</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <a href="#how-it-works" className="btn-ghost">
+                  <span>See how it works</span>
+                </a>
+              </div>
             </div>
 
-            <div
-              className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-5 text-[12.5px] font-medium"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#0F6B5B]" />
-                On-premise deployment
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#0F6B5B]" />
-                Source-backed answers
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#0F6B5B]" />
-                Role-based oversight
-              </span>
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div className="text-2xl sm:text-3xl font-bold tracking-tight text-[#122620]">
+                  {chapter.metric}
+                </div>
+                <div className="text-[12.5px] font-medium mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  {chapter.metricLabel}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-[12.5px] font-medium" style={{ color: "var(--text-muted)" }}>
+                {scrollPct < 0.92 ? (
+                  <>
+                    <span>Scroll &amp; tilt 3D view</span>
+                    <ArrowDown className="w-3.5 h-3.5 animate-bounce text-[#0F6B5B]" />
+                  </>
+                ) : (
+                  <span className="text-[#0F6B5B] font-semibold">Explore capabilities below</span>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Right interactive 3D architectural sculpture */}
-          <div className="lg:col-span-6 relative animate-fade-in">
+          <div className="hidden md:block absolute right-6 top-1/2 -translate-y-1/2 w-[3px] h-32 rounded-full bg-[#DDD8CF] overflow-hidden">
             <div
-              className="rounded-2xl overflow-hidden shadow-2xl bg-grid-pattern relative aspect-[4/3]"
+              className="w-full rounded-full transition-all duration-75"
               style={{
-                background: "var(--bg-base)",
-                border: "1px solid var(--border)",
-                boxShadow: "0 28px 60px -24px rgba(18,38,32,0.22)",
+                height: `${Math.max(8, scrollPct * 100)}%`,
+                background: "linear-gradient(180deg, #0F6B5B 0%, #B4690E 100%)",
               }}
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
-                const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-                heroMouseRef.current = { x: nx, y: ny };
-                heroProgressRef.current = Math.min(1, Math.max(0, 0.25 + (nx + 1) * 0.25));
-              }}
-              onMouseLeave={() => {
-                heroMouseRef.current = { x: 0, y: 0 };
-                heroProgressRef.current = 0.35;
-              }}
-            >
-              <MonumentCanvas progressRef={heroProgressRef} mouseRef={heroMouseRef} />
-            </div>
-
-            {/* Subtle floating accent chip */}
-            <div
-              className="hidden sm:flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white shadow-lg absolute -bottom-5 -left-5 animate-float-slow"
-              style={{ border: "1px solid var(--border)" }}
-            >
-              <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center"
-                style={{ background: "#E3F2EE", color: "#0F6B5B" }}
-              >
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-[12px] font-semibold text-[#122620]">
-                  Every request verified
-                </div>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  Before reaching campus records
-                </div>
-              </div>
-            </div>
+            />
           </div>
         </div>
       </section>

@@ -34,7 +34,7 @@ interface Chapter {
   chipB: string;
 }
 
-const CHAPTERS: Chapter[] = [
+export const CHAPTERS: Chapter[] = [
   {
     num: "01",
     eyebrow: "Unified Campus Gateway",
