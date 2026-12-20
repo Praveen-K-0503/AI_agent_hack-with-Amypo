@@ -12,6 +12,11 @@ import {
   ChevronDown,
   AlertTriangle,
   ShieldCheck,
+  Download,
+  Pause,
+  Play,
+  Copy,
+  Users,
 } from "lucide-react";
 import {
   BarChart,
@@ -39,7 +44,7 @@ interface MonitorViewProps {
   refetchPending: () => void;
   wsConnected: boolean;
   health: any;
-  onNavigate: (tab: "qa" | "agents" | "models" | "security") => void;
+  onNavigate: (tab: "qa" | "people" | "agents" | "models" | "security") => void;
 }
 
 interface SystemSummary {
@@ -49,6 +54,8 @@ interface SystemSummary {
   modelVersion: string | null;
   driftStatus: string | null;
   lockdownEnabled: boolean;
+  totalStudents: number | null;
+  totalFaculty: number | null;
 }
 
 export function MonitorView({
@@ -70,10 +77,14 @@ export function MonitorView({
   const [searchAgent, setSearchAgent] = useState("");
   const [decisionFilter, setDecisionFilter] = useState<"ALL" | "ALLOW" | "BLOCK" | "PENDING">("ALL");
   const [riskFilter, setRiskFilter] = useState<"ALL" | "LOW" | "MEDIUM" | "HIGH">("ALL");
+  const [timeWindow, setTimeWindow] = useState<"ALL" | "1H" | "24H" | "7D">("ALL");
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [simulating, setSimulating] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [summary, setSummary] = useState<SystemSummary>({
     agentsTotal: null,
@@ -82,6 +93,8 @@ export function MonitorView({
     modelVersion: null,
     driftStatus: null,
     lockdownEnabled: false,
+    totalStudents: null,
+    totalFaculty: null,
   });
 
   // Connect Monitor to ALL live backend subsystems
@@ -89,11 +102,12 @@ export function MonitorView({
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
 
-    const [agentsRes, incRes, modelRes, secRes] = await Promise.allSettled([
+    const [agentsRes, incRes, modelRes, secRes, dirRes] = await Promise.allSettled([
       isAdmin ? axios.get(getApiUrl("/api/v1/agents/"), { headers, timeout: 4000 }) : Promise.reject(),
       axios.get(getApiUrl("/api/v1/incidents"), { headers, timeout: 4000 }),
       axios.get(getApiUrl("/api/v1/models/health"), { headers, timeout: 4000 }),
       axios.get(getApiUrl("/api/v1/security/status"), { headers, timeout: 4000 }),
+      isAdmin ? axios.get(getApiUrl("/api/v1/admin/directory"), { headers, timeout: 4000 }) : Promise.reject(),
     ]);
 
     setSummary({
@@ -115,34 +129,51 @@ export function MonitorView({
         modelRes.status === "fulfilled" ? modelRes.value.data?.drift_status || null : null,
       lockdownEnabled:
         secRes.status === "fulfilled" ? !!secRes.value.data?.lockdown_enabled : false,
+      totalStudents:
+        dirRes.status === "fulfilled" ? dirRes.value.data?.summary?.total_students ?? null : null,
+      totalFaculty:
+        dirRes.status === "fulfilled" ? dirRes.value.data?.summary?.total_faculty ?? null : null,
     });
+    setLastSyncedAt(new Date());
   }, [token, isAdmin]);
 
   useEffect(() => {
     loadSummary();
+    if (!autoRefresh) return;
     const id = window.setInterval(loadSummary, 15000);
     return () => window.clearInterval(id);
-  }, [loadSummary]);
+  }, [loadSummary, autoRefresh]);
+
+  const windowedLogs = useMemo(() => {
+    if (timeWindow === "ALL") return logs;
+    const now = Date.now();
+    const ms = timeWindow === "1H" ? 3600_000 : timeWindow === "24H" ? 86400_000 : 7 * 86400_000;
+    return logs.filter((l) => {
+      const ts = new Date(l.requested_at).getTime();
+      return Number.isFinite(ts) && now - ts <= ms;
+    });
+  }, [logs, timeWindow]);
 
   const metrics = useMemo(() => {
-    const allowed = logs.filter((l) => {
+    const allowed = windowedLogs.filter((l) => {
       const d = (l.decision || "").toLowerCase();
       return d === "allow" || d === "approved";
     }).length;
-    const blocked = logs.filter((l) => {
+    const blocked = windowedLogs.filter((l) => {
       const d = (l.decision || "").toLowerCase();
       return d === "block" || d === "blocked" || d === "deny" || d === "rejected";
     }).length;
+    const highRisk = windowedLogs.filter((l) => (l.risk_level || "").toLowerCase() === "high").length;
     const pending =
       queue.length > 0
         ? queue.length
-        : logs.filter((l) => (l.decision || "").toLowerCase() === "require_human_approval").length;
+        : windowedLogs.filter((l) => (l.decision || "").toLowerCase() === "require_human_approval").length;
     const total = allowed + blocked + pending;
     const allowPct = total ? Math.round((allowed / total) * 100) : 0;
     const blockPct = total ? Math.round((blocked / total) * 100) : 0;
     const pendPct = total ? Math.max(0, 100 - allowPct - blockPct) : 0;
-    return { total, allowed, blocked, pending, allowPct, blockPct, pendPct };
-  }, [logs, queue]);
+    return { total, allowed, blocked, pending, highRisk, allowPct, blockPct, pendPct };
+  }, [windowedLogs, queue]);
 
   const chartData = useMemo(
     () => [
@@ -154,8 +185,12 @@ export function MonitorView({
   );
 
   const filteredLogs = useMemo(() => {
-    return logs.filter((log) => {
-      const matchAgent = log.agent_id.toLowerCase().includes(searchAgent.toLowerCase());
+    return windowedLogs.filter((log) => {
+      const q = searchAgent.toLowerCase();
+      const matchAgent =
+        log.agent_id.toLowerCase().includes(q) ||
+        log.action.toLowerCase().includes(q) ||
+        (log.reason || "").toLowerCase().includes(q);
       const matchRisk = riskFilter === "ALL" || log.risk_level.toUpperCase() === riskFilter;
       const dec = (log.decision || "").toLowerCase();
       const matchDec =
@@ -167,7 +202,35 @@ export function MonitorView({
           (dec === "require_human_approval" || dec === "pending"));
       return matchAgent && matchRisk && matchDec;
     });
-  }, [logs, searchAgent, riskFilter, decisionFilter]);
+  }, [windowedLogs, searchAgent, riskFilter, decisionFilter]);
+
+  const handleExportCsv = () => {
+    const headers = ["Timestamp", "Actor", "Action", "Decision", "Risk Level", "Model Version", "Policy Version", "Request ID", "Reason"];
+    const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = filteredLogs.map((l) =>
+      [l.requested_at, l.agent_id, l.action, l.decision, l.risk_level, l.model_version || "", l.policy_version || "", l.request_id || l.id, l.reason || ""]
+        .map(escape)
+        .join(",")
+    );
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `amypo-monitor-ledger-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   const handleSimulate = async (agentId: string, action: string, parameters: Record<string, any>) => {
     setSimulating(true);
@@ -283,10 +346,29 @@ export function MonitorView({
             <Clock className="w-3 h-3" /> Request review
           </button>
           <button
+            onClick={() => setAutoRefresh((v) => !v)}
+            className="text-[12px] font-medium px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 transition-colors border hover:bg-[#ECE7DC]/70"
+            style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
+            title={autoRefresh ? "Pause 15s live polling" : "Resume 15s live polling"}
+          >
+            {autoRefresh ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{autoRefresh ? "Live" : "Paused"}</span>
+          </button>
+          <button
+            onClick={handleExportCsv}
+            disabled={filteredLogs.length === 0}
+            className="text-[12px] font-medium px-3 py-1.5 rounded-full inline-flex items-center gap-1.5 transition-colors border hover:bg-[#ECE7DC]/70 disabled:opacity-40"
+            style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
+            title="Export filtered ledger to CSV"
+          >
+            <Download className="w-3 h-3" />
+            <span>CSV</span>
+          </button>
+          <button
             onClick={handleRefreshAll}
             className="p-2 rounded-full transition-colors hover:bg-[#ECE7DC]"
             style={{ color: "var(--text-secondary)" }}
-            title="Refresh all subsystems"
+            title={lastSyncedAt ? `Last synced ${lastSyncedAt.toLocaleTimeString()}` : "Refresh all subsystems"}
           >
             <RefreshCw className="w-4 h-4" />
           </button>
@@ -365,6 +447,22 @@ export function MonitorView({
           <span style={{ color: "var(--text-muted)" }}>{health?.model_ready ? "Ready" : "Starting"}</span>
           <ArrowUpRight className="w-3.5 h-3.5 opacity-45" />
         </button>
+
+        {isAdmin && (
+          <button
+            onClick={() => onNavigate("people")}
+            className="inline-flex items-center gap-2 hover:text-[#0F6B5B] transition-colors text-[#122620]"
+          >
+            <Users className="w-3.5 h-3.5 text-[#0F6B5B]" />
+            <span className="font-semibold">People</span>
+            <span style={{ color: "var(--text-muted)" }}>
+              {summary.totalStudents !== null && summary.totalFaculty !== null
+                ? `${summary.totalStudents} students · ${summary.totalFaculty} faculty`
+                : "Directory"}
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 opacity-45" />
+          </button>
+        )}
 
         <button
           onClick={() => onNavigate("agents")}
@@ -472,14 +570,27 @@ export function MonitorView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-full p-0.5 bg-[#ECE7DC]/80">
+                  {(["ALL", "1H", "24H", "7D"] as const).map((w) => (
+                    <button
+                      key={w}
+                      onClick={() => setTimeWindow(w)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                        timeWindow === w ? "bg-white text-[#0F6B5B] shadow-xs" : "text-[#5E706A]"
+                      }`}
+                    >
+                      {w === "ALL" ? "All" : w}
+                    </button>
+                  ))}
+                </div>
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
                   <input
                     type="text"
-                    placeholder="Filter actor…"
+                    placeholder="Filter actor/action…"
                     value={searchAgent}
                     onChange={(e) => setSearchAgent(e.target.value)}
-                    className="input-field pl-8 h-8 text-[12px] w-36 rounded-full"
+                    className="input-field pl-8 h-8 text-[12px] w-40 rounded-full"
                   />
                 </div>
                 <select
@@ -597,11 +708,33 @@ export function MonitorView({
                             <tr style={{ background: "#FAF8F4" }}>
                               <td colSpan={5} className="px-4 py-4">
                                 <div className="grid sm:grid-cols-2 gap-6 text-[12.5px]">
-                                  <div className="space-y-1.5">
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                                      Evaluation note
+                                  <div className="space-y-2.5">
+                                    <div className="space-y-1">
+                                      <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                                        Evaluation note
+                                      </div>
+                                      <p className="leading-relaxed text-[#122620]">{log.reason}</p>
                                     </div>
-                                    <p className="leading-relaxed text-[#122620]">{log.reason}</p>
+                                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] mono">
+                                      {log.model_version && (
+                                        <span className="px-2 py-0.5 rounded bg-[#E3F2EE] text-[#0F6B5B]">
+                                          model v{log.model_version}
+                                        </span>
+                                      )}
+                                      {log.policy_version && (
+                                        <span className="px-2 py-0.5 rounded bg-[#ECE7DC] text-[#3E524C]">
+                                          policy v{log.policy_version}
+                                        </span>
+                                      )}
+                                      <button
+                                        onClick={(e) => { e.stopPropagation(); handleCopyId(log.request_id || log.id); }}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border hover:bg-white text-[#5E706A]"
+                                        style={{ borderColor: "var(--border)" }}
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                        {copiedId === (log.request_id || log.id) ? "Copied ID" : `${(log.request_id || log.id).slice(0, 8)}…`}
+                                      </button>
+                                    </div>
                                   </div>
                                   <div className="space-y-1.5">
                                     <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
