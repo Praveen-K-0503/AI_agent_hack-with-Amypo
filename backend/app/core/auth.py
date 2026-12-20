@@ -309,8 +309,8 @@ def _check_jti_revoked(jti: str) -> None:
     except Exception as e:
         mark_redis_offline()
         logger.error("Redis failure during JWT revocation check: %s", e)
-        if settings.ENV == "development":
-            logger.warning("Redis is offline. Bypassing JWT revocation check in development environment.")
+        if settings.ENV == "development" or not settings.REDIS_REQUIRED:
+            logger.warning("Redis is offline. Bypassing JWT revocation check (REDIS_REQUIRED=false).")
         else:
             raise HTTPException(status_code=503, detail="Service unavailable")
 

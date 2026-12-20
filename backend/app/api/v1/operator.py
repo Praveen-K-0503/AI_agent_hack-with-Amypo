@@ -73,13 +73,21 @@ def _cookie_secure() -> bool:
     return bool(settings.REFRESH_COOKIE_SECURE or settings.ENV == "production")
 
 
+def _cookie_samesite() -> str:
+    val = (settings.REFRESH_COOKIE_SAMESITE or "lax").strip().lower()
+    # Cross-origin SPA deploys (e.g. Vercel -> Render) require SameSite=None + Secure over HTTPS
+    if settings.ENV == "production" and val == "lax":
+        return "none"
+    return val
+
+
 def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
     response.set_cookie(
         key=settings.REFRESH_COOKIE_NAME,
         value=refresh_token,
         httponly=True,
         secure=_cookie_secure(),
-        samesite=settings.REFRESH_COOKIE_SAMESITE,
+        samesite=_cookie_samesite(),
         max_age=settings.JWT_REFRESH_EXPIRE_DAYS * 86400,
         path="/api/v1/operator",
     )
@@ -91,7 +99,7 @@ def _clear_refresh_cookie(response: Response) -> None:
         path="/api/v1/operator",
         httponly=True,
         secure=_cookie_secure(),
-        samesite=settings.REFRESH_COOKIE_SAMESITE,
+        samesite=_cookie_samesite(),
     )
 
 
@@ -114,8 +122,8 @@ def _enforce_rate_limit(key: str, limit: int, window_seconds: int, action_label:
     except Exception as e:
         mark_redis_offline()
         logger.error("Redis failure during %s rate limiting: %s", action_label, e)
-        if settings.ENV == "development":
-            logger.warning("Redis is offline. Bypassing %s rate limiter in development environment.", action_label)
+        if settings.ENV == "development" or not settings.REDIS_REQUIRED:
+            logger.warning("Redis is offline. Bypassing %s rate limiter (REDIS_REQUIRED=false).", action_label)
         else:
             raise HTTPException(status_code=503, detail="Service unavailable")
 
@@ -451,7 +459,7 @@ async def logout_operator(
                 redis.setex(f"revoked_jwt:{jti}", ttl, "revoked")
             except Exception as e:
                 logger.error("Error revoking access JWT in Redis during logout: %s", e)
-                if settings.ENV != "development":
+                if settings.ENV != "development" and settings.REDIS_REQUIRED:
                     raise HTTPException(status_code=503, detail="Service unavailable")
 
     # Revoke refresh session family from cookie

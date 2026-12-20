@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     DB_CONNECT_TIMEOUT: int = 10
     DB_SSLMODE: str = ""
     REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_REQUIRED: bool = False  # Set true in multi-instance production deployments with managed Redis
     ENV: str = "development"
 
     @property
