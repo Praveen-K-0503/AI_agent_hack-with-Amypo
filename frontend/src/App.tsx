@@ -8,7 +8,6 @@ import { LoginPage } from "./components/LoginPage";
 import { AuraLogo } from "./components/AuraLogo";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { ProfileSettingsModal } from "./components/ProfileSettingsModal";
-import { AdminShell, type AdminTabId } from "./components/AdminShell";
 import { useAuth } from "./context/AuthContext";
 import { getApiUrl } from "./config";
 
@@ -420,38 +419,46 @@ export default function App() {
           </div>
         )}
 
-        {(activeTab === "monitor" || activeTab === "people" || activeTab === "agents" || activeTab === "models" || activeTab === "security") && (
-          <AdminShell
-            activeTab={activeTab as AdminTabId}
-            onNavigate={(tab) => setActiveTab(tab)}
-            availableTabs={(["monitor", "people", "agents", "models", "security"] as AdminTabId[]).filter((t) => canAccessTab(t))}
-            systemHealthy={systemHealthy}
-            pendingCount={queue.length}
-          >
-            {activeTab === "people" && canAccessTab("people") && <AdminPeoplePanel />}
+        {activeTab === "people" && canAccessTab("people") && (
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+            <AdminPeoplePanel />
+          </div>
+        )}
 
-            {activeTab === "monitor" && canAccessTab("monitor") && (
-              <MonitorView
-                logs={logs}
-                logsLoading={logsLoading}
-                refetchLogs={refetchLogs}
-                prependLog={prependLog}
-                updateLogDecision={updateLogDecision}
-                queue={queue}
-                removeApproval={removeApproval}
-                refetchPending={refetchPending}
-                wsConnected={wsConnected}
-                health={health}
-                onNavigate={(tab) => setActiveTab(tab)}
-              />
-            )}
+        {activeTab === "monitor" && canAccessTab("monitor") && (
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+            <MonitorView
+              logs={logs}
+              logsLoading={logsLoading}
+              refetchLogs={refetchLogs}
+              prependLog={prependLog}
+              updateLogDecision={updateLogDecision}
+              queue={queue}
+              removeApproval={removeApproval}
+              refetchPending={refetchPending}
+              wsConnected={wsConnected}
+              health={health}
+              onNavigate={(tab) => setActiveTab(tab)}
+            />
+          </div>
+        )}
 
-            {activeTab === "agents" && canAccessTab("agents") && <AgentManagement />}
+        {activeTab === "agents" && canAccessTab("agents") && (
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+            <AgentManagement />
+          </div>
+        )}
 
-            {activeTab === "models" && canAccessTab("models") && <ModelGovernance />}
+        {activeTab === "models" && canAccessTab("models") && (
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+            <ModelGovernance />
+          </div>
+        )}
 
-            {activeTab === "security" && canAccessTab("security") && <SecurityDashboard />}
-          </AdminShell>
+        {activeTab === "security" && canAccessTab("security") && (
+          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+            <SecurityDashboard />
+          </div>
         )}
         </Suspense>
       </main>
