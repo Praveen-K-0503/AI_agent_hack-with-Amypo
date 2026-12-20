@@ -101,6 +101,156 @@ def get_model_health(db: Session = Depends(get_db), current_operator: Operator =
     }
 
 
+@router.get("/ai-stack", response_model=dict)
+def get_ai_stack_status(
+    db: Session = Depends(get_db),
+    current_operator: Operator = Depends(require_permission("models:read")),
+):
+    """Unified live status of all AI & governance engines powering AMYPO Campus."""
+    from app.api.v1.endpoints import get_risk_engine
+    re = get_risk_engine()
+
+    # Local generative LLM status
+    llm_info = {
+        "provider": "unavailable",
+        "model": settings.AMYPO_LLM_MODEL or "none",
+        "base_url": settings.AMYPO_LLM_BASE_URL or None,
+        "ready": False,
+        "mode": "rag_only",
+    }
+    try:
+        from app.qa.local_llm import get_local_llm
+        llm = get_local_llm()
+        llm_info["ready"] = bool(getattr(llm, "is_loaded", False))
+        active_name = getattr(llm, "active_backend", None) or settings.AMYPO_LLM_MODEL
+        if active_name and active_name.startswith("external:"):
+            active_name = active_name.split(":", 1)[1]
+        if settings.AMYPO_LLM_BASE_URL:
+            llm_info["provider"] = "ollama_openai_compatible"
+            llm_info["model"] = active_name or "qwen2.5:3b"
+            llm_info["mode"] = "gpu_hybrid_rag" if llm_info["ready"] else "warming_or_offline"
+        elif llm_info["ready"]:
+            llm_info["provider"] = "local_transformers"
+            llm_info["model"] = active_name or "local-llm"
+            llm_info["mode"] = "local_hybrid_rag"
+    except Exception:
+        pass
+
+    # Knowledge chunks / RAG count
+    rag_chunks = 0
+    try:
+        from app.qa.models import KnowledgeChunk
+        rag_chunks = db.query(KnowledgeChunk).count()
+    except Exception:
+        pass
+
+    # Total models & audit events
+    total_models = db.query(ModelRegistry).count()
+    total_audits = db.query(ModelAuditEvent).count()
+    failed_checks = db.query(ModelAuditEvent).filter(ModelAuditEvent.success.is_(False)).count()
+
+    return {
+        "risk_engine": {
+            "name": "XGBoost + SHAP Risk Classifier",
+            "version": re.model_version or "none",
+            "loaded": re.model is not None,
+            "sync_status": re.sync_status,
+            "high_threshold": settings.ML_HIGH_RISK_THRESHOLD,
+            "medium_threshold": settings.ML_MEDIUM_RISK_THRESHOLD,
+            "fail_closed": settings.ML_FAIL_CLOSED,
+        },
+        "generative_llm": llm_info,
+        "rag_engine": {
+            "name": "Hybrid RAG + Reranker",
+            "knowledge_chunks": rag_chunks,
+            "embeddings": "fastembed (ONNX)",
+            "ready": rag_chunks > 0,
+        },
+        "policy_engine": {
+            "name": "PS3 Policy Firewall",
+            "version": settings.POLICY_VERSION,
+            "drift_monitoring": settings.ML_DRIFT_MONITORING_ENABLED,
+            "warning_threshold": settings.ML_DRIFT_WARNING_THRESHOLD,
+            "critical_threshold": settings.ML_DRIFT_CRITICAL_THRESHOLD,
+        },
+        "registry_stats": {
+            "total_models": total_models,
+            "total_audit_events": total_audits,
+            "failed_events": failed_checks,
+        },
+    }
+
+
+@router.get("/audit-events", response_model=List[dict])
+def list_model_audit_events(
+    limit: int = 30,
+    db: Session = Depends(get_db),
+    current_operator: Operator = Depends(require_permission("models:read")),
+):
+    """Return chronological model governance audit events (activations, rollbacks, checks)."""
+    safe_limit = max(1, min(limit, 100))
+    events = (
+        db.query(ModelAuditEvent)
+        .order_by(ModelAuditEvent.timestamp.desc())
+        .limit(safe_limit)
+        .all()
+    )
+    return [
+        {
+            "id": e.id,
+            "model_version": e.model_version,
+            "previous_model_version": e.previous_model_version,
+            "event_type": e.event_type,
+            "operator_id": e.operator_id,
+            "reason": e.reason,
+            "success": bool(e.success),
+            "timestamp": e.timestamp.isoformat() if e.timestamp else None,
+        }
+        for e in events
+    ]
+
+
+@router.post("/{model_version}/verify", response_model=dict)
+def verify_model_integrity(
+    model_version: str,
+    db: Session = Depends(get_db),
+    current_operator: Operator = Depends(check_admin),
+):
+    """Run an on-demand SHA-256 checksum & disk presence check on a registered model."""
+    model = db.query(ModelRegistry).filter(ModelRegistry.model_version == model_version).first()
+    if not model:
+        raise HTTPException(status_code=404, detail=f"Model version {model_version} not found in registry.")
+
+    exists = os.path.exists(model.artifact_path)
+    file_size_bytes = os.path.getsize(model.artifact_path) if exists else 0
+    actual_sha = _compute_sha256(model.artifact_path) if exists else None
+    checksum_match = bool(exists and actual_sha == model.sha256)
+
+    audit = ModelAuditEvent(
+        model_version=model_version,
+        event_type="registered" if checksum_match else "checksum_failed",
+        operator_id=current_operator.username,
+        reason=(
+            "On-demand SHA-256 integrity verification passed."
+            if checksum_match
+            else ("Artifact file missing on disk." if not exists else "SHA-256 mismatch during integrity check.")
+        ),
+        success=checksum_match,
+    )
+    db.add(audit)
+    db.commit()
+
+    return {
+        "model_version": model_version,
+        "artifact_exists": exists,
+        "file_size_kb": round(file_size_bytes / 1024, 1),
+        "expected_sha256": model.sha256,
+        "actual_sha256": actual_sha,
+        "checksum_valid": checksum_match,
+        "checked_at": datetime.utcnow().isoformat(),
+    }
+
+
 @router.get("/{model_version}", response_model=dict)
 def get_model_details(model_version: str, db: Session = Depends(get_db), current_operator: Operator = Depends(require_permission("models:read"))):
     """Retrieve details of a registered model."""

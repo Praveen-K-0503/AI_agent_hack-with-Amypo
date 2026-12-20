@@ -483,6 +483,94 @@ paths:
                 title: Response Get Model Health Api V1 Models Health Get
       security:
       - OAuth2PasswordBearer: []
+  /api/v1/models/ai-stack:
+    get:
+      tags:
+      - Model Governance
+      summary: Get Ai Stack Status
+      description: Unified live status of all AI & governance engines powering AMYPO
+        Campus.
+      operationId: get_ai_stack_status_api_v1_models_ai_stack_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Ai Stack Status Api V1 Models Ai Stack Get
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/models/audit-events:
+    get:
+      tags:
+      - Model Governance
+      summary: List Model Audit Events
+      description: Return chronological model governance audit events (activations,
+        rollbacks, checks).
+      operationId: list_model_audit_events_api_v1_models_audit_events_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 30
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response List Model Audit Events Api V1 Models Audit Events
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/models/{model_version}/verify:
+    post:
+      tags:
+      - Model Governance
+      summary: Verify Model Integrity
+      description: Run an on-demand SHA-256 checksum & disk presence check on a registered
+        model.
+      operationId: verify_model_integrity_api_v1_models__model_version__verify_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: model_version
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Model Version
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Verify Model Integrity Api V1 Models  Model Version  Verify
+                  Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/models/{model_version}:
     get:
       tags:
