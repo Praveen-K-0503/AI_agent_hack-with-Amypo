@@ -35,6 +35,7 @@ class LocalLLMEngine:
         self.model_id = model_id
         self._tokenizer = None
         self._model = None
+        self._device = "cpu"
         self._lock = threading.Lock()
         self._loading = False
         self._failed = False
@@ -58,6 +59,7 @@ class LocalLLMEngine:
             "model_id": self.active_backend,
             "loaded": str(self.is_loaded).lower(),
             "loading": str(self._loading).lower(),
+            "device": "external" if (EXTERNAL_BASE_URL and EXTERNAL_MODEL) else self._device,
             "error": self._load_error,
         }
 
@@ -89,16 +91,21 @@ class LocalLLMEngine:
                 import torch
                 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-                logger.info("Loading cached local open-weight LLM '%s'...", self.model_id)
+                use_cuda = torch.cuda.is_available()
+                self._device = "cuda" if use_cuda else "cpu"
+                dtype = torch.float16 if use_cuda else torch.float32
+                logger.info("Loading cached local open-weight LLM '%s' on %s...", self.model_id, self._device)
                 self._tokenizer = AutoTokenizer.from_pretrained(self.model_id, local_files_only=True)
                 self._model = AutoModelForCausalLM.from_pretrained(
                     self.model_id,
-                    torch_dtype=torch.float32,
+                    torch_dtype=dtype,
                     low_cpu_mem_usage=True,
                     local_files_only=True,
                 )
+                if use_cuda:
+                    self._model = self._model.to("cuda")
                 self._model.eval()
-                logger.info("Local LLM '%s' ready on CPU.", self.model_id)
+                logger.info("Local LLM '%s' ready on %s.", self.model_id, self._device.upper())
                 return True
             except Exception as exc:
                 self._failed = True
@@ -119,10 +126,10 @@ class LocalLLMEngine:
         role_label = user_role.replace("_", " ").title()
         who = f" named {user_name}" if user_name else ""
         base_persona = (
-            f"You are AMYPO Campus AI, a friendly, sharp, natural-sounding AI companion helping a {role_label}{who}. "
-            "Respond conversationally and clearly like a real assistant — concise paragraphs, clean bullet points when helpful, "
-            "never robotic, never say 'I don't have an exact verified record' unless asked for a specific private fact you truly lack. "
-            "Do not invent fake student marks, phone numbers, or official dates."
+            f"You are AMYPO Campus AI, a sharp, natural AI companion helping a {role_label}{who}. "
+            "ALWAYS pay strict attention to the conversation history and answer follow-up questions ('why', 'it', 'that', 'how to fix') "
+            "directly about the IMMEDIATELY preceding topic — NEVER switch to an unrelated topic like courses or grades unless the user asked about them. "
+            "Respond clearly in plain English with concise paragraphs or bullet points. Do not invent fake numbers or dates."
         )
         if context_snippets:
             ctx = "\n".join(f"- {s[:420]}" for s in context_snippets[:4])
@@ -199,7 +206,9 @@ class LocalLLMEngine:
                 tokenize=False,
                 add_generation_prompt=True,
             )
-            inputs = self._tokenizer(prompt_text, return_tensors="pt", truncation=True, max_length=1024)
+            inputs = self._tokenizer(prompt_text, return_tensors="pt", truncation=True, max_length=1280)
+            if self._device == "cuda":
+                inputs = {k: v.to("cuda") for k, v in inputs.items()}
             with torch.inference_mode():
                 outputs = self._model.generate(
                     **inputs,

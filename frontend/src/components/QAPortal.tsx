@@ -202,7 +202,7 @@ function renderInline(line: string, keyPrefix: string) {
     if (token.startsWith("**") && token.endsWith("**")) {
       parts.push(
         <strong key={`${keyPrefix}-b-${i++}`} className="font-semibold text-[#122620]">
-          {token.slice(2, -2)}
+          {renderInline(token.slice(2, -2), `${keyPrefix}-bi-${i}`)}
         </strong>
       );
     } else if (token.startsWith("`") && token.endsWith("`")) {
@@ -237,8 +237,31 @@ function renderRichText(text: string) {
   return (
     <div className="space-y-1.5">
       {lines.map((line, idx) => {
-        if (!line.trim()) {
+        const trimmed = line.trim();
+        if (!trimmed) {
           return <div key={idx} className="h-1.5" />;
+        }
+        if (trimmed.startsWith("### ")) {
+          return (
+            <h4 key={idx} className="text-[13.5px] font-semibold text-[#122620] pt-2 pb-0.5 tracking-[-0.01em]">
+              {renderInline(trimmed.slice(4), `h3-${idx}`)}
+            </h4>
+          );
+        }
+        if (trimmed.startsWith("## ")) {
+          return (
+            <h3 key={idx} className="text-[14.5px] font-semibold text-[#122620] pt-2 pb-0.5 tracking-[-0.01em]">
+              {renderInline(trimmed.slice(3), `h2-${idx}`)}
+            </h3>
+          );
+        }
+        if (trimmed.startsWith("- ") || trimmed.startsWith("• ")) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1 leading-[1.65]">
+              <span className="text-[#0F6B5B] font-bold mt-[1px]">•</span>
+              <span className="flex-1">{renderInline(trimmed.slice(2), `li-${idx}`)}</span>
+            </div>
+          );
         }
         return <p key={idx} className="leading-[1.7]">{renderInline(line, `l-${idx}`)}</p>;
       })}
@@ -511,8 +534,12 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
       let payload: any;
       const currentUserId = operator?.username || operator?.id || "anonymous";
       const recentHistory = activeThread.messages
-        .slice(-6)
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 700) }));
+        .slice(-8)
+        .map((m) => ({
+          role: m.role,
+          content: m.content.slice(0, 1200),
+          intent: m.intent || "",
+        }));
       try {
         const res = await axios.post(
           getApiUrl("/api/v1/qa/chat"),

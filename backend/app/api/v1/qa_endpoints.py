@@ -899,6 +899,14 @@ def _load_system_health_snapshot(db: Session) -> dict:
         .limit(5)
         .all()
     )
+    # 1. Recent high/critical security events breakdown for real root-cause answers
+    recent_high_rows = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.severity.in_(["high", "critical"]))
+        .order_by(SecurityEvent.timestamp.desc())
+        .limit(5)
+        .all()
+    )
     high_sec = (
         db.query(SecurityEvent)
         .filter(SecurityEvent.severity.in_(["high", "critical"]))
@@ -925,6 +933,15 @@ def _load_system_health_snapshot(db: Session) -> dict:
         "open_incidents": len(open_inc_rows),
         "open_incident_titles": [r.title for r in open_inc_rows],
         "high_severity_events": high_sec,
+        "recent_high_events": [
+            {
+                "event_type": ev.event_type,
+                "severity": ev.severity,
+                "description": ev.description,
+                "timestamp": ev.timestamp.isoformat() if ev.timestamp else None,
+            }
+            for ev in recent_high_rows
+        ],
         "blocked_actions": blocked_actions,
         "active_model": active_model,
         "drift_status": drift_status,
@@ -945,8 +962,12 @@ def multi_agent_chat(
     tid = operator.tenant_id or "amypo-default"
     role = (operator.role or "student").lower()
     clean_history = [
-        {"role": str(t.get("role", "")), "content": str(t.get("content", ""))[:700]}
-        for t in (body.history or [])[-6:]
+        {
+            "role": str(t.get("role", "")),
+            "content": str(t.get("content", ""))[:1200],
+            "intent": str(t.get("intent", ""))[:60],
+        }
+        for t in (body.history or [])[-8:]
         if isinstance(t, dict) and str(t.get("role", "")).lower() in ("user", "assistant")
     ]
 

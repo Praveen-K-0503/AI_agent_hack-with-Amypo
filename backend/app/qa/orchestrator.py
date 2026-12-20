@@ -858,7 +858,42 @@ class AuraMultiAgentOrchestrator:
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
-        # 1b.0 Live System-Health & Technical Issue Diagnostics (Admin / Security Analyst)
+        # 1b.0 Live System-Health & Follow-Up Root-Cause Diagnostics (Admin / Security Analyst)
+        from app.qa.context_memory import (
+            build_anchored_context_snippet,
+            build_diagnostics_root_cause_reply,
+            extract_conversation_state,
+            is_followup_question,
+            rewrite_followup_query,
+        )
+        conv_state = extract_conversation_state(history)
+        is_followup = is_followup_question(q_clean, conv_state)
+        asks_diag_reason = is_followup and (
+            conv_state.get("is_diag_context")
+            or any(k in q_clean.lower() for k in ("technical issue", "sqlite", "redis", "security event", "why it", "why that", "why is it"))
+        )
+        if asks_diag_reason and not strict_grounding and (
+            conv_state.get("is_diag_context") or "technical issue" in q_clean.lower()
+        ):
+            if role in ("admin", "security_analyst"):
+                answer = build_diagnostics_root_cause_reply(q_clean, system_health or {}, first_name=first_name)
+                trace.append({
+                    "agent": "ContextMemoryAgent",
+                    "status": "followup_resolved",
+                    "detail": "Resolved follow-up against live system diagnostics (real root causes + fixes, zero hallucination).",
+                })
+                return {
+                    "answer": answer,
+                    "sources": [{"record_id": "LIVE-SYSTEM-HEALTH", "snippet": "Root-cause explanation grounded in live DB/Redis/security_events telemetry."}],
+                    "confidence": 1.0,
+                    "intent": "system_diagnostics_rca",
+                    "user_role": role,
+                    "decision": "allow",
+                    "risk_level": "low",
+                    "agent_trace": trace,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                }
+
         if _SYSTEM_DIAGNOSTICS_RE.search(q_clean) and not strict_grounding:
             if role not in ("admin", "security_analyst"):
                 trace.append({
@@ -1333,9 +1368,10 @@ class AuraMultiAgentOrchestrator:
         intent = self.route_intent(question)
         trace.append({"agent": "IntentRouterAgent", "status": "routed", "detail": f"Intent '{intent}' for role '{role}'."})
 
-        # 3. Role-Filtered Hybrid Retrieval (BM25 Stage-1 -> Local MiniLM Semantic Rerank Stage-2)
+        # 3. Role-Filtered Hybrid Retrieval (context-expanded for follow-ups!)
+        retrieval_query = rewrite_followup_query(question, conv_state) if (not strict_grounding and is_followup) else question
         stage1_k = max(top_k * 3, 8)
-        hits = self.retrieve(question, db_chunks=db_chunks, top_k=stage1_k, user_role=role)
+        hits = self.retrieve(retrieval_query, db_chunks=db_chunks, top_k=stage1_k, user_role=role)
         q_tokens = set(_tokenize(question))
 
         if not hits:
@@ -1345,7 +1381,11 @@ class AuraMultiAgentOrchestrator:
                     "status": "empty",
                     "detail": "No matching campus record found.",
                 })
-                return _try_local_llm_or_fallback(question, role, [], trace, t0, history=history, user_name=display_name or first_name or None, strict_grounding=False)
+                anchored = build_anchored_context_snippet(conv_state) if is_followup else None
+                llm_hist = list(history or [])
+                if anchored:
+                    llm_hist = [{"role": "assistant", "content": anchored}] + llm_hist[-5:]
+                return _try_local_llm_or_fallback(question, role, [], trace, t0, history=llm_hist, user_name=display_name or first_name or None, strict_grounding=False)
 
             trace.append({"agent": "HybridRAGAgent", "status": "empty", "detail": "No matching records found."})
             trace.append({"agent": "CitationVerifierAgent", "status": "gated", "detail": "Suppressed answer (0 evidence)."})
@@ -1407,7 +1447,11 @@ class AuraMultiAgentOrchestrator:
                     "status": "gated",
                     "detail": f"Blocked weak/tangential match (conf={confidence:.2f}, sim={top_sim:.2f}, overlap={overlap_ratio:.2f}).",
                 })
-                return _try_local_llm_or_fallback(question, role, good_suggestions, trace, t0, history=history, user_name=display_name or first_name or None, strict_grounding=False)
+                anchored = build_anchored_context_snippet(conv_state) if is_followup else None
+                llm_hist = list(history or [])
+                if anchored:
+                    llm_hist = [{"role": "assistant", "content": anchored}] + llm_hist[-5:]
+                return _try_local_llm_or_fallback(question, role, good_suggestions, trace, t0, history=llm_hist, user_name=display_name or first_name or None, strict_grounding=False)
 
             trace.append({
                 "agent": "CitationVerifierAgent",
