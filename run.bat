@@ -13,8 +13,12 @@ set ROOT_DIR=%~dp0
 set VENV_PY=%ROOT_DIR%.venv\Scripts\python.exe
 
 if exist "%VENV_PY%" (
-    set "PY_CMD=%VENV_PY%"
-) else (
+    "%VENV_PY%" -c "import sys" >nul 2>nul
+    if %errorlevel% equ 0 (
+        set "PY_CMD=%VENV_PY%"
+    )
+)
+if not defined PY_CMD (
     where py >nul 2>nul
     if %errorlevel% equ 0 (
         set "PY_CMD=py -3.11"

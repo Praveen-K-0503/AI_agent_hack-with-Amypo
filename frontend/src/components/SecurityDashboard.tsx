@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { TeamAccessPanel } from "./TeamAccessPanel";
 import { PolicyEditor } from "./PolicyEditor";
-import { TenantManagerPanel } from "./TenantManagerPanel";
+import { WorkspaceSubNav } from "./ui/PortalPrimitives";
 import { useSecurity } from "../hooks/useSecurity";
 import type { SecurityEventItem, VerifyReport } from "../hooks/useSecurity";
 import { useIncidents } from "../hooks/useIncidents";
@@ -116,7 +115,7 @@ export function SecurityDashboard() {
   const [filterEventType, setFilterEventType] = useState("");
   const [filterAgentId, setFilterAgentId] = useState("");
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
-  const [secTab, setSecTab] = useState<"overview" | "incidents" | "audit" | "policies" | "access">("overview");
+  const [secTab, setSecTab] = useState<"overview" | "incidents" | "audit" | "policies">("overview");
 
   const showOk = (text: string) => setBanner({ type: "ok", text });
   const showErr = (text: string) => setBanner({ type: "err", text });
@@ -515,36 +514,16 @@ export function SecurityDashboard() {
       </div>
 
       {/* Security Section Sub-Navigation Bar */}
-      <nav
-        className="flex items-center gap-6 overflow-x-auto text-[13.5px]"
-        style={{ borderBottom: "1px solid var(--border)" }}
-        aria-label="Security sections"
-      >
-        {(
-          [
-            { id: "overview", label: "Overview" },
-            { id: "incidents", label: `Incidents (${openIncidents.length})` },
-            { id: "audit", label: "Audit Ledger" },
-            { id: "policies", label: "Policies" },
-            { id: "access", label: "Access & Tenants" },
-          ] as const
-        ).map((tab) => {
-          const active = secTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setSecTab(tab.id)}
-              className="pb-3 whitespace-nowrap font-medium relative transition-colors"
-              style={{ color: active ? "#122620" : "#6B7C76" }}
-            >
-              {tab.label}
-              {active && (
-                <span className="tab-underline-enter absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#0F6B5B]" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <WorkspaceSubNav
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "incidents", label: `Incidents (${openIncidents.length})` },
+          { id: "audit", label: "Audit Ledger" },
+          { id: "policies", label: "Policies" },
+        ]}
+        activeTab={secTab}
+        onSelect={setSecTab}
+      />
 
       {/* Inline Feedback Banner */}
       {banner && (
@@ -1394,17 +1373,6 @@ export function SecurityDashboard() {
       {secTab === "policies" && (
         <div className="page-enter">
           <PolicyEditor />
-        </div>
-      )}
-
-      {/* Admin-only Role Access & Multi-College Tenants */}
-      {secTab === "access" && (
-        <div className="page-enter space-y-6">
-          <p className="text-[12.5px] text-[#6B7C76]">
-            Manage platform staff roles and college tenants here. For student and faculty accounts, mentor assignments, and password resets, use the <strong>People</strong> tab.
-          </p>
-          <TeamAccessPanel />
-          <TenantManagerPanel />
         </div>
       )}
     </div>

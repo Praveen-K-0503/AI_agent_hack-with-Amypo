@@ -8,8 +8,21 @@ import { LoginPage } from "./components/LoginPage";
 import { AuraLogo } from "./components/AuraLogo";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { ProfileSettingsModal } from "./components/ProfileSettingsModal";
+import { WorkspaceSubNav, type SubTabOption } from "./components/ui/PortalPrimitives";
+import { useUrlTab } from "./hooks/useUrlTab";
 import { useAuth } from "./context/AuthContext";
 import { getApiUrl } from "./config";
+import {
+  Building2,
+  CheckCircle2,
+  LogOut,
+  Menu,
+  Settings,
+  User,
+  UserCog,
+  Users,
+  X,
+} from "lucide-react";
 
 const MonitorView = lazy(() => import("./components/MonitorView").then((m) => ({ default: m.MonitorView })));
 const AgentManagement = lazy(() => import("./components/AgentManagement").then((m) => ({ default: m.AgentManagement })));
@@ -18,8 +31,9 @@ const QAPortal = lazy(() => import("./components/QAPortal").then((m) => ({ defau
 const KnowledgeHubPanel = lazy(() => import("./components/KnowledgeHubPanel").then((m) => ({ default: m.KnowledgeHubPanel })));
 const StudentPortal = lazy(() => import("./components/StudentPortal").then((m) => ({ default: m.StudentPortal })));
 const FacultyPortal = lazy(() => import("./components/FacultyPortal").then((m) => ({ default: m.FacultyPortal })));
-const FacultyAttendance = lazy(() => import("./components/FacultyAttendance").then((m) => ({ default: m.FacultyAttendance })));
 const AdminPeoplePanel = lazy(() => import("./components/AdminPeoplePanel").then((m) => ({ default: m.AdminPeoplePanel })));
+const TeamAccessPanel = lazy(() => import("./components/TeamAccessPanel").then((m) => ({ default: m.TeamAccessPanel })));
+const TenantManagerPanel = lazy(() => import("./components/TenantManagerPanel").then((m) => ({ default: m.TenantManagerPanel })));
 
 function PortalLoader() {
   return (
@@ -31,25 +45,24 @@ function PortalLoader() {
     </div>
   );
 }
-import {
-  LogOut,
-  Menu,
-  X,
-  User,
-  Settings,
-  CheckCircle2,
-} from "lucide-react";
 
-type TabId = "overview" | "qa" | "attendance" | "people" | "monitor" | "agents" | "security";
+type TabId = "overview" | "qa" | "people" | "monitor" | "agents" | "security";
+const ADMIN_TABS: readonly TabId[] = ["overview", "qa", "people", "monitor", "agents", "security"];
+type PeopleSubTab = "directory" | "operators" | "tenants";
 
-const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string; onlyRole?: string }[] = [
-  { id: "overview",   label: "Home" },
-  { id: "qa",         label: "Ask & Placements", requiredPermission: "qa:ask" },
-  { id: "attendance", label: "Attendance", onlyRole: "faculty" },
-  { id: "people",     label: "People", requiredPermission: "operators:manage" },
-  { id: "monitor",    label: "Monitor", requiredPermission: "audit:read" },
-  { id: "agents",     label: "Agents", requiredPermission: "agents:read" },
-  { id: "security",   label: "Security", requiredPermission: "audit:verify" },
+const PEOPLE_SUBTABS: SubTabOption<PeopleSubTab>[] = [
+  { id: "directory", label: "Campus Directory", icon: Users },
+  { id: "operators", label: "Operators & Roles", icon: UserCog },
+  { id: "tenants", label: "Tenants", icon: Building2 },
+];
+
+const NAV_ITEMS: { id: TabId; label: string; requiredPermission?: string }[] = [
+  { id: "overview", label: "Home" },
+  { id: "qa",       label: "Ask & Placements", requiredPermission: "qa:ask" },
+  { id: "people",   label: "People & Access",  requiredPermission: "operators:manage" },
+  { id: "monitor",  label: "Monitor",          requiredPermission: "audit:read" },
+  { id: "agents",   label: "Agents",           requiredPermission: "agents:read" },
+  { id: "security", label: "Security",         requiredPermission: "audit:verify" },
 ];
 
 export default function App() {
@@ -76,9 +89,6 @@ export default function App() {
   const visibleNavItems = useMemo(
     () =>
       NAV_ITEMS.filter((item) => {
-        if (item.onlyRole && role !== item.onlyRole) {
-          return false;
-        }
         if (role === "student") {
           return item.id === "overview" || item.id === "qa";
         }
@@ -91,7 +101,8 @@ export default function App() {
   );
   const canAccessTab = (tab: TabId) => visibleNavItems.some((item) => item.id === tab);
 
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [activeTab, setActiveTab] = useUrlTab<TabId>("", ADMIN_TABS, "overview");
+  const [peopleSubTab, setPeopleSubTab] = useState<PeopleSubTab>("directory");
   const [authView, setAuthView] = useState<null | "login" | "register">(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -200,14 +211,22 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className="nav-pill px-3.5 py-2 rounded-lg text-[13.5px] font-medium whitespace-nowrap"
+                  className="nav-pill relative px-3.5 py-2 rounded-lg text-[13.5px] font-medium whitespace-nowrap inline-flex items-center gap-1.5"
                   style={{
                     color: active ? "#0F6B5B" : "#3E524C",
                     background: active ? "#E3F2EE" : "transparent",
                     fontWeight: active ? 600 : 500,
                   }}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.id === "monitor" && queue.length > 0 && (
+                    <span className="badge-pop px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#B4690E] text-white">
+                      {queue.length}
+                    </span>
+                  )}
+                  {active && (
+                    <span className="tab-underline-enter absolute left-2 right-2 -bottom-0.5 h-[2px] rounded-full bg-[#0F6B5B]" />
+                  )}
                 </button>
               );
             })}
@@ -259,7 +278,7 @@ export default function App() {
 
               {profileOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-64 rounded-xl p-4 shadow-xl animate-fade-in z-50 bg-white"
+                  className="modal-panel-enter absolute right-0 mt-2 w-64 rounded-xl p-4 shadow-xl z-50 bg-white"
                   style={{ border: "1px solid var(--border)" }}
                 >
                   <div className="flex items-center gap-3 pb-3" style={{ borderBottom: "1px solid var(--border)" }}>
@@ -274,7 +293,7 @@ export default function App() {
                         {operator?.full_name || operator?.username}
                       </div>
                       <div className="text-[11px] font-bold uppercase tracking-wider mt-0.5 text-[#0F6B5B]">
-                        {(operator?.role ?? "student").replace(/_/g, " ")}
+                        {(operator?.role ?? "admin").replace(/_/g, " ")}
                       </div>
                     </div>
                   </div>
@@ -370,13 +389,18 @@ export default function App() {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className="w-full text-left px-3.5 py-2.5 rounded-lg text-[13.5px] font-medium transition-colors"
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg text-[13.5px] font-medium transition-colors flex items-center justify-between"
                   style={{
                     color: active ? "#0F6B5B" : "#3E524C",
                     background: active ? "#E3F2EE" : "transparent",
                   }}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.id === "monitor" && queue.length > 0 && (
+                    <span className="badge-pop px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#B4690E] text-white">
+                      {queue.length}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -395,63 +419,64 @@ export default function App() {
       {/* ── MAIN CONTENT ───────────────────────────────────────────────── */}
       <main className="flex-1 w-full">
         <Suspense fallback={<PortalLoader />}>
-        {activeTab === "overview" && (
-          <div className="page-enter">
-            <LandingPage
-              onLaunchDashboard={() => setActiveTab(canAccessTab("monitor") ? "monitor" : "overview")}
-              onGoToQA={() => setActiveTab(canAccessTab("qa") ? "qa" : "overview")}
-            />
-          </div>
-        )}
+          {activeTab === "overview" && (
+            <div className="page-enter">
+              <LandingPage
+                onLaunchDashboard={() => setActiveTab(canAccessTab("monitor") ? "monitor" : "overview")}
+                onGoToQA={() => setActiveTab(canAccessTab("qa") ? "qa" : "overview")}
+              />
+            </div>
+          )}
 
-        {activeTab === "qa" && canAccessTab("qa") && (
-          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
-            <QAPortal />
-            <KnowledgeHubPanel />
-          </div>
-        )}
+          {activeTab === "qa" && canAccessTab("qa") && (
+            <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+              <QAPortal />
+              <KnowledgeHubPanel />
+            </div>
+          )}
 
-        {activeTab === "attendance" && canAccessTab("attendance") && (
-          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
-            <FacultyAttendance />
-          </div>
-        )}
+          {activeTab === "people" && canAccessTab("people") && (
+            <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+              <WorkspaceSubNav
+                tabs={PEOPLE_SUBTABS}
+                activeTab={peopleSubTab}
+                onSelect={setPeopleSubTab}
+              />
+              {peopleSubTab === "directory" && <AdminPeoplePanel />}
+              {peopleSubTab === "operators" && <TeamAccessPanel />}
+              {peopleSubTab === "tenants" && <TenantManagerPanel />}
+            </div>
+          )}
 
-        {activeTab === "people" && canAccessTab("people") && (
-          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
-            <AdminPeoplePanel />
-          </div>
-        )}
+          {activeTab === "monitor" && canAccessTab("monitor") && (
+            <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+              <MonitorView
+                logs={logs}
+                logsLoading={logsLoading}
+                refetchLogs={refetchLogs}
+                prependLog={prependLog}
+                updateLogDecision={updateLogDecision}
+                queue={queue}
+                removeApproval={removeApproval}
+                refetchPending={refetchPending}
+                wsConnected={wsConnected}
+                health={health}
+                onNavigate={(tab) => setActiveTab(tab)}
+              />
+            </div>
+          )}
 
-        {activeTab === "monitor" && canAccessTab("monitor") && (
-          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
-            <MonitorView
-              logs={logs}
-              logsLoading={logsLoading}
-              refetchLogs={refetchLogs}
-              prependLog={prependLog}
-              updateLogDecision={updateLogDecision}
-              queue={queue}
-              removeApproval={removeApproval}
-              refetchPending={refetchPending}
-              wsConnected={wsConnected}
-              health={health}
-              onNavigate={(tab) => setActiveTab(tab)}
-            />
-          </div>
-        )}
+          {activeTab === "agents" && canAccessTab("agents") && (
+            <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+              <AgentManagement />
+            </div>
+          )}
 
-        {activeTab === "agents" && canAccessTab("agents") && (
-          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
-            <AgentManagement />
-          </div>
-        )}
-
-        {activeTab === "security" && canAccessTab("security") && (
-          <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
-            <SecurityDashboard />
-          </div>
-        )}
+          {activeTab === "security" && canAccessTab("security") && (
+            <div className="page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8">
+              <SecurityDashboard />
+            </div>
+          )}
         </Suspense>
       </main>
 

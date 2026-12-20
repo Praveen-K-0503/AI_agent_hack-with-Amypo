@@ -269,6 +269,9 @@ export const facultyApi = {
   async getNotifications(): Promise<FacultyNotification[]> {
     return (await axios.get(getApiUrl("/api/v1/faculty/notifications"))).data;
   },
+  async sendAnnouncement(payload: { title: string; message: string; category?: string; send_email?: boolean }): Promise<{ status: string; notified_students: number; emailed_recipients: number }> {
+    return (await axios.post(getApiUrl("/api/v1/faculty/announcements"), payload)).data;
+  },
   async getRoster(): Promise<FacultyRosterStudent[]> {
     return (await axios.get(getApiUrl("/api/v1/faculty/roster"))).data;
   },
@@ -287,6 +290,9 @@ export const facultyApi = {
   },
   async getPlacementOverview(): Promise<FacultyPlacementOverview> {
     return (await axios.get(getApiUrl("/api/v1/faculty/placement/overview"))).data;
+  },
+  async exportCohortCsv(): Promise<Blob> {
+    return (await axios.get(getApiUrl("/api/v1/faculty/export/cohort.csv"), { responseType: "blob" })).data;
   },
   async getResumes(): Promise<FacultyResumeItem[]> {
     return (await axios.get(getApiUrl("/api/v1/faculty/resumes"))).data;

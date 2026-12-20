@@ -839,6 +839,23 @@ def list_student_notifications(
     }
 
 
+@router.patch("/notifications/read-all", summary="Mark all student notifications as read")
+def mark_all_notifications_read(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    updated = (
+        db.query(StudentNotification)
+        .filter(
+            StudentNotification.operator_id == student.id,
+            StudentNotification.is_read.is_(False),
+        )
+        .update({"is_read": True}, synchronize_session=False)
+    )
+    db.commit()
+    return {"marked_read": updated, "unread_count": 0}
+
+
 @router.patch("/notifications/{notification_id}/read", summary="Mark a student notification as read")
 def mark_notification_read(
     notification_id: str,
@@ -1851,6 +1868,13 @@ class VoiceTurnRequest(BaseModel):
 class FinalEvaluationRequest(BaseModel):
     voice_attempt_ids: List[str] = Field(default_factory=list)
     mcq_attempt_ids: List[str] = Field(default_factory=list)
+    coding_attempt_id: Optional[str] = None
+
+
+class CodingSubmitRequest(BaseModel):
+    challenge_id: str
+    code: str = Field(..., min_length=5, max_length=20000)
+    language: str = Field(default="python", max_length=20)
 
 
 @router.post("/interview-agent/start", summary="Start a guided VoiceInterviewAgent spoken placement session")
@@ -1863,18 +1887,31 @@ def start_voice_interview_agent(
 
     profile = _get_or_create_profile(db, student.id)
     skills = [s.skill_name for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()]
+    seen_q_rows = (
+        db.query(MockInterviewAttempt.question_id)
+        .filter(
+            MockInterviewAttempt.operator_id == student.id,
+            ~MockInterviewAttempt.question_id.like("CODING:%"),
+        )
+        .all()
+    )
+    seen_ids = {r[0] for r in seen_q_rows if r[0]}
     questions = build_voice_session_questions(
         INTERVIEW_QUESTION_BANK,
         student_skills=skills,
         career_goal=profile.career_goal,
         count=body.count,
         category=body.category,
+        student_id=student.id,
+        seen_question_ids=seen_ids,
+        student_name=student.full_name or student.username,
     )
     first_name = (student.full_name or student.username or "Candidate").split()[0]
     welcome_speech = (
-        f"Welcome {first_name}! I am your AMYPO Voice Interview Agent. "
-        f"We will complete {len(questions)} spoken questions, followed by a unique skill MCQ round "
-        f"and your complete placement evaluation. Here is Question 1."
+        f"Welcome {first_name}! I am your AMYPO Voice Interviewer. "
+        f"Listen carefully—questions are spoken aloud without text prompts. "
+        f"We will complete {len(questions)} spoken questions starting with your introduction, "
+        f"then move to your unique Skill MCQs and coding challenge."
     )
     return {
         "agent": VOICE_AGENT_META,
@@ -1967,11 +2004,78 @@ def get_final_placement_evaluation(
                 "question": m.question_text,
             })
 
+    coding_result: Optional[Dict[str, Any]] = None
+    if body.coding_attempt_id:
+        crow = db.query(MockInterviewAttempt).filter(
+            MockInterviewAttempt.operator_id == student.id,
+            MockInterviewAttempt.id == body.coding_attempt_id,
+            MockInterviewAttempt.question_id.like("CODING:%"),
+        ).first()
+        if crow and isinstance(crow.feedback_json, dict):
+            coding_result = crow.feedback_json
+
     return compute_final_evaluation(
         student_name=student.full_name or student.username,
         voice_turns=voice_turns,
         mcq_results=mcq_results,
+        coding_result=coding_result,
     )
+
+
+@router.post("/interview-agent/coding/start", summary="Assign a per-student unique coding challenge for Phase 3")
+def start_coding_challenge(
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.qa.voice_interview_agent import select_unique_coding_challenge
+
+    profile = _get_or_create_profile(db, student.id)
+    skills = [s.skill_name for s in db.query(StudentSkill).filter(StudentSkill.operator_id == student.id).all()]
+    seen_rows = (
+        db.query(MockInterviewAttempt.question_id)
+        .filter(
+            MockInterviewAttempt.operator_id == student.id,
+            MockInterviewAttempt.question_id.like("CODING:%"),
+        )
+        .all()
+    )
+    seen_ids = {r[0].split("CODING:", 1)[1] for r in seen_rows if r[0] and "CODING:" in r[0]}
+    challenge = select_unique_coding_challenge(
+        student_id=student.id,
+        student_skills=skills,
+        career_goal=profile.career_goal,
+        seen_coding_ids=seen_ids,
+    )
+    return {"challenge": challenge}
+
+
+@router.post("/interview-agent/coding/submit", summary="Evaluate and record a student coding challenge submission")
+def submit_coding_challenge(
+    body: CodingSubmitRequest,
+    student: Operator = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
+    from app.qa.voice_interview_agent import CODING_CHALLENGE_BANK, evaluate_coding_submission
+
+    challenge = next((c for c in CODING_CHALLENGE_BANK if c["id"] == body.challenge_id), None)
+    if not challenge:
+        raise HTTPException(status_code=404, detail="Coding challenge not found.")
+
+    eval_res = evaluate_coding_submission(challenge, body.code, body.language)
+    attempt = MockInterviewAttempt(
+        operator_id=student.id,
+        category="dsa",
+        question_id=f"CODING:{challenge['id']}",
+        question_text=challenge["title"],
+        answer_text=body.code,
+        rubric_score=eval_res["score"],
+        max_score=100.0,
+        feedback_json=eval_res,
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
+    return {"attempt_id": attempt.id, **eval_res}
 
 
 # ── Skill-Based Adaptive Non-Repeating MCQ Engine ────────────────────────────

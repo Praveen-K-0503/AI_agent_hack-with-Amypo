@@ -216,6 +216,33 @@ export interface VoiceTurnResponse {
   spoken_feedback: string;
 }
 
+export interface CodingChallenge {
+  id: string;
+  title: string;
+  difficulty: string;
+  skills: string[];
+  function_name: string;
+  prompt: string;
+  examples: { input: string; output: string }[];
+  constraints: string[];
+  starter_code_python: string;
+  starter_code_js: string;
+  total_tests: number;
+}
+
+export interface CodingSubmitResponse {
+  attempt_id: string;
+  challenge_id: string;
+  title: string;
+  language: string;
+  passed: number;
+  total: number;
+  score: number;
+  runtime_error: string | null;
+  test_results: { passed: boolean; expected: unknown; got?: unknown; error?: string; note?: string }[];
+  summary: string;
+}
+
 export interface FinalEvaluationReport {
   overall_score: number;
   grade: string;
@@ -233,6 +260,7 @@ export interface FinalEvaluationReport {
     accuracy_pct: number;
     skill_breakdown: { skill: string; correct: number; attempted: number; accuracy_pct: number }[];
   };
+  coding?: CodingSubmitResponse | null;
   strengths: string[];
   weak_areas: string[];
   action_plan: string[];
@@ -442,6 +470,10 @@ export const studentApi = {
   async markNotificationRead(id: string): Promise<void> {
     await axios.patch(getApiUrl(`/api/v1/student/notifications/${id}/read`));
   },
+  async markAllNotificationsRead(): Promise<{ marked_read: number; unread_count: number }> {
+    const { data } = await axios.patch(getApiUrl("/api/v1/student/notifications/read-all"));
+    return data;
+  },
   async getAcademics(): Promise<AcademicsResponse> {
     const { data } = await axios.get(getApiUrl("/api/v1/student/academics"));
     return data;
@@ -563,10 +595,31 @@ export const studentApi = {
     });
     return data;
   },
-  async getFinalEvaluation(voice_attempt_ids: string[], mcq_attempt_ids: string[]): Promise<FinalEvaluationReport> {
+  async startCodingChallenge(): Promise<{ challenge: CodingChallenge }> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/interview-agent/coding/start"));
+    return data;
+  },
+  async submitCodingChallenge(
+    challenge_id: string,
+    code: string,
+    language: "python" | "javascript"
+  ): Promise<CodingSubmitResponse> {
+    const { data } = await axios.post(getApiUrl("/api/v1/student/interview-agent/coding/submit"), {
+      challenge_id,
+      code,
+      language,
+    });
+    return data;
+  },
+  async getFinalEvaluation(
+    voice_attempt_ids: string[],
+    mcq_attempt_ids: string[],
+    coding_attempt_id?: string | null
+  ): Promise<FinalEvaluationReport> {
     const { data } = await axios.post(getApiUrl("/api/v1/student/interview-agent/final-report"), {
       voice_attempt_ids,
       mcq_attempt_ids,
+      coding_attempt_id: coding_attempt_id || undefined,
     });
     return data;
   },

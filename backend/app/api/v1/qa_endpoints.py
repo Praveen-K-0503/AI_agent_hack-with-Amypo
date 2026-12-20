@@ -1,5 +1,8 @@
 import logging
 import re
+import threading
+import time
+from collections import defaultdict, deque
 from typing import List, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -17,6 +20,26 @@ from app.core.audit_chain import append_security_event
 
 logger = logging.getLogger("aura.api.qa")
 router = APIRouter(tags=["Question Answering & Placement"])
+
+_QA_RATE_BUCKETS: dict[str, deque] = defaultdict(deque)
+_QA_RATE_LOCK = threading.Lock()
+
+
+def _enforce_qa_role_rate_limit(operator_id: str, role: str, role_policies: dict) -> None:
+    """Enforce per-role per-minute chatbot rate limits (Student: 30, Faculty: 60, Admin: 120)."""
+    limit = int((role_policies.get(role) or role_policies.get("student") or {}).get("rate_limit_per_min", 30))
+    now = time.monotonic()
+    key = f"{role}:{operator_id}"
+    with _QA_RATE_LOCK:
+        dq = _QA_RATE_BUCKETS[key]
+        while dq and now - dq[0] > 60.0:
+            dq.popleft()
+        if len(dq) >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Rate limit exceeded for role '{role}' ({limit} chat queries/minute). Please wait a moment.",
+            )
+        dq.append(now)
 
 # ── Pydantic Request & Response Schemas (Strict OpenAPI Match) ─────────────────
 class AskRequest(BaseModel):
@@ -1156,12 +1179,13 @@ def multi_agent_chat_stream(
     import time as _time
     from fastapi.responses import StreamingResponse
     from app.qa.local_llm import get_local_llm
-    from app.qa.orchestrator import get_orchestrator
+    from app.qa.orchestrator import ROLE_POLICY_LIMITS, get_orchestrator
     from app.qa.reranker import verify_faithfulness
     from app.qa.semantic_cache import qa_semantic_cache
 
     tid = operator.tenant_id or "amypo-default"
     role = (operator.role or "student").lower()
+    _enforce_qa_role_rate_limit(operator.id, role, ROLE_POLICY_LIMITS)
     question = (body.question or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
@@ -1373,11 +1397,12 @@ def multi_agent_chat(
     db: Session = Depends(get_db),
     operator: Operator = Depends(require_permission("qa:ask")),
 ):
-    from app.qa.orchestrator import get_orchestrator
+    from app.qa.orchestrator import ROLE_POLICY_LIMITS, get_orchestrator
     from app.qa.semantic_cache import qa_semantic_cache
 
     tid = operator.tenant_id or "amypo-default"
     role = (operator.role or "student").lower()
+    _enforce_qa_role_rate_limit(operator.id, role, ROLE_POLICY_LIMITS)
     clean_history = [
         {
             "role": str(t.get("role", "")),

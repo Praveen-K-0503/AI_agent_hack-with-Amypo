@@ -7,13 +7,15 @@ Assistant queries through the PS3 threat pre-filter before scoped retrieval.
 """
 from __future__ import annotations
 
+import csv
+import io
 import logging
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -455,8 +457,26 @@ def get_faculty_dashboard(faculty: Operator = Depends(get_current_faculty), db: 
 
 @router.get("/notifications", summary="Dynamic faculty notifications from real pending items")
 def get_faculty_notifications(faculty: Operator = Depends(get_current_faculty), db: Session = Depends(get_db)):
+    from app.student_models import StudentNotification
+
     s_ids = _assigned_student_ids(db, faculty.id)
     notes: List[Dict[str, Any]] = []
+    direct_notes = (
+        db.query(StudentNotification)
+        .filter(StudentNotification.operator_id == faculty.id)
+        .order_by(StudentNotification.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    for dn in direct_notes:
+        notes.append({
+            "id": dn.id,
+            "category": dn.category or "campus_broadcast",
+            "severity": "info",
+            "title": dn.title,
+            "message": dn.message,
+            "created_at": dn.created_at.isoformat() if dn.created_at else None,
+        })
     if s_ids:
         active_warnings = db.query(StudentEarlyWarning).filter(
             StudentEarlyWarning.student_id.in_(s_ids),
@@ -739,6 +759,41 @@ def get_placement_overview(faculty: Operator = Depends(get_current_faculty), db:
             for c in companies
         ],
     }
+
+
+@router.get("/export/cohort.csv", summary="Export assigned student cohort metrics as CSV")
+def export_faculty_cohort_csv(
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    assigned_ids = _assigned_student_ids(db, faculty.id)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["student_id", "name", "email", "department", "cgpa", "attendance_pct", "skills_count", "resume_uploaded", "interview_attempts"])
+    for sid in assigned_ids:
+        op = db.query(Operator).filter(Operator.id == sid).first()
+        if not op:
+            continue
+        st = _student_cgpa_and_att(db, sid)
+        skills_count = db.query(StudentSkill).filter(StudentSkill.operator_id == sid).count()
+        res_count = db.query(StudentResume).filter(StudentResume.operator_id == sid).count()
+        int_count = db.query(MockInterviewAttempt).filter(MockInterviewAttempt.operator_id == sid).count()
+        writer.writerow([
+            op.id,
+            op.full_name or op.username,
+            op.email or "",
+            op.department or "",
+            st["cgpa"] if st["cgpa"] is not None else "",
+            st["attendance_pct"] if st["attendance_pct"] is not None else "",
+            skills_count,
+            "yes" if res_count > 0 else "no",
+            int_count,
+        ])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=faculty_cohort.csv"},
+    )
 
 
 # ── Resume Review & Feedback ─────────────────────────────────────────────────
@@ -1494,4 +1549,72 @@ def faculty_assistant(
         "answer": " ".join(lines),
         "blocked": False,
         "evidence": evidence,
+    }
+
+
+class FacultyAnnouncementRequest(BaseModel):
+    title: str = Field(..., min_length=3, max_length=160)
+    message: str = Field(..., min_length=5, max_length=2000)
+    category: str = Field(default="academic", max_length=40)
+    send_email: bool = True
+
+
+@router.post("/announcements", status_code=201, summary="Send an announcement (in-app + auto email) to assigned students")
+def send_faculty_announcement(
+    body: FacultyAnnouncementRequest,
+    faculty: Operator = Depends(get_current_faculty),
+    db: Session = Depends(get_db),
+):
+    from app.core.notifications import send_email_async
+    from app.student_models import StudentNotification
+
+    s_ids = _assigned_student_ids(db, faculty.id)
+    if not s_ids:
+        raise HTTPException(status_code=400, detail="No assigned students found. Assign students first.")
+
+    students = db.query(Operator).filter(Operator.id.in_(s_ids)).all()
+    sender_name = faculty.full_name or faculty.username
+    emails: List[str] = []
+    allowed_cats = {"academic", "placement", "deadline", "interview", "system"}
+    cat = body.category.strip().lower()
+    if cat not in allowed_cats:
+        cat = "academic"
+    for stu in students:
+        db.add(
+            StudentNotification(
+                operator_id=stu.id,
+                title=f"[Faculty · {sender_name}] {body.title.strip()}"[:160],
+                message=body.message.strip(),
+                category=cat,
+                is_read=False,
+            )
+        )
+        if stu.email:
+            emails.append(stu.email)
+
+    db.commit()
+
+    if body.send_email and emails:
+        html = (
+            f"<div style='font-family:sans-serif;max-width:560px;padding:16px;border:1px solid #ddd;border-radius:10px;'>"
+            f"<p style='font-size:11px;text-transform:uppercase;color:#0F6B5B;font-weight:700;margin:0 0 6px;'>AMYPO Campus · Faculty Announcement</p>"
+            f"<h2 style='color:#122620;margin:0 0 8px;'>{body.title.strip()}</h2>"
+            f"<p style='font-size:14px;color:#3E524C;line-height:1.55;'>{body.message.strip()}</p>"
+            f"<p style='font-size:12px;color:#6B7B75;margin-top:14px;'>From: {sender_name}</p>"
+            f"</div>"
+        )
+        send_email_async(emails, f"[Faculty Announcement] {body.title.strip()}", html, body.message.strip())
+
+    append_security_event(
+        event_type="faculty_announcement",
+        severity="info",
+        source="faculty_portal",
+        description=f"Faculty '{faculty.username}' sent announcement '{body.title.strip()}' to {len(students)} student(s).",
+        db=db,
+        operator_id=faculty.username,
+    )
+    return {
+        "status": "sent",
+        "notified_students": len(students),
+        "emailed_recipients": len(emails) if body.send_email else 0,
     }

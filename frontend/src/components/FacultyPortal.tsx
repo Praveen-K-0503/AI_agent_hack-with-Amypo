@@ -1,24 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  AlertCircle,
   AlertTriangle,
   BarChart3,
-  Bell,
   Briefcase,
-  CheckCircle2,
   Compass,
+  Download,
   FileText,
   LayoutDashboard,
-  LogOut,
-  Menu,
   MessageSquare,
   Mic,
   RefreshCw,
-  Settings,
   Target,
   UserCheck,
   Users,
-  X,
 } from "lucide-react";
 import {
   Bar,
@@ -29,12 +23,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AuraLogo } from "./AuraLogo";
 import { FacultyAttendance } from "./FacultyAttendance";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
 import { QAPortal } from "./QAPortal";
 import { SkillCompetencyGraph } from "./SkillCompetencyGraph";
 import { FacultyLeetCodeIntelligence } from "./FacultyLeetCodeIntelligence";
+import { Card, EmptyState, StatusBanner, WorkspaceSubNav, formatApiError, type SubTabOption } from "./ui/PortalPrimitives";
+import { PortalShell, type PortalNavGroup } from "./ui/PortalShell";
+import { useToast } from "./ui/ToastProvider";
+import { useUrlTab } from "../hooks/useUrlTab";
 import { useAuth } from "../context/AuthContext";
 import {
   facultyApi,
@@ -66,10 +63,7 @@ type FacultyTab =
   | "goals"
   | "campus_assistant";
 
-const SIDEBAR_GROUPS: {
-  heading: string;
-  items: { id: FacultyTab; label: string; icon: React.ComponentType<{ className?: string }> }[];
-}[] = [
+const SIDEBAR_GROUPS: PortalNavGroup<FacultyTab>[] = [
   {
     heading: "OVERVIEW",
     items: [
@@ -77,32 +71,21 @@ const SIDEBAR_GROUPS: {
     ],
   },
   {
-    heading: "STUDENT INTELLIGENCE",
+    heading: "STUDENTS & ADVISING",
     items: [
-      { id: "student360", label: "Student 360° Profile", icon: UserCheck },
-      { id: "warnings", label: "Early Warning System", icon: AlertTriangle },
+      { id: "student360", label: "Student Advising", icon: UserCheck },
     ],
   },
   {
-    heading: "ACADEMIC MANAGEMENT",
+    heading: "ACADEMICS",
     items: [
-      { id: "academics", label: "Class & Academic Analytics", icon: BarChart3 },
-      { id: "learning", label: "Learning Progress & Guidance", icon: Compass },
+      { id: "academics", label: "Academics & Guidance", icon: BarChart3 },
     ],
   },
   {
-    heading: "CAREER DEVELOPMENT",
+    heading: "CAREER & REVIEWS",
     items: [
-      { id: "placement", label: "Placement Monitoring", icon: Briefcase },
-      { id: "resumes", label: "Resume Review & Feedback", icon: FileText },
-      { id: "interviews", label: "Mock Interview Evaluation", icon: Mic },
-    ],
-  },
-  {
-    heading: "STUDENT DEVELOPMENT",
-    items: [
-      { id: "mentorship", label: "Smart Mentorship", icon: Users },
-      { id: "goals", label: "Student Goal Monitoring", icon: Target },
+      { id: "placement", label: "Career & Reviews", icon: Briefcase },
     ],
   },
   {
@@ -113,189 +96,137 @@ const SIDEBAR_GROUPS: {
   },
 ];
 
-function errText(err: unknown, fallback: string): string {
-  const e = err as { response?: { data?: { detail?: string } }; message?: string };
-  return e?.response?.data?.detail || e?.message || fallback;
-}
+const ADVISING_SUBTABS: SubTabOption<FacultyTab>[] = [
+  { id: "student360", label: "Student 360° Profile", icon: UserCheck },
+  { id: "warnings", label: "Early Warning System", icon: AlertTriangle },
+  { id: "mentorship", label: "Smart Mentorship", icon: Users },
+  { id: "goals", label: "Goal Monitoring", icon: Target },
+];
 
-function Card({ title, subtitle, action, children, className = "" }: { title?: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return (
-    <section className={`bg-white border border-[#DDD6C8] rounded-xl p-5 shadow-sm ${className}`}>
-      {(title || action) && (
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-          <div>
-            {title && <h2 className="text-[15px] font-semibold text-[#122620]">{title}</h2>}
-            {subtitle && <p className="text-[12px] text-[#5C6E68] mt-0.5">{subtitle}</p>}
-          </div>
-          {action}
-        </div>
-      )}
-      {children}
-    </section>
-  );
-}
+const ACADEMICS_SUBTABS: SubTabOption<FacultyTab>[] = [
+  { id: "academics", label: "Class & Academic Analytics", icon: BarChart3 },
+  { id: "learning", label: "Learning Progress & Guidance", icon: Compass },
+];
+
+const CAREER_SUBTABS: SubTabOption<FacultyTab>[] = [
+  { id: "placement", label: "Placement Monitoring", icon: Briefcase },
+  { id: "resumes", label: "Resume Review & Feedback", icon: FileText },
+  { id: "interviews", label: "Mock Interview Evaluation", icon: Mic },
+];
+
+const errText = formatApiError;
 
 function Empty({ title, desc, action }: { title: string; desc: string; action?: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-dashed border-[#DDD6C8] bg-[#FAF8F4] px-6 py-8 text-center">
-      <p className="text-[14px] font-semibold text-[#122620]">{title}</p>
-      <p className="text-[12.5px] text-[#5C6E68] mt-1 max-w-md mx-auto">{desc}</p>
-      {action && <div className="mt-4">{action}</div>}
-    </div>
-  );
+  return <EmptyState title={title} description={desc} action={action} />;
 }
 
-function Banner({ banner, onClose }: { banner: { type: "success" | "error"; text: string } | null; onClose: () => void }) {
-  if (!banner) return null;
-  const ok = banner.type === "success";
-  return (
-    <div
-      className="flex items-start justify-between gap-2 px-4 py-3 rounded-lg text-[13px] mb-5"
-      style={{
-        background: ok ? "#E3F4ED" : "#FBEAEA",
-        border: `1px solid ${ok ? "#B7DEC9" : "#EBC2C2"}`,
-        color: ok ? "#0B5D40" : "#962626",
-      }}
-    >
-      <span className="flex items-start gap-2">
-        {ok ? <CheckCircle2 className="w-4 h-4 mt-0.5" /> : <AlertCircle className="w-4 h-4 mt-0.5" />}
-        {banner.text}
-      </span>
-      <button onClick={onClose} aria-label="Close"><X className="w-4 h-4" /></button>
-    </div>
-  );
-}
+const Banner = StatusBanner;
+
+const FACULTY_TABS: readonly FacultyTab[] = [
+  "dashboard",
+  "notifications",
+  "student360",
+  "warnings",
+  "academics",
+  "learning",
+  "placement",
+  "resumes",
+  "interviews",
+  "mentorship",
+  "goals",
+  "campus_assistant",
+];
 
 export function FacultyPortal() {
   const { operator, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<FacultyTab>("dashboard");
+  const [activeTab, setActiveTab] = useUrlTab<FacultyTab>("/faculty", FACULTY_TABS, "dashboard");
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const navigate = (tab: FacultyTab, studentId?: string) => {
     if (studentId) setSelectedStudentId(studentId);
     setActiveTab(tab);
-    setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   };
 
-  const renderSidebar = () => (
-    <div className="flex flex-col h-full bg-white border-r border-[#DDD6C8]">
-      <div className="h-16 px-5 flex items-center justify-between border-b border-[#DDD6C8]">
-        <button onClick={() => navigate("dashboard")} className="flex items-center gap-2">
-          <AuraLogo size={26} withWordmark />
-        </button>
-        <button onClick={() => setMobileOpen(false)} className="lg:hidden p-1.5 rounded-md hover:bg-[#ECE7DC]" aria-label="Close menu">
-          <X className="w-4 h-4 text-[#122620]" />
-        </button>
-      </div>
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Faculty navigation">
-        {SIDEBAR_GROUPS.map((group) => (
-          <div key={group.heading}>
-            <p className="px-3 mb-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-[#6B7B75]">{group.heading}</p>
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => navigate(item.id)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition-colors text-left"
-                    style={{
-                      background: active ? "#E3F2EE" : "transparent",
-                      color: active ? "#0F6B5B" : "#3E524C",
-                      fontWeight: active ? 600 : 500,
-                    }}
-                  >
-                    <Icon className="w-4 h-4 flex-shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
-      <div className="p-3 border-t border-[#DDD6C8] space-y-2">
-        <div className="flex items-center gap-2.5 px-2 py-1.5">
-          <div className="w-8 h-8 rounded-lg bg-[#122620] text-[#F4F1EA] flex items-center justify-center text-xs font-bold flex-shrink-0">
-            {(operator?.full_name || operator?.username || "F")[0].toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="text-[12.5px] font-semibold text-[#122620] truncate">{operator?.full_name || operator?.username}</p>
-            <p className="text-[11px] text-[#0F6B5B] font-medium">Faculty Portal</p>
-          </div>
-        </div>
-        <button onClick={logout} className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-[12.5px] font-medium border border-[#DDD6C8] text-[#3E524C] hover:bg-[#FBEAEA] hover:text-[#962626] hover:border-[#EBC2C2]">
-          <LogOut className="w-3.5 h-3.5" /> Sign out
-        </button>
-      </div>
-    </div>
-  );
+  const isAdvisingWorkspace = activeTab === "student360" || activeTab === "warnings" || activeTab === "mentorship" || activeTab === "goals";
+  const isAcademicsWorkspace = activeTab === "academics" || activeTab === "learning";
+  const isCareerWorkspace = activeTab === "placement" || activeTab === "resumes" || activeTab === "interviews";
 
-  const pageTitle = SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label ?? "Faculty Dashboard";
+  const isItemActive = (id: FacultyTab) => {
+    if (id === "student360") return isAdvisingWorkspace;
+    if (id === "academics") return isAcademicsWorkspace;
+    if (id === "placement") return isCareerWorkspace;
+    return activeTab === id;
+  };
+
+  const pageTitleMap: Record<FacultyTab, string> = {
+    dashboard: "Faculty Dashboard",
+    notifications: "Notifications",
+    student360: "Student Advising",
+    warnings: "Student Advising",
+    mentorship: "Student Advising",
+    goals: "Student Advising",
+    academics: "Academics & Guidance",
+    learning: "Academics & Guidance",
+    placement: "Career & Reviews",
+    resumes: "Career & Reviews",
+    interviews: "Career & Reviews",
+    campus_assistant: "AI Campus Assistant",
+  };
 
   return (
-    <div className="min-h-screen flex bg-[#F4F1EA] text-[#122620]">
-      <aside className="hidden lg:block w-64 flex-shrink-0 sticky top-0 h-screen">{renderSidebar()}</aside>
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 max-w-[82vw] h-full shadow-xl">{renderSidebar()}</div>
-          <div className="flex-1 bg-black/30" onClick={() => setMobileOpen(false)} />
-        </div>
-      )}
-
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-40 w-full h-16 px-4 sm:px-6 bg-white/95 backdrop-blur-md border-b border-[#DDD6C8] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button onClick={() => setMobileOpen(true)} className="lg:hidden p-2 rounded-lg border border-[#DDD6C8] bg-white" aria-label="Open menu">
-              <Menu className="w-4 h-4 text-[#122620]" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-[16px] font-semibold text-[#122620] truncate">{pageTitle}</h1>
-              <p className="text-[11px] text-[#5C6E68] hidden sm:block">Faculty Portal</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => navigate("notifications")} className="p-2 rounded-lg border border-[#DDD6C8] bg-white hover:bg-[#FAF8F4]" aria-label="Notifications">
-              <Bell className="w-4 h-4 text-[#3E524C]" />
-            </button>
-            <button onClick={() => setSettingsOpen(true)} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white hover:bg-[#FAF8F4] text-[12.5px] font-medium text-[#3E524C]">
-              <Settings className="w-3.5 h-3.5" /> Account
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {activeTab === "dashboard" && <DashboardView onNavigate={navigate} />}
-          {activeTab === "notifications" && <NotificationsView />}
-          {activeTab === "student360" && <Student360View initialStudentId={selectedStudentId} />}
-          {activeTab === "warnings" && <WarningsView />}
-          {activeTab === "academics" && <AcademicsView />}
-          {activeTab === "learning" && <LearningView />}
-          {activeTab === "placement" && <PlacementView />}
-          {activeTab === "resumes" && <ResumesView />}
-          {activeTab === "interviews" && <InterviewsView />}
-          {activeTab === "mentorship" && <MentorshipView />}
-          {activeTab === "goals" && <GoalsView />}
-          {activeTab === "campus_assistant" && (
-            <div className="space-y-4">
-              <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[14.5px] font-semibold text-[#122620]">AI Campus Assistant</h2>
-                  <p className="text-[12px] text-[#5C6E68]">Verified answers from campus records with citations and built-in safety checks.</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Verified Assistant</span>
+    <>
+      <PortalShell
+        portalLabel="Faculty Portal"
+        pageTitle={pageTitleMap[activeTab]}
+        groups={SIDEBAR_GROUPS}
+        isItemActive={isItemActive}
+        onSelectItem={(id) => navigate(id)}
+        onLogoClick={() => navigate("dashboard")}
+        onOpenNotifications={() => navigate("notifications")}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onQuickAskAI={() => navigate("campus_assistant")}
+        showQuickAskAI={activeTab !== "campus_assistant"}
+        userName={operator?.full_name || operator?.username}
+        onLogout={logout}
+      >
+        {isAdvisingWorkspace && (
+          <WorkspaceSubNav tabs={ADVISING_SUBTABS} activeTab={activeTab} onSelect={(id) => navigate(id)} />
+        )}
+        {isAcademicsWorkspace && (
+          <WorkspaceSubNav tabs={ACADEMICS_SUBTABS} activeTab={activeTab} onSelect={(id) => navigate(id)} />
+        )}
+        {isCareerWorkspace && (
+          <WorkspaceSubNav tabs={CAREER_SUBTABS} activeTab={activeTab} onSelect={(id) => navigate(id)} />
+        )}
+        {activeTab === "dashboard" && <DashboardView onNavigate={navigate} />}
+        {activeTab === "notifications" && <NotificationsView />}
+        {activeTab === "student360" && <Student360View initialStudentId={selectedStudentId} />}
+        {activeTab === "warnings" && <WarningsView />}
+        {activeTab === "academics" && <AcademicsView />}
+        {activeTab === "learning" && <LearningView />}
+        {activeTab === "placement" && <PlacementView />}
+        {activeTab === "resumes" && <ResumesView />}
+        {activeTab === "interviews" && <InterviewsView />}
+        {activeTab === "mentorship" && <MentorshipView />}
+        {activeTab === "goals" && <GoalsView />}
+        {activeTab === "campus_assistant" && (
+          <div className="space-y-4">
+            <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[14.5px] font-semibold text-[#122620]">AI Campus Assistant</h2>
+                <p className="text-[12px] text-[#5C6E68]">Verified answers from campus records with citations and built-in safety checks.</p>
               </div>
-              <QAPortal initialSubTab="chat" />
+              <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Verified Assistant</span>
             </div>
-          )}
-        </main>
-      </div>
+            <QAPortal initialSubTab="chat" />
+          </div>
+        )}
+      </PortalShell>
+
       <ProfileSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-    </div>
+    </>
   );
 }
 
@@ -394,29 +325,124 @@ function DashboardView({ onNavigate }: { onNavigate: (tab: FacultyTab, sid?: str
 
 /* ── 2. NOTIFICATIONS ──────────────────────────────────────────────────────── */
 function NotificationsView() {
+  const { showToast } = useToast();
   const [items, setItems] = useState<FacultyNotification[]>([]);
   const [loading, setLoading] = useState(true);
-  useEffect(() => {
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [category, setCategory] = useState("academic");
+  const [sendEmail, setSendEmail] = useState(true);
+  const [sending, setSending] = useState(false);
+
+  const load = useCallback(() => {
+    setLoading(true);
     facultyApi.getNotifications().then(setItems).finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleSendAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (title.trim().length < 3 || message.trim().length < 5) return;
+    setSending(true);
+    try {
+      const res = await facultyApi.sendAnnouncement({
+        title: title.trim(),
+        message: message.trim(),
+        category,
+        send_email: sendEmail,
+      });
+      showToast(
+        `Sent to ${res.notified_students} student(s)` + (res.emailed_recipients > 0 ? ` · ${res.emailed_recipients} email(s) dispatched` : ""),
+        "success"
+      );
+      setTitle("");
+      setMessage("");
+    } catch (err) {
+      showToast(errText(err, "Failed to send announcement"), "error");
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
-    <Card title="Faculty Notifications" subtitle="Computed live from pending reviews, active warnings, goals awaiting review, and scheduled meetings">
-      {loading ? <p className="text-[13px] text-[#5C6E68] py-8 text-center">Loading…</p> : items.length === 0 ? (
-        <Empty title="No pending notifications" desc="All assigned student workflows are up to date." />
-      ) : (
-        <div className="space-y-2.5">
-          {items.map((n) => (
-            <div key={n.id} className="p-3.5 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4]">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[13.5px] font-semibold text-[#122620]">{n.title}</p>
-                <span className="text-[10.5px] font-semibold uppercase px-2 py-0.5 rounded bg-[#E3F2EE] text-[#0F6B5B]">{n.category}</span>
+    <div className="space-y-5">
+      <Card
+        title="Send Announcement to Assigned Students"
+        subtitle="Notifies your assigned students in their portal and by email"
+      >
+        <form onSubmit={handleSendAnnouncement} className="space-y-3">
+          <div className="grid sm:grid-cols-3 gap-3">
+            <input
+              type="text"
+              required
+              minLength={3}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Announcement title (e.g., Lab Assessment Friday)"
+              className="sm:col-span-2 px-3.5 py-2 rounded-lg border border-[#DDD6C8] text-[13px] focus:outline-none focus:border-[#0F6B5B]"
+            />
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-[#DDD6C8] text-[13px] bg-white"
+            >
+              <option value="announcement">Announcement</option>
+              <option value="academic">Academic</option>
+              <option value="placement">Placement</option>
+              <option value="deadline">Deadline</option>
+            </select>
+          </div>
+          <textarea
+            required
+            minLength={5}
+            rows={2}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Write your message for assigned students…"
+            className="w-full px-3.5 py-2 rounded-lg border border-[#DDD6C8] text-[13px] focus:outline-none focus:border-[#0F6B5B]"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-[12.5px] text-[#3E524C] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sendEmail}
+                onChange={(e) => setSendEmail(e.target.checked)}
+                className="rounded border-[#DDD6C8]"
+              />
+              <span>Also send automatic email notification</span>
+            </label>
+            <button
+              type="submit"
+              disabled={sending}
+              className="px-4 py-2 rounded-lg bg-[#122620] text-[#F4F1EA] text-[13px] font-semibold hover:bg-[#0F6B5B] disabled:opacity-60"
+            >
+              {sending ? "Sending…" : "Send Announcement"}
+            </button>
+          </div>
+        </form>
+      </Card>
+
+      <Card title="Faculty Notifications" subtitle="Campus notices and items needing your attention">
+        {loading ? <p className="text-[13px] text-[#5C6E68] py-8 text-center">Loading…</p> : items.length === 0 ? (
+          <Empty title="No pending notifications" desc="All assigned student workflows are up to date." />
+        ) : (
+          <div className="space-y-2.5">
+            {items.map((n) => (
+              <div key={n.id} className="p-3.5 rounded-lg border border-[#E5DFD3] bg-[#FAF8F4]">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold text-[#122620]">{n.title}</p>
+                  <span className="text-[10.5px] font-semibold uppercase px-2 py-0.5 rounded bg-[#E3F2EE] text-[#0F6B5B]">{n.category}</span>
+                </div>
+                <p className="text-[12.5px] text-[#5C6E68] mt-1">{n.message}</p>
               </div>
-              <p className="text-[12.5px] text-[#5C6E68] mt-1">{n.message}</p>
-            </div>
-          ))}
-        </div>
-      )}
-    </Card>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }
 
@@ -771,9 +797,45 @@ function WarningsView() {
 function PlacementView() {
   const [data, setData] = useState<FacultyPlacementOverview | null>(null);
   useEffect(() => { facultyApi.getPlacementOverview().then(setData); }, []);
+  const { showToast } = useToast();
+  const [exportingCsv, setExportingCsv] = useState(false);
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const blob = await facultyApi.exportCohortCsv();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "faculty_cohort.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Cohort CSV exported", "success");
+    } catch (err) {
+      showToast(errText(err, "Failed to export cohort CSV"), "error");
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
-      <Card title="Placement Monitoring" subtitle="Underlying eligibility criteria & preparation data (no arbitrary AI scores)">
+      <Card
+        title="Placement Monitoring"
+        subtitle="Student eligibility criteria, GPA, attendance, and interview readiness"
+        action={
+          data && data.students.length > 0 ? (
+            <button
+              onClick={handleExportCsv}
+              disabled={exportingCsv}
+              className="btn-ghost py-1.5 px-3 text-[12px]"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{exportingCsv ? "Exporting…" : "Export Cohort CSV"}</span>
+            </button>
+          ) : undefined
+        }
+      >
         {!data || data.students.length === 0 ? <Empty title="No assigned students" desc="Assign students to monitor their placement readiness criteria." /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-[12.5px]">

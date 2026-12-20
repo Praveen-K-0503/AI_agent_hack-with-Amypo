@@ -4,26 +4,26 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Design Tokens (Porcelain Ivory · Midnight Navy · Electric Cobalt · Vermilion) */
+/* ── Design Tokens (Warm Alabaster · Deep Botanical Pine · Verdigris Teal · Terracotta Amber) */
 :root {
-  --bg-base:        #F4F1EA;   /* Crisp Porcelain Ivory */
+  --bg-base:        #F7F5F0;   /* Crisp Warm Alabaster */
   --bg-surface:     #FFFFFF;   /* Pure White cards */
-  --bg-elevated:    #ECE7DC;   /* Soft Warm Pearl */
-  --bg-overlay:     #DDD6C8;   /* Deeper Pearl */
-  --border:         #DDD6C8;   /* Fine stone hairline */
-  --border-subtle:  #ECE8E1;   /* Subtle divider */
-  --border-active:  #0F6B5B;   /* Electric Cobalt focus */
-  --text-primary:   #122620;   /* Midnight Cobalt Navy (15.2:1) */
-  --text-secondary: #3E524C;   /* Slate Navy (8.1:1) */
-  --text-muted:     #5E706A;   /* Cool Steel (5.0:1) */
-  --primary:        #0F6B5B;   /* Electric Architectural Cobalt */
-  --primary-hover:  #0A5447;
-  --primary-soft:   #E3F2EE;
-  --primary-glow:   rgba(15, 107, 91, 0.22);
-  --vermilion:      #B4690E;   /* Burnt Vermilion highlight */
-  --emerald:        #0F7A54;
-  --red:            #B43434;
-  --amber:          #B45F06;
+  --bg-elevated:    #EFECE4;   /* Soft Warm Pearl */
+  --bg-overlay:     #E3DDD1;   /* Deeper Pearl */
+  --border:         #E3DDD1;   /* Crisp stone hairline */
+  --border-subtle:  #EFECE5;   /* Subtle divider */
+  --border-active:  #0D6E5D;   /* Verdigris Teal focus */
+  --text-primary:   #122620;   /* Deep Botanical Pine */
+  --text-secondary: #3B4F49;   /* Slate Pine */
+  --text-muted:     #5C6E68;   /* Muted Sage */
+  --primary:        #0D6E5D;   /* Verdigris Teal */
+  --primary-hover:  #095749;
+  --primary-soft:   #E6F4F0;
+  --primary-glow:   rgba(13, 110, 93, 0.20);
+  --vermilion:      #B4690E;   /* Terracotta Amber highlight */
+  --emerald:        #107E56;
+  --red:            #B83232;
+  --amber:          #B4690E;
   --header-h:       64px;
 }
 
@@ -56,7 +56,7 @@
 .glass-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(18, 38, 32, 0.04), 0 10px 28px -18px rgba(18, 38, 32, 0.16);
+  box-shadow: 0 1px 2px rgba(18, 38, 32, 0.03), 0 8px 24px -16px rgba(18, 38, 32, 0.12);
 }
 
 .glass-panel-hover {
@@ -233,6 +233,14 @@
   from { opacity: 0.4; transform: translateX(28px); }
   to   { opacity: 1; transform: translateX(0); }
 }
+@keyframes sidebarSlideIn {
+  from { opacity: 0.5; transform: translateX(-100%); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes badgePop {
+  from { opacity: 0; transform: scale(0.7); }
+  to   { opacity: 1; transform: scale(1); }
+}
 @keyframes modalPopIn {
   from { opacity: 0; transform: translateY(8px) scale(0.975); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
@@ -252,11 +260,20 @@
 .drawer-enter {
   animation: drawerSlideIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+.sidebar-drawer-enter {
+  animation: sidebarSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.badge-pop {
+  animation: badgePop 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 .modal-backdrop-enter {
   animation: fadeIn 0.18s ease-out both;
 }
 .modal-panel-enter {
   animation: modalPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.expand-enter {
+  animation: pageEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .tab-underline-enter {
   transform-origin: center;
@@ -298,12 +315,19 @@ button:not(:disabled) {
 button:not(:disabled):active {
   transform: scale(0.98);
 }
+button:focus-visible,
+a:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid #0F6B5B;
+  outline-offset: 2px;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .page-enter, .drawer-enter, .modal-backdrop-enter, .modal-panel-enter,
+  .page-enter, .drawer-enter, .sidebar-drawer-enter, .badge-pop, .expand-enter,
+  .modal-backdrop-enter, .modal-panel-enter,
   .tab-underline-enter, .stagger-1, .stagger-2, .stagger-3, .stagger-4,
   .stagger-5, .stagger-6, .animate-fade-in-up, .animate-fade-in,
-  .animate-scale-in, .animate-float-slow, .pulse-live {
+  .animate-scale-in, .animate-float-slow, .pulse-live, .skeleton {
     animation: none !important;
   }
 }

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../context/AuthContext";
 import { CheckCircle2, Copy, Check, X } from "lucide-react";
 import { getApiUrl } from "../config";
+import { SkeletonCard } from "./ui/PortalPrimitives";
 
 interface AgentInfo {
   id: string;
@@ -200,7 +201,10 @@ export function AgentManagement() {
       {/* Clean Editorial Table */}
       <div className="stagger-1 overflow-x-auto">
         {loading ? (
-          <div className="py-12 text-center text-[13px] text-[#6B7C76]">Loading agents…</div>
+          <div className="py-4 space-y-3">
+            <SkeletonCard rows={3} />
+            <SkeletonCard rows={2} />
+          </div>
         ) : agents.length === 0 ? (
           <div className="py-16 text-center space-y-3">
             <p className="text-[14px] font-medium text-[#122620]">No agents registered</p>

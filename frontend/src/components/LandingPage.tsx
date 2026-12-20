@@ -42,8 +42,8 @@ const CHAPTERS: Chapter[] = [
     body: "Students, staff, and campus services access academic policies, course catalogs, and placement guidance through a single private platform — keeping institutional data inside your network.",
     metric: "100%",
     metricLabel: "Private deployment",
-    chipA: "NETWORK · PRIVATE",
-    chipB: "DATA · ON-PREMISE",
+    chipA: "Private Campus Network",
+    chipB: "On-Premise Data",
   },
   {
     num: "02",
@@ -52,8 +52,8 @@ const CHAPTERS: Chapter[] = [
     body: "Every request is assessed against organizational permissions before execution. Routine lookups flow instantly; sensitive actions pause for authorized review or stop automatically.",
     metric: "< 50ms",
     metricLabel: "Decision speed",
-    chipA: "ACCESS · VERIFIED",
-    chipB: "RISK · LOW",
+    chipA: "Verified Access",
+    chipB: "Automated Risk Check",
   },
   {
     num: "03",
@@ -62,8 +62,8 @@ const CHAPTERS: Chapter[] = [
     body: "Every response cites the exact policy or student record behind each statement — and clearly declines when information is unavailable. Placement matching weighs GPA and verified skills fairly.",
     metric: "100%",
     metricLabel: "Source-backed answers",
-    chipA: "CITATIONS · LINKED",
-    chipB: "MATCH · 40 / 60",
+    chipA: "Linked Citations",
+    chipB: "GPA & Skill Match",
   },
   {
     num: "04",
@@ -72,8 +72,8 @@ const CHAPTERS: Chapter[] = [
     body: "Approved answers, prevented actions, and reviewer sign-offs form a continuous, verifiable history so leadership always has clarity and confidence across campus operations.",
     metric: "Always On",
     metricLabel: "Integrity verified",
-    chipA: "HISTORY · INTACT",
-    chipB: "OVERSIGHT · ACTIVE",
+    chipA: "Tamper-Evident Ledger",
+    chipB: "Active Oversight",
   },
 ];
 

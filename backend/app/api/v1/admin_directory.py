@@ -489,3 +489,101 @@ def admin_reset_operator_password(
         "operator_id": target.id,
         "revoked_sessions": len(active_sessions),
     }
+
+
+class AdminAnnouncementRequest(BaseModel):
+    title: str = Field(..., min_length=3, max_length=160)
+    message: str = Field(..., min_length=5, max_length=2500)
+    audience: str = Field(default="all", pattern="^(all|students|faculty)$")
+    send_email: bool = True
+
+
+@router.get("/notifications/config")
+def get_admin_notification_config(
+    admin: Operator = Depends(require_permission("operators:manage")),
+) -> Dict[str, Any]:
+    """Inspect automatic email notification status and trigger policy."""
+    from app.core.notifications import get_email_status
+
+    return get_email_status()
+
+
+@router.post("/notifications/test-email")
+def send_admin_test_email(
+    admin: Operator = Depends(require_permission("operators:manage")),
+) -> Dict[str, Any]:
+    """Send a live test email using the configured Resend API key."""
+    from app.core.notifications import send_email_sync
+
+    targets = [admin.email] if admin.email else []
+    res = send_email_sync(
+        targets,
+        "[AMYPO Campus] Live Email Notification Test",
+        "<div style='font-family:sans-serif;padding:16px;'><h3>AMYPO Campus Email Test</h3><p>Automated Resend HTTPS email delivery is working properly.</p></div>",
+        "AMYPO Campus automated email delivery is working properly.",
+    )
+    return res
+
+
+@router.post("/announcements", status_code=201)
+def send_admin_campus_broadcast(
+    body: AdminAnnouncementRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: Operator = Depends(require_permission("operators:manage")),
+) -> Dict[str, Any]:
+    """Broadcast an overall campus message to students, faculty, or all users (in-app + auto email)."""
+    from app.core.notifications import send_email_async
+    from app.student_models import StudentNotification
+
+    q = db.query(Operator).filter(Operator.is_active.is_(True))
+    if body.audience == "students":
+        q = q.filter(Operator.role == "student")
+    elif body.audience == "faculty":
+        q = q.filter(Operator.role == "faculty")
+    else:
+        q = q.filter(Operator.role.in_(["student", "faculty"]))
+
+    targets = q.all()
+    emails: List[str] = []
+    for u in targets:
+        db.add(
+            StudentNotification(
+                operator_id=u.id,
+                title=f"[Campus Notice] {body.title.strip()}"[:160],
+                message=body.message.strip(),
+                category="system",
+                is_read=False,
+            )
+        )
+        if u.email:
+            emails.append(u.email)
+
+    append_security_event(
+        event_type="admin_campus_broadcast",
+        severity="info",
+        source="admin_directory",
+        description=f"Admin '{admin.username}' broadcast '{body.title.strip()}' to {len(targets)} {body.audience} user(s).",
+        db=db,
+        operator_id=admin.username,
+        request_id=request.headers.get("X-Request-ID"),
+    )
+    db.commit()
+
+    if body.send_email and emails:
+        html = (
+            f"<div style='font-family:sans-serif;max-width:560px;padding:16px;border:1px solid #ddd;border-radius:10px;'>"
+            f"<p style='font-size:11px;text-transform:uppercase;color:#B4690E;font-weight:700;margin:0 0 6px;'>AMYPO Campus · Official Notice</p>"
+            f"<h2 style='color:#122620;margin:0 0 8px;'>{body.title.strip()}</h2>"
+            f"<p style='font-size:14px;color:#3E524C;line-height:1.55;'>{body.message.strip()}</p>"
+            f"<p style='font-size:12px;color:#6B7B75;margin-top:14px;'>Issued by Campus Administration ({admin.full_name or admin.username})</p>"
+            f"</div>"
+        )
+        send_email_async(emails, f"[AMYPO Campus Notice] {body.title.strip()}", html, body.message.strip())
+
+    return {
+        "status": "broadcast_sent",
+        "audience": body.audience,
+        "notified_users": len(targets),
+        "emailed_recipients": len(emails) if body.send_email else 0,
+    }

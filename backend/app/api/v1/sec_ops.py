@@ -73,6 +73,14 @@ def trigger_lockdown(
     )
     system_lockdowns_counter.inc()
 
+    from app.core.notifications import notify_security_alert
+    notify_security_alert(
+        alert_key="global_lockdown",
+        title="Global Emergency Lockdown Enabled",
+        description=f"Admin '{current_operator.username}' triggered global system lockdown. All AI agent actions are failing closed.",
+        severity="critical",
+    )
+
     return {"status": "locked_down", "message": "Global safety lockdown enabled. System is now failing closed."}
 
 

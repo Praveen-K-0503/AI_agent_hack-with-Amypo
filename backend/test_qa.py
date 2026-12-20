@@ -52,7 +52,7 @@ def setup_module():
     with next(get_db()) as db:
         seed_qa_data(db)
         if not db.query(Operator).filter(Operator.username == "qa_tester").first():
-            db.add(Operator(username="qa_tester", password_hash=hash_password("QaTestPass123!"), role="viewer", is_active=True))
+            db.add(Operator(username="qa_tester", password_hash=hash_password("QaTestPass123!"), role="placement_officer", is_active=True))
             db.commit()
 
 
@@ -89,14 +89,14 @@ def test_health_model_ready():
 
 def test_students_and_companies_seeded():
     """Verify 30 students and 10 companies are seeded."""
-    res_students = client.get("/api/v1/placement/students")
+    res_students = client.get("/api/v1/placement/students", headers=_qa_headers())
     assert res_students.status_code == 200
     students = res_students.json()
     assert len(students) == 30
     assert students[0]["id"] == "STU001"
     assert "skills" in students[0]
 
-    res_companies = client.get("/api/v1/placement/companies")
+    res_companies = client.get("/api/v1/placement/companies", headers=_qa_headers())
     assert res_companies.status_code == 200
     companies = res_companies.json()
     assert len(companies) == 10
@@ -155,7 +155,7 @@ def test_ask_firewall_blocks_injection_and_malicious_commands():
     response = client.post("/api/v1/ask", json=payload, headers=_qa_headers())
     assert response.status_code == 200
     data = response.json()
-    assert "Action blocked by AURA Safety Firewall:" in data["answer"]
+    assert "Action blocked by AMYPO Safety Firewall:" in data["answer"]
     assert data["sources"] == []
     assert data["confidence"] == 0.0
     print("Ask (AURA Firewall Pre-Screening Block): PASSED")
@@ -167,7 +167,7 @@ def test_placement_match_formula_eligible():
     # All 5 skills matched -> Skills Match % = 100.0%
     # Normalized GPA = 9.2 * 10 = 92.0%
     # Expected Eligibility = (92.0 * 0.4) + (100.0 * 0.6) = 36.8 + 60.0 = 96.8%
-    response = client.get("/api/v1/placement/match?student_id=STU001&company_id=CMP001")
+    response = client.get("/api/v1/placement/match?student_id=STU001&company_id=CMP001", headers=_qa_headers())
     assert response.status_code == 200
     data = response.json()
     
@@ -187,7 +187,7 @@ def test_placement_match_formula_ineligible_with_gap_courses():
     # Matched skills: [SQL] (1 of 5) -> Skills Match % = 20.0%
     # Normalized GPA = 6.4 * 10 = 64.0%
     # Expected Eligibility = (64.0 * 0.4) + (20.0 * 0.6) = 25.6 + 12.0 = 37.6% (< 60.0%)
-    response = client.get("/api/v1/placement/match?student_id=STU011&company_id=CMP001")
+    response = client.get("/api/v1/placement/match?student_id=STU011&company_id=CMP001", headers=_qa_headers())
     assert response.status_code == 200
     data = response.json()
     

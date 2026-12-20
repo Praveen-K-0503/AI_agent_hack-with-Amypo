@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AlertCircle,
   ArrowRight,
-  Bell,
   Briefcase,
   CheckCircle2,
   Code2,
@@ -10,11 +8,8 @@ import {
   ExternalLink,
   FileText,
   GraduationCap,
-  Home,
   LayoutDashboard,
   ListChecks,
-  LogOut,
-  Menu,
   MessageSquare,
   Mic,
   MicOff,
@@ -41,13 +36,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AuraLogo } from "./AuraLogo";
 import { LandingPage } from "./LandingPage";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
 import { QAPortal } from "./QAPortal";
 import { SkillCompetencyGraph } from "./SkillCompetencyGraph";
 import { StudentMentorshipGoals } from "./StudentMentorshipGoals";
 import { VoiceInterviewAgent } from "./VoiceInterviewAgent";
+import { Card, EmptyState, StatusBanner, WorkspaceSubNav, formatApiError, type SubTabOption } from "./ui/PortalPrimitives";
+import { PortalShell, type PortalNavGroup } from "./ui/PortalShell";
+import { useToast } from "./ui/ToastProvider";
+import { useUrlTab } from "../hooks/useUrlTab";
 import { useAuth } from "../context/AuthContext";
 import {
   studentApi,
@@ -79,16 +77,10 @@ type StudentTab =
   | "interviews"
   | "mentorship";
 
-interface NavGroup {
-  heading: string;
-  items: { id: StudentTab; label: string; icon: React.ComponentType<{ className?: string }> }[];
-}
-
-const SIDEBAR_GROUPS: NavGroup[] = [
+const SIDEBAR_GROUPS: PortalNavGroup<StudentTab>[] = [
   {
     heading: "OVERVIEW",
     items: [
-      { id: "home", label: "Home", icon: Home },
       { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
       { id: "profile", label: "My Profile", icon: User },
     ],
@@ -96,275 +88,159 @@ const SIDEBAR_GROUPS: NavGroup[] = [
   {
     heading: "ACADEMICS",
     items: [
-      { id: "assistant", label: "AI Campus Assistant", icon: MessageSquare },
-      { id: "academics", label: "Academic Intelligence", icon: GraduationCap },
-      { id: "roadmap", label: "Learning Roadmap", icon: Compass },
+      { id: "academics", label: "Academics & Roadmap", icon: GraduationCap },
     ],
   },
   {
-    heading: "CAREER & PLACEMENT",
+    heading: "CAREER & MENTORSHIP",
     items: [
-      { id: "placement", label: "Placement Intelligence", icon: Briefcase },
-      { id: "resume", label: "AI Resume Analyzer", icon: FileText },
-      { id: "interviews", label: "AI Mock Interviews", icon: Mic },
+      { id: "placement", label: "Career Hub", icon: Briefcase },
       { id: "mentorship", label: "Mentorship & Goals", icon: Target },
+    ],
+  },
+  {
+    heading: "AI WORKSPACE",
+    items: [
+      { id: "assistant", label: "AI Campus Assistant", icon: MessageSquare },
     ],
   },
 ];
 
-function formatError(err: unknown, fallback: string): string {
-  const anyErr = err as { response?: { data?: { detail?: string } }; message?: string };
-  return anyErr?.response?.data?.detail || anyErr?.message || fallback;
-}
+const ACADEMICS_SUBTABS: SubTabOption<StudentTab>[] = [
+  { id: "academics", label: "Academic Intelligence", icon: GraduationCap },
+  { id: "roadmap", label: "Learning Roadmap", icon: Compass },
+];
 
-function StatusBanner({ banner, onClose }: { banner: { type: "success" | "error"; text: string } | null; onClose: () => void }) {
-  if (!banner) return null;
-  const ok = banner.type === "success";
-  return (
-    <div
-      className="flex items-start justify-between gap-3 px-4 py-3 rounded-lg text-[13px] mb-5"
-      style={{
-        background: ok ? "#E3F4ED" : "#FBEAEA",
-        border: `1px solid ${ok ? "#B7DEC9" : "#EBC2C2"}`,
-        color: ok ? "#0B5D40" : "#962626",
-      }}
-    >
-      <div className="flex items-start gap-2">
-        {ok ? <CheckCircle2 className="w-4 h-4 mt-0.5 flex-shrink-0" /> : <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />}
-        <span>{banner.text}</span>
-      </div>
-      <button onClick={onClose} aria-label="Dismiss message" className="opacity-70 hover:opacity-100">
-        <X className="w-4 h-4" />
-      </button>
-    </div>
-  );
-}
+const CAREER_SUBTABS: SubTabOption<StudentTab>[] = [
+  { id: "placement", label: "Placement Intelligence", icon: Briefcase },
+  { id: "resume", label: "AI Resume Analyzer", icon: FileText },
+  { id: "interviews", label: "AI Mock Interviews", icon: Mic },
+];
 
-function EmptyState({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-dashed border-[#DDD6C8] bg-[#FAF8F4] px-6 py-8 text-center">
-      <p className="text-[14px] font-semibold text-[#122620]">{title}</p>
-      <p className="text-[12.5px] text-[#5C6E68] mt-1 max-w-md mx-auto">{description}</p>
-      {action && <div className="mt-4">{action}</div>}
-    </div>
-  );
-}
+const formatError = formatApiError;
 
-function Card({ title, subtitle, action, children, className = "" }: { title?: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return (
-    <section className={`bg-white border border-[#DDD6C8] rounded-xl p-5 shadow-sm ${className}`}>
-      {(title || action) && (
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            {title && <h2 className="text-[15px] font-semibold text-[#122620]">{title}</h2>}
-            {subtitle && <p className="text-[12px] text-[#5C6E68] mt-0.5">{subtitle}</p>}
-          </div>
-          {action}
-        </div>
-      )}
-      {children}
-    </section>
-  );
-}
+const STUDENT_TABS: readonly StudentTab[] = [
+  "home",
+  "dashboard",
+  "profile",
+  "notifications",
+  "assistant",
+  "academics",
+  "roadmap",
+  "placement",
+  "resume",
+  "interviews",
+  "mentorship",
+];
 
 export function StudentPortal() {
   const { operator, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<StudentTab>("home");
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeTab, setActiveTab] = useUrlTab<StudentTab>("/student", STUDENT_TABS, "dashboard");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
   const navigate = (tab: StudentTab) => {
     setActiveTab(tab);
-    setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   };
 
-  const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-white border-r border-[#DDD6C8]">
-      <div className="h-16 px-5 flex items-center justify-between border-b border-[#DDD6C8]">
-        <button onClick={() => navigate("home")} className="flex items-center gap-2">
-          <AuraLogo size={26} withWordmark />
-        </button>
-        <button onClick={() => setMobileOpen(false)} className="lg:hidden p-1.5 rounded-md hover:bg-[#ECE7DC]" aria-label="Close menu">
-          <X className="w-4 h-4 text-[#122620]" />
-        </button>
-      </div>
+  const isAcademicsWorkspace = activeTab === "academics" || activeTab === "roadmap";
+  const isCareerWorkspace = activeTab === "placement" || activeTab === "resume" || activeTab === "interviews";
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Student portal navigation">
-        {SIDEBAR_GROUPS.map((group) => (
-          <div key={group.heading}>
-            <p className="px-3 mb-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-[#6B7B75]">
-              {group.heading}
-            </p>
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => navigate(item.id)}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] transition-colors"
-                    style={{
-                      background: active ? "#E3F2EE" : "transparent",
-                      color: active ? "#0F6B5B" : "#3E524C",
-                      fontWeight: active ? 600 : 500,
-                    }}
-                  >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <Icon className="w-4 h-4 flex-shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {item.id === "notifications" && unreadCount > 0 && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#B4690E] text-white">
-                        {unreadCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
+  const isItemActive = (id: StudentTab) => {
+    if (id === "academics") return isAcademicsWorkspace;
+    if (id === "placement") return isCareerWorkspace;
+    return activeTab === id;
+  };
 
-      <div className="p-3 border-t border-[#DDD6C8] space-y-2">
-        <div className="flex items-center gap-2.5 px-2 py-1.5">
-          <div className="w-8 h-8 rounded-lg bg-[#122620] text-[#F4F1EA] flex items-center justify-center text-xs font-bold flex-shrink-0">
-            {(operator?.full_name || operator?.username || "S")[0].toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="text-[12.5px] font-semibold text-[#122620] truncate">
-              {operator?.full_name || operator?.username}
-            </p>
-            <p className="text-[11px] text-[#0F6B5B] font-medium">Student Portal</p>
-          </div>
-        </div>
-        <button
-          onClick={logout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-[12.5px] font-medium border border-[#DDD6C8] text-[#3E524C] hover:bg-[#FBEAEA] hover:text-[#962626] hover:border-[#EBC2C2] transition-colors"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>Sign out</span>
-        </button>
-      </div>
-    </div>
-  );
-
-  const pageTitle =
-    activeTab === "notifications"
-      ? "Notifications"
-      : SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label ?? "Dashboard";
+  const pageTitleMap: Record<StudentTab, string> = {
+    home: "Overview",
+    dashboard: "Dashboard",
+    profile: "My Profile",
+    notifications: "Notifications",
+    assistant: "AI Campus Assistant",
+    academics: "Academics & Roadmap",
+    roadmap: "Academics & Roadmap",
+    placement: "Career Hub",
+    resume: "Career Hub",
+    interviews: "Career Hub",
+    mentorship: "Mentorship & Goals",
+  };
 
   return (
-    <div className="min-h-screen flex bg-[#F4F1EA] text-[#122620]">
-      {/* Desktop Vertical Sidebar */}
-      <aside className="hidden lg:block w-64 flex-shrink-0 sticky top-0 h-screen">
-        {renderSidebarContent()}
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 max-w-[82vw] h-full shadow-xl">{renderSidebarContent()}</div>
-          <div className="flex-1 bg-black/30" onClick={() => setMobileOpen(false)} />
-        </div>
-      )}
-
-      {/* Main Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-40 w-full h-16 px-4 sm:px-6 bg-white/95 backdrop-blur-md border-b border-[#DDD6C8] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-[#DDD6C8] bg-white"
-              aria-label="Open menu"
-            >
-              <Menu className="w-4 h-4 text-[#122620]" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-[16px] font-semibold text-[#122620] truncate">{pageTitle}</h1>
-              <p className="text-[11px] text-[#5C6E68] hidden sm:block">Student Portal</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate("notifications")}
-              className="relative p-2 rounded-lg border border-[#DDD6C8] bg-white hover:bg-[#FAF8F4]"
-              aria-label="Notifications"
-            >
-              <Bell className="w-4 h-4 text-[#3E524C]" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#B4690E] text-white text-[10px] font-bold flex items-center justify-center">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => setSettingsOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C8] bg-white hover:bg-[#FAF8F4] text-[12.5px] font-medium text-[#3E524C]"
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Account</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Main Content */}
-        <main className={activeTab === "home" ? "flex-1 w-full" : "flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6"}>
-          {activeTab === "home" && (
-            <LandingPage
-              onLaunchDashboard={() => navigate("dashboard")}
-              onGoToQA={() => navigate("assistant")}
-            />
-          )}
-          {activeTab === "dashboard" && (
-            <DashboardView onNavigate={navigate} onUnreadChange={setUnreadCount} />
-          )}
-          {activeTab === "profile" && (
-            <ProfileView onOpenAccountSettings={() => setSettingsOpen(true)} />
-          )}
-          {activeTab === "notifications" && (
-            <NotificationsView onUnreadChange={setUnreadCount} />
-          )}
-          {activeTab === "mentorship" && (
-            <StudentMentorshipGoals />
-          )}
-          {activeTab === "assistant" && (
-            <div className="space-y-4">
-              <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[14.5px] font-semibold text-[#122620]">AI Campus Assistant</h2>
-                  <p className="text-[12px] text-[#5C6E68]">Verified answers from campus records with citations and built-in safety checks.</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Verified Assistant</span>
+    <>
+      <PortalShell
+        portalLabel="Student Portal"
+        pageTitle={pageTitleMap[activeTab]}
+        groups={SIDEBAR_GROUPS}
+        isItemActive={isItemActive}
+        onSelectItem={navigate}
+        onLogoClick={() => navigate("dashboard")}
+        onOpenNotifications={() => navigate("notifications")}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onQuickAskAI={() => navigate("assistant")}
+        showQuickAskAI={activeTab !== "assistant"}
+        unreadCount={unreadCount}
+        userName={operator?.full_name || operator?.username}
+        onLogout={logout}
+        fullBleed={activeTab === "home"}
+      >
+        {isAcademicsWorkspace && (
+          <WorkspaceSubNav tabs={ACADEMICS_SUBTABS} activeTab={activeTab} onSelect={navigate} />
+        )}
+        {isCareerWorkspace && (
+          <WorkspaceSubNav tabs={CAREER_SUBTABS} activeTab={activeTab} onSelect={navigate} />
+        )}
+        {activeTab === "home" && (
+          <LandingPage
+            onLaunchDashboard={() => navigate("dashboard")}
+            onGoToQA={() => navigate("assistant")}
+          />
+        )}
+        {activeTab === "dashboard" && (
+          <DashboardView onNavigate={navigate} onUnreadChange={setUnreadCount} />
+        )}
+        {activeTab === "profile" && (
+          <ProfileView onOpenAccountSettings={() => setSettingsOpen(true)} />
+        )}
+        {activeTab === "notifications" && (
+          <NotificationsView onUnreadChange={setUnreadCount} />
+        )}
+        {activeTab === "mentorship" && (
+          <StudentMentorshipGoals />
+        )}
+        {activeTab === "assistant" && (
+          <div className="space-y-4">
+            <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[14.5px] font-semibold text-[#122620]">AI Campus Assistant</h2>
+                <p className="text-[12px] text-[#5C6E68]">Verified answers from campus records with citations and built-in safety checks.</p>
               </div>
-              <QAPortal initialSubTab="chat" />
+              <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Verified Assistant</span>
             </div>
-          )}
-          {activeTab === "academics" && <AcademicsView />}
-          {activeTab === "roadmap" && <RoadmapView />}
-          {activeTab === "placement" && (
-            <div className="space-y-4">
-              <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[14.5px] font-semibold text-[#122620]">Placement Intelligence</h2>
-                  <p className="text-[12px] text-[#5C6E68]">Eligibility score combining normalized GPA (40%) and verified skill match (60%).</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Eligibility Engine</span>
+            <QAPortal initialSubTab="chat" />
+          </div>
+        )}
+        {activeTab === "academics" && <AcademicsView />}
+        {activeTab === "roadmap" && <RoadmapView />}
+        {activeTab === "placement" && (
+          <div className="space-y-4">
+            <div className="bg-white border border-[#DDD6C8] rounded-xl px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[14.5px] font-semibold text-[#122620]">Placement Intelligence</h2>
+                <p className="text-[12px] text-[#5C6E68]">Eligibility score combining normalized GPA (40%) and verified skill match (60%).</p>
               </div>
-              <QAPortal initialSubTab="placement" />
+              <span className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#E3F2EE] text-[#0F6B5B]">Eligibility Engine</span>
             </div>
-          )}
-          {activeTab === "resume" && <ResumeAnalyzerView />}
-          {activeTab === "interviews" && <MockInterviewsView />}
-        </main>
-      </div>
+            <QAPortal initialSubTab="placement" />
+          </div>
+        )}
+        {activeTab === "resume" && <ResumeAnalyzerView />}
+        {activeTab === "interviews" && <MockInterviewsView />}
+      </PortalShell>
 
       <ProfileSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-    </div>
+    </>
   );
 }
 
@@ -1202,9 +1078,12 @@ function ProfileView({ onOpenAccountSettings }: { onOpenAccountSettings: () => v
 
 /* ── 3. NOTIFICATIONS ──────────────────────────────────────────────────────── */
 function NotificationsView({ onUnreadChange }: { onUnreadChange: (count: number) => void }) {
+  const { showToast } = useToast();
   const [items, setItems] = useState<StudentNotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [catFilter, setCatFilter] = useState<"all" | "announcement" | "campus_broadcast">("all");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1229,17 +1108,76 @@ function NotificationsView({ onUnreadChange }: { onUnreadChange: (count: number)
     await load();
   };
 
+  const markAllRead = async () => {
+    setMarkingAll(true);
+    try {
+      const res = await studentApi.markAllNotificationsRead();
+      showToast(res.marked_read > 0 ? `Marked ${res.marked_read} notifications as read` : "All notifications already read", "success");
+      await load();
+    } catch (err) {
+      showToast(formatError(err, "Failed to mark all as read"), "error");
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const hasUnread = items.some((n) => !n.is_read);
+  const visibleItems =
+    catFilter === "all"
+      ? items
+      : catFilter === "announcement"
+      ? items.filter((n) => n.title.startsWith("[Faculty"))
+      : items.filter((n) => n.title.startsWith("[Campus Notice]") || n.category === "system");
+
   return (
-    <Card title="Notifications" subtitle="Academic deadlines, assessments, interviews, and campus notices">
+    <Card
+      title="Notifications"
+      subtitle="Faculty announcements, campus notices, academic deadlines, and placement updates"
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg p-0.5 bg-[#FAF8F4] border border-[#DDD6C8]">
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "announcement", label: "Faculty" },
+                { id: "campus_broadcast", label: "Campus Notice" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setCatFilter(f.id)}
+                className="px-2.5 py-1 rounded-md text-[11.5px] font-medium"
+                style={{
+                  background: catFilter === f.id ? "#122620" : "transparent",
+                  color: catFilter === f.id ? "#F4F1EA" : "#3E524C",
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          {hasUnread && (
+            <button
+              onClick={markAllRead}
+              disabled={markingAll}
+              className="btn-ghost py-1.5 px-3 text-[12px]"
+            >
+              {markingAll ? "Updating…" : "Mark all as read"}
+            </button>
+          )}
+        </div>
+      }
+    >
       {loading ? (
         <p className="text-[13px] text-[#5C6E68] py-8 text-center">Loading notifications…</p>
       ) : error ? (
         <EmptyState title="Error loading notifications" description={error} />
-      ) : items.length === 0 ? (
-        <EmptyState title="No notifications yet" description="You will see academic deadlines, mock interview reminders, and placement notices here when created." />
+      ) : visibleItems.length === 0 ? (
+        <EmptyState title="No notifications yet" description="You will see faculty announcements, campus notices, and placement updates here." />
       ) : (
         <div className="space-y-2.5">
-          {items.map((n) => (
+          {visibleItems.map((n) => (
             <div
               key={n.id}
               className="p-4 rounded-lg border flex items-start justify-between gap-3"
@@ -2721,7 +2659,7 @@ function MockInterviewsView() {
 
             <Card
               title="AI Voice Interviewer"
-              subtitle="HackerRank-style placement practice · Local voice synthesis & live speech recognition"
+              subtitle="Practice spoken technical interviews and receive instant rubric feedback"
               className="lg:col-span-2"
               action={
                 <span className="px-2.5 py-1 rounded-md text-[11.5px] mono font-semibold bg-[#FAF8F4] border border-[#DDD6C8] text-[#122620]">

@@ -3,7 +3,7 @@ import hashlib
 import logging
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import text, event
 from app.models import SecurityEvent
@@ -69,9 +69,18 @@ def before_insert_security_event(mapper, connection, target: SecurityEvent):
         if not target.event_hash:
             try:
                 res = connection.execute(text(
-                    "SELECT event_hash FROM security_events ORDER BY timestamp DESC, id DESC LIMIT 1"
+                    "SELECT event_hash, timestamp FROM security_events ORDER BY timestamp DESC, id DESC LIMIT 1"
                 )).fetchone()
                 previous_hash = res[0] if res else "GENESIS"
+                if res and res[1] is not None:
+                    last_ts = res[1]
+                    if isinstance(last_ts, str):
+                        try:
+                            last_ts = datetime.fromisoformat(last_ts)
+                        except ValueError:
+                            last_ts = None
+                    if isinstance(last_ts, datetime) and target.timestamp <= last_ts:
+                        target.timestamp = last_ts + timedelta(microseconds=1)
             except Exception:
                 previous_hash = "GENESIS"
 

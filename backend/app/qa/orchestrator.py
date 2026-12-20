@@ -277,9 +277,84 @@ _ROLE_ALLOWED_CATEGORIES: Dict[str, set] = {
 
 _ADMIN_ONLY_DOC_IDS = {"DOC-SAFETY-01", "DOC-AUDIT-01", "DOC-AUTH-01", "DOC-PASS-01"}
 _RESTRICTED_FOR_STUDENT_RE = re.compile(
-    r"\b(audit\s+ledger|hash\s+chain|api\s+key\s+governance|security\s+incident\s+escalation|firewall\s+config|rotate\s+key|admin\s+credentials|disable\s+firewall)\b",
+    r"\b(audit\s+ledger|hash\s+chain|api\s+key\s+governance|security\s+incident\s+escalation|firewall\s+config|rotate\s+key|admin\s+credentials|disable\s+firewall|global\s+lockdown|tenant\s+settings)\b",
     re.I,
 )
+_ROLE_POLICY_QUERY_RE = re.compile(
+    r"\b(my\s+(role\s+)?(polic(y|ies)|limits?|permissions?|access|restrictions?|quotas?|rate\s+limit)|"
+    r"what\s+(are|is)\s+my\s+(polic(y|ies)|limits?|permissions?|access|rate\s+limit)|"
+    r"chatbot\s+(polic(y|ies)|limits?)|role\s+(polic(y|ies)|limits?))\b",
+    re.I,
+)
+
+ROLE_POLICY_LIMITS: Dict[str, Dict[str, Any]] = {
+    "student": {
+        "label": "Student",
+        "rate_limit_per_min": 30,
+        "max_risk_allowed": "medium",
+        "allowed": [
+            "Your own academic GPA, attendance, skills, and LeetCode progress",
+            "Your own placement eligibility & gap course recommendations",
+            "Campus academic policies, course catalog, and exam schedules",
+        ],
+        "restricted": [
+            "Other students' marks, attendance, or private profiles",
+            "Faculty private mentorship notes and early-warning reviews",
+            "Admin security governance, audit ledger, API keys, and system diagnostics",
+        ],
+    },
+    "faculty": {
+        "label": "Faculty",
+        "rate_limit_per_min": 60,
+        "max_risk_allowed": "medium",
+        "allowed": [
+            "Your assigned students' 360° profiles, attendance, and early warnings",
+            "Department academic analytics, mentorship notes, and placement criteria",
+            "Campus academic policies, course catalog, and schedules",
+        ],
+        "restricted": [
+            "Unassigned students' private records outside your mentorship scope",
+            "Admin security governance, audit ledger exports, API keys, and global lockdown",
+        ],
+    },
+    "placement_officer": {
+        "label": "Placement Officer",
+        "rate_limit_per_min": 90,
+        "max_risk_allowed": "medium",
+        "allowed": [
+            "Cross-cohort student placement eligibility, rankings, and company drives",
+            "Recruiter cutoffs, skill-gap mappings, and course catalog",
+        ],
+        "restricted": [
+            "Admin-only operator/tenant management and global security lockdown",
+        ],
+    },
+    "security_analyst": {
+        "label": "Security Analyst",
+        "rate_limit_per_min": 90,
+        "max_risk_allowed": "high",
+        "allowed": [
+            "Audit ledger verification/export, security incidents, and agent telemetry",
+            "System diagnostics, threat monitoring, and campus policy corpus",
+        ],
+        "restricted": [
+            "Operator/tenant provisioning and global lockdown (Admin only)",
+        ],
+    },
+    "admin": {
+        "label": "Administrator",
+        "rate_limit_per_min": 120,
+        "max_risk_allowed": "high",
+        "allowed": [
+            "Full cross-campus student, faculty, and placement analytics",
+            "AI agent governance, policy rules, audit ledger integrity, and incidents",
+            "System health diagnostics, operator/tenant oversight, and knowledge corpus",
+        ],
+        "restricted": [
+            "Direct database writes via chat remain read-only (mutations require audited Admin APIs)",
+        ],
+    },
+}
 
 
 _GREETING_RE = re.compile(
@@ -654,7 +729,7 @@ class AuraMultiAgentOrchestrator:
             cat = (doc.get("category") or "faq").lower()
             if cat not in allowed_cats:
                 continue
-            if role == "student" and doc.get("record_id") in _ADMIN_ONLY_DOC_IDS:
+            if role in ("student", "faculty", "placement_officer") and doc.get("record_id") in _ADMIN_ONLY_DOC_IDS:
                 continue
             filtered.append((doc, sc))
             if len(filtered) >= top_k:
@@ -865,7 +940,7 @@ class AuraMultiAgentOrchestrator:
             }
 
         # 1b. Role-Based Scope Check (Least-Privilege ABAC-RAG)
-        if role in ("student", "faculty") and _RESTRICTED_FOR_STUDENT_RE.search(question or ""):
+        if role in ("student", "faculty", "placement_officer") and _RESTRICTED_FOR_STUDENT_RE.search(question or ""):
             trace.append({
                 "agent": "SafetyGuardAgent",
                 "status": "rbac_denied",
@@ -1000,6 +1075,33 @@ class AuraMultiAgentOrchestrator:
                     "agent_trace": trace,
                     "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
                 }
+
+        if _ROLE_POLICY_QUERY_RE.search(q_clean) and not strict_grounding:
+            pol = ROLE_POLICY_LIMITS.get(role, ROLE_POLICY_LIMITS["student"])
+            allowed_lines = "\n".join(f"• {x}" for x in pol["allowed"])
+            restricted_lines = "\n".join(f"• {x}" for x in pol["restricted"])
+            trace.append({
+                "agent": "SafetyGuardAgent",
+                "status": "policy_explained",
+                "detail": f"Returned role-specific policies and rate limit ({pol['rate_limit_per_min']}/min) for '{role}'.",
+            })
+            return {
+                "answer": (
+                    f"**Your Role Policy & Limits — {pol['label']}**\n\n"
+                    f"• **Chatbot Rate Limit:** `{pol['rate_limit_per_min']} queries / minute`\n"
+                    f"• **Max Action Risk Tier:** `{pol['max_risk_allowed'].upper()}`\n\n"
+                    f"**Allowed Scope:**\n{allowed_lines}\n\n"
+                    f"**Restricted Boundaries:**\n{restricted_lines}"
+                ),
+                "sources": [{"record_id": f"RBAC-POLICY-{role.upper()}", "snippet": f"Role '{role}' policy and rate limit ({pol['rate_limit_per_min']}/min)."}],
+                "confidence": 1.0,
+                "intent": "role_policy",
+                "user_role": role,
+                "decision": "allow",
+                "risk_level": "low",
+                "agent_trace": trace,
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
 
         if _SYSTEM_DIAGNOSTICS_RE.search(q_clean) and not strict_grounding:
             if role not in ("admin", "security_analyst"):

@@ -151,6 +151,15 @@ def create_incident(
     )
     incidents_counter.labels(severity=body.severity, status="open").inc()
 
+    if (body.severity or "").lower() in ("high", "critical"):
+        from app.core.notifications import notify_security_alert
+        notify_security_alert(
+            alert_key=f"incident:{body.severity}:{body.affected_agent_id or 'system'}",
+            title=body.title,
+            description=body.description,
+            severity=body.severity,
+        )
+
     return IncidentResponse(
         incident_id=inc.incident_id,
         title=inc.title,

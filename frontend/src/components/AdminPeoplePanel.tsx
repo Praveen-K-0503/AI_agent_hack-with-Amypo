@@ -3,6 +3,8 @@ import axios from "axios";
 import { Search, Plus, X, CheckCircle2, AlertCircle } from "lucide-react";
 import { getApiUrl } from "../config";
 import { useAuth } from "../context/AuthContext";
+import { SkeletonCard } from "./ui/PortalPrimitives";
+import { useToast } from "./ui/ToastProvider";
 
 interface MentorRef {
   faculty_id: string;
@@ -96,8 +98,76 @@ interface StudentDetail {
 }
 
 export function AdminPeoplePanel() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, token } = useAuth();
+  const { showToast } = useToast();
   const canManage = hasPermission("operators:manage");
+
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [bTitle, setBTitle] = useState("");
+  const [bMessage, setBMessage] = useState("");
+  const [bAudience, setBAudience] = useState<"all" | "students" | "faculty">("all");
+  const [bSendEmail, setBSendEmail] = useState(true);
+  const [bSending, setBSending] = useState(false);
+  const [emailStatus, setEmailStatus] = useState<{ configured?: boolean; sender?: string; triggers?: { event: string; recipients: string }[] } | null>(null);
+  const [testingEmail, setTestingEmail] = useState(false);
+
+  const openBroadcast = async () => {
+    setBroadcastOpen(true);
+    if (!emailStatus && token) {
+      axios
+        .get(getApiUrl("/api/v1/admin/notifications/config"), {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        .then((r) => setEmailStatus(r.data))
+        .catch(() => {});
+    }
+  };
+
+  const handleSendBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || bTitle.trim().length < 3 || bMessage.trim().length < 5) return;
+    setBSending(true);
+    try {
+      const res = await axios.post(
+        getApiUrl("/api/v1/admin/announcements"),
+        { title: bTitle.trim(), message: bMessage.trim(), audience: bAudience, send_email: bSendEmail },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      showToast(
+        `Broadcast sent to ${res.data.notified_users} user(s)` +
+          (res.data.emailed_recipients > 0 ? ` · ${res.data.emailed_recipients} email(s) queued` : ""),
+        "success"
+      );
+      setBTitle("");
+      setBMessage("");
+      setBroadcastOpen(false);
+    } catch (err: any) {
+      showToast(err?.response?.data?.detail || "Failed to send campus broadcast", "error");
+    } finally {
+      setBSending(false);
+    }
+  };
+
+  const handleTestEmail = async () => {
+    if (!token) return;
+    setTestingEmail(true);
+    try {
+      const res = await axios.post(
+        getApiUrl("/api/v1/admin/notifications/test-email"),
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (res.data?.sent) {
+        showToast(`Test email sent to ${(res.data.delivered_to || []).join(", ")}`, "success");
+      } else {
+        showToast(res.data?.reason || "Email delivery failed", "error");
+      }
+    } catch {
+      showToast("Failed to trigger test email", "error");
+    } finally {
+      setTestingEmail(false);
+    }
+  };
 
   const [view, setView] = useState<"students" | "faculty">("students");
   const [summary, setSummary] = useState<DirectorySummary | null>(null);
@@ -291,6 +361,12 @@ export function AdminPeoplePanel() {
             {loading ? "Refreshing…" : "Refresh"}
           </button>
           <button
+            onClick={openBroadcast}
+            className="btn-ghost h-9 px-3.5 text-[13px]"
+          >
+            Broadcast message
+          </button>
+          <button
             onClick={() => setAssignModal({})}
             className="btn-primary h-9 px-4 text-[13px]"
           >
@@ -408,7 +484,10 @@ export function AdminPeoplePanel() {
         {/* Borderless Editorial Table */}
         <div className="overflow-x-auto">
           {loading ? (
-            <div className="py-12 text-center text-[13px] text-[#6B7C76]">Loading directory…</div>
+            <div className="py-4 space-y-3">
+              <SkeletonCard rows={3} />
+              <SkeletonCard rows={2} />
+            </div>
           ) : view === "students" ? (
             <table className="w-full text-left border-collapse text-[13px]">
               <thead>
@@ -653,6 +732,96 @@ export function AdminPeoplePanel() {
         </div>
       )}
 
+      {/* Campus Broadcast Modal */}
+      {broadcastOpen && (
+        <div className="modal-backdrop-enter fixed inset-0 z-50 bg-[#122620]/30 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="modal-panel-enter bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4" style={{ border: "1px solid var(--border)" }}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-[16px] font-semibold text-[#122620]">Campus Broadcast &amp; Auto-Email</h3>
+                <p className="text-[12px] text-[#5E706A]">Send an official notice to Students, Faculty, or All Campus.</p>
+              </div>
+              <button onClick={() => setBroadcastOpen(false)} className="text-[#5E706A] hover:text-[#122620]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {emailStatus && (
+              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-[#DDD6C8] text-[12px] space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[#122620]">
+                    Email Delivery: {emailStatus.configured ? "Active" : "Disabled"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleTestEmail}
+                    disabled={testingEmail}
+                    className="text-[11.5px] font-semibold text-[#0F6B5B] hover:underline"
+                  >
+                    {testingEmail ? "Sending…" : "Send test email"}
+                  </button>
+                </div>
+                {emailStatus.triggers && (
+                  <ul className="text-[11px] text-[#5E706A] space-y-0.5">
+                    {emailStatus.triggers.map((t, i) => (
+                      <li key={i}>• <strong>{t.event}</strong> → {t.recipients}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <form onSubmit={handleSendBroadcast} className="space-y-3">
+              <div className="grid sm:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  value={bTitle}
+                  onChange={(e) => setBTitle(e.target.value)}
+                  placeholder="Notice title"
+                  className="sm:col-span-2 input-field h-10"
+                />
+                <select
+                  value={bAudience}
+                  onChange={(e) => setBAudience(e.target.value as any)}
+                  className="input-field h-10"
+                >
+                  <option value="all">All Campus</option>
+                  <option value="students">Students Only</option>
+                  <option value="faculty">Faculty Only</option>
+                </select>
+              </div>
+              <textarea
+                required
+                minLength={5}
+                rows={3}
+                value={bMessage}
+                onChange={(e) => setBMessage(e.target.value)}
+                placeholder="Write the official campus announcement…"
+                className="input-field"
+              />
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-[#3E524C] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bSendEmail}
+                  onChange={(e) => setBSendEmail(e.target.checked)}
+                />
+                <span>Automatically email all recipients</span>
+              </label>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setBroadcastOpen(false)} className="btn-ghost px-4 py-2 text-[13px]">
+                  Cancel
+                </button>
+                <button type="submit" disabled={bSending} className="btn-primary px-4 py-2 text-[13px]">
+                  {bSending ? "Broadcasting…" : "Send Broadcast"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Password Reset Modal */}
       {resetModal && (
         <div className="modal-backdrop-enter fixed inset-0 z-50 bg-[#122620]/35 backdrop-blur-xs flex items-center justify-center p-4">
@@ -697,7 +866,10 @@ export function AdminPeoplePanel() {
             </div>
 
             {detailLoading && !detail ? (
-              <div className="py-12 text-center text-[13px] text-[#6B7C76]">Loading…</div>
+              <div className="py-4 space-y-3">
+                <SkeletonCard rows={4} />
+                <SkeletonCard rows={3} />
+              </div>
             ) : detail && (
               <>
                 <div>

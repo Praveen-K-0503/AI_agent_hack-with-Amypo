@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { getApiUrl } from "../config";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "./ui/ToastProvider";
 import { AuraLogo } from "./AuraLogo";
 import {
   MessageSquare,
@@ -296,6 +297,9 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   // Threads & active conversation strictly scoped per authenticated account
   const loadedKeyRef = useRef<string>(storageKey);
   const [threads, setThreads] = useState<ChatThread[]>(() => loadThreads(storageKey));
+  const threadsRef = useRef<ChatThread[]>(threads);
+  threadsRef.current = threads;
+  const { showToast } = useToast();
   const [activeThreadId, setActiveThreadId] = useState<string>(
     () => loadThreads(storageKey)[0].id
   );
@@ -322,6 +326,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   const [catalogDomain, setCatalogDomain] = useState("All");
   const [catalogSort, setCatalogSort] = useState<"default" | "short" | "long" | "az">("default");
   const [savedOnly, setSavedOnly] = useState(false);
+  const [gapOnly, setGapOnly] = useState(false);
   const [activeCourse, setActiveCourse] = useState<GapCourse | null>(null);
   const savedCoursesKey = `amypo_saved_courses_v1:${accountKey}`;
   const [savedCourses, setSavedCourses] = useState<string[]>(() => {
@@ -430,7 +435,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   // Lazy-load messages when user switches to a server-synced session that has empty local messages
   useEffect(() => {
     if (!token || !activeThreadId || activeThreadId.startsWith("t-")) return;
-    const current = threads.find((t) => t.id === activeThreadId);
+    const current = threadsRef.current.find((t) => t.id === activeThreadId);
     if (current && current.messages.length > 0) return;
     let cancelled = false;
     axios
@@ -866,6 +871,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
   const copyMessage = (id: string, text: string) => {
     navigator.clipboard.writeText(text).catch(() => {});
     setCopiedId(id);
+    showToast("Copied response to clipboard", "info");
     setTimeout(() => setCopiedId(null), 1500);
   };
 
@@ -930,6 +936,28 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
     ...Array.from(new Set(courses.map((c) => c.domain || "DSA & Core"))).sort(),
   ];
 
+  const gapCourseCodes = new Set((matchResult?.gap_courses || []).map((g) => g.course_code));
+
+  const selectedStudentObj = students.find((s) => s.id === selectedStudentId);
+  const companyRankings = selectedStudentObj
+    ? companies
+        .map((c) => {
+          const stuSkills = new Set((selectedStudentObj.skills || []).map((s) => s.toLowerCase()));
+          const reqSkills = c.required_skills || [];
+          const matched = reqSkills.filter((r) => stuSkills.has(r.toLowerCase())).length;
+          const skillPct = reqSkills.length ? (matched / reqSkills.length) * 100 : 100;
+          const normGpa = Math.min(100, Number(selectedStudentObj.gpa || 0) * 10);
+          const score = Math.round((normGpa * 0.4 + skillPct * 0.6) * 10) / 10;
+          const meetsGpa = Number(selectedStudentObj.gpa || 0) >= Number(c.min_gpa || 0);
+          return {
+            company: c,
+            score,
+            eligible: score >= 60 && meetsGpa,
+          };
+        })
+        .sort((a, b) => b.score - a.score)
+    : [];
+
   const filteredCourses = courses
     .filter((c) => {
       const t = catalogSearch.trim().toLowerCase();
@@ -942,7 +970,8 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
       const matchLevel = catalogLevel === "All" || (c.difficulty || "Intermediate") === catalogLevel;
       const matchDomain = catalogDomain === "All" || (c.domain || "DSA & Core") === catalogDomain;
       const matchSaved = !savedOnly || savedCourses.includes(c.course_code);
-      return matchSearch && matchLevel && matchDomain && matchSaved;
+      const matchGap = !gapOnly || gapCourseCodes.has(c.course_code);
+      return matchSearch && matchLevel && matchDomain && matchSaved && matchGap;
     })
     .sort((a, b) => {
       if (catalogSort === "short") return a.duration_weeks - b.duration_weeks;
@@ -957,6 +986,7 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
     setCatalogDomain("All");
     setCatalogSort("default");
     setSavedOnly(false);
+    setGapOnly(false);
   };
 
   const askAboutCourse = (c: GapCourse) => {
@@ -1543,7 +1573,6 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                 >
                   {students.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.is_live_account ? "[LIVE] " : ""}
                       {s.name} ({s.id}) — {Number(s.gpa).toFixed(2)} GPA
                     </option>
                   ))}
@@ -1577,6 +1606,54 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
               </div>
             </div>
 
+            {companyRankings.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold text-[#122620]">
+                    All Recruiters Ranked for {selectedStudentObj?.name}
+                  </span>
+                  <span style={{ color: "var(--text-muted)" }}>Click any company to inspect</span>
+                </div>
+                <div className="flex gap-2.5 overflow-x-auto pb-1">
+                  {companyRankings.map(({ company, score, eligible }) => {
+                    const active = company.id === selectedCompanyId;
+                    return (
+                      <button
+                        key={company.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCompanyId(company.id);
+                          handleMatch(selectedStudentId, company.id);
+                        }}
+                        className="nav-pill flex-shrink-0 text-left px-3.5 py-2.5 rounded-xl border min-w-[175px]"
+                        style={{
+                          background: active ? "#122620" : "#FFFFFF",
+                          borderColor: active ? "#122620" : "#DDD6C8",
+                          color: active ? "#F4F1EA" : "#122620",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[12.5px] font-semibold">
+                          <span className="truncate">{company.name}</span>
+                          <span
+                            className="mono text-[11px] font-bold"
+                            style={{ color: active ? "#6EE7B7" : eligible ? "#0B5D40" : "#962626" }}
+                          >
+                            {score}%
+                          </span>
+                        </div>
+                        <div
+                          className="text-[11px] truncate mt-0.5"
+                          style={{ color: active ? "#B7C7C1" : "var(--text-muted)" }}
+                        >
+                          {company.target_role} · {eligible ? "Eligible" : "Gap"}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {matchResult ? (
               <div className="grid lg:grid-cols-12 gap-6">
                 <div
@@ -1595,14 +1672,29 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                         {matchResult.target_role} · {matchResult.package_lpa} LPA
                       </p>
                     </div>
-                    <span className={`badge ${matchResult.is_eligible ? "badge-allow" : "badge-block"}`}>
-                      {matchResult.is_eligible ? (
-                        <CheckCircle2 className="w-3 h-3" />
-                      ) : (
-                        <XCircle className="w-3 h-3" />
-                      )}
-                      {matchResult.is_eligible ? "Eligible" : "Not eligible"}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`badge ${matchResult.is_eligible ? "badge-allow" : "badge-block"}`}>
+                        {matchResult.is_eligible ? (
+                          <CheckCircle2 className="w-3 h-3" />
+                        ) : (
+                          <XCircle className="w-3 h-3" />
+                        )}
+                        {matchResult.is_eligible ? "Eligible" : "Not eligible"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubTab("chat");
+                          handleSend(
+                            `Create a focused 2-week preparation plan for ${matchResult.student_name} to qualify for ${matchResult.company_name} (${matchResult.target_role}), addressing missing skills: ${matchResult.missing_skills.join(", ") || "none"}.`
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#122620] text-[#F4F1EA] text-[11.5px] font-semibold hover:bg-[#0F6B5B]"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        Ask AI Coach
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-4">
@@ -1967,6 +2059,21 @@ export function QAPortal({ initialSubTab = "chat" }: QAPortalProps = {}) {
                   <Bookmark className="w-3.5 h-3.5" />
                   Saved ({savedCourses.length})
                 </button>
+                {gapCourseCodes.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setGapOnly((v) => !v)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-[12px] font-semibold transition-colors"
+                    style={{
+                      background: gapOnly ? "#E3F2EE" : "#FFFFFF",
+                      color: gapOnly ? "#0F6B5B" : "#3E524C",
+                      border: `1px solid ${gapOnly ? "#B7DEC9" : "var(--border)"}`,
+                    }}
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    For Skill Gaps ({gapCourseCodes.size})
+                  </button>
+                )}
               </div>
             </div>
 

@@ -133,8 +133,8 @@ export function WelcomePage({ onOpenAuth }: WelcomePageProps) {
               }}
             >
               <img
-                src="/campus-atrium.jpg"
-                alt="Sunlit modern university atrium and library"
+                src="/images/hero-campus-ai.jpg"
+                alt="AMYPO Campus AI governance shield and placement intelligence illustration"
                 className="w-full aspect-[4/3] object-cover object-center transition-transform duration-700 hover:scale-[1.03]"
               />
             </div>
